@@ -1,8 +1,6 @@
-from collections.abc import Iterator
-from pathlib import Path
+import json
 
 import pytest
-import structlog
 from typer.testing import CliRunner
 
 from brstudio import __version__
@@ -12,14 +10,7 @@ from brstudio.config.settings import Settings
 runner = CliRunner()
 
 
-@pytest.fixture(autouse=True)
-def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    """Run each command without CI's BR_* variables or a real .env, and undo its logging setup."""
-    for name in Settings.model_fields:
-        monkeypatch.delenv(f"BR_{name.upper()}", raising=False)
-    monkeypatch.chdir(tmp_path)
-    yield
-    structlog.reset_defaults()
+pytestmark = pytest.mark.usefixtures("isolated_config")
 
 
 def test_cli_help_exits_zero() -> None:
@@ -48,10 +39,24 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
     assert result.exit_code == 2  # click's no_args_is_help: help, then a usage-error exit
 
 
-def test_cli_help_works_with_invalid_settings() -> None:
-    result = runner.invoke(app, ["--help"], env={"BR_LOG_LEVEL": "LOUD"})
+@pytest.mark.parametrize("args", [["--help"], ["config", "--help"], ["config", "show", "--help"]])
+def test_cli_help_works_with_invalid_settings(args: list[str]) -> None:
+    result = runner.invoke(app, args, env={"BR_LOG_LEVEL": "LOUD"})
 
     assert result.exit_code == 0
+
+
+def test_cli_verbose_writes_debug_logs_to_stderr() -> None:
+    result = runner.invoke(app, ["-v", "--log-json", "config", "show"])
+
+    events = [json.loads(line) for line in result.stderr.splitlines()]
+    assert {"event": "settings.loaded", "level": "debug"}.items() <= events[0].items()
+
+
+def test_cli_without_verbose_hides_debug_logs() -> None:
+    result = runner.invoke(app, ["--log-json", "config", "show"])
+
+    assert result.stderr == ""
 
 
 def test_cli_config_show_prints_every_setting() -> None:

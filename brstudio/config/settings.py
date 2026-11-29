@@ -4,8 +4,8 @@ Secrets never go here; they live in the Keychain.
 """
 
 import os
-import re
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from dotenv import dotenv_values
 from pydantic import Field, PostgresDsn, ValidationError, ValidationInfo, field_validator
@@ -16,7 +16,7 @@ from brstudio.logging import LogFormat, LogLevel
 
 ENV_PREFIX = "BR_"
 DEFAULT_ENV_FILE = Path(".env")
-_URL_PASSWORD = re.compile(r"(?<=://)([^:/@]*):[^@/]*@")
+_MASK = "***"
 
 
 class Settings(BaseSettings):
@@ -55,17 +55,18 @@ def env_name(field: str) -> str:
 
 def load_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> Settings:
     """Load and validate settings, raising SettingsError that names every bad or unknown setting."""
-    unknown = _unknown_names(env_file)
-    if unknown:
-        raise SettingsError(f"unknown setting(s) {', '.join(unknown)}; see .env.example")
+    problems = [f"{name}: unknown setting, see .env.example" for name in _unknown_names(env_file)]
     try:
-        return Settings(_env_file=env_file)
+        settings = Settings(_env_file=env_file)
     except ValidationError as error:
-        problems = "; ".join(
+        problems += [
             f"{env_name(str(err['loc'][0])) if err['loc'] else 'settings'}: {err['msg']}"
             for err in error.errors()
-        )
-        raise SettingsError(f"invalid settings: {problems}") from error
+        ]
+        raise SettingsError(f"invalid settings: {'; '.join(problems)}") from error
+    if problems:
+        raise SettingsError(f"invalid settings: {'; '.join(problems)}")
+    return settings
 
 
 def _unknown_names(env_file: Path | None) -> list[str]:
@@ -77,10 +78,24 @@ def _unknown_names(env_file: Path | None) -> list[str]:
     return sorted(n for n in names if n.upper().startswith(ENV_PREFIX) and n.upper() not in known)
 
 
+def mask_url_password(url: str) -> str:
+    """The URL with any password, in the userinfo or a `password=` query parameter, replaced."""
+    parts = urlsplit(url)
+    userinfo, at, hosts = parts.netloc.rpartition("@")
+    netloc = (
+        f"{userinfo.split(':', 1)[0]}:{_MASK}@{hosts}" if at and ":" in userinfo else parts.netloc
+    )
+    query = [
+        (key, _MASK if key.lower() == "password" else value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+    ]
+    return urlunsplit(parts._replace(netloc=netloc, query=urlencode(query, safe="*")))
+
+
 def describe(settings: Settings) -> dict[str, str]:
-    """The effective settings as `BR_NAME -> value`, with any password in a URL masked."""
+    """The effective settings as `BR_NAME -> value`, with the database password masked."""
     shown: dict[str, str] = {}
     for field, value in settings.model_dump(mode="json").items():
-        text = str(value).lower() if isinstance(value, bool) else str(value)
-        shown[env_name(field)] = _URL_PASSWORD.sub(r"\1:***@", text)
+        shown[env_name(field)] = str(value).lower() if isinstance(value, bool) else str(value)
+    shown[env_name("database_url")] = mask_url_password(str(settings.database_url))
     return shown

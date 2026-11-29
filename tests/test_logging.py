@@ -1,23 +1,22 @@
 import io
 import json
-from collections.abc import Iterator
+import logging
 
 import pytest
-import structlog
 
-from brstudio.logging import LogFormat, LogLevel, configure_logging, get_logger, log_context
+from brstudio.logging import (
+    LogFormat,
+    LogLevel,
+    configure_logging,
+    get_logger,
+    log_context,
+    resolve_log_options,
+)
 
 
 class _TtyStream(io.StringIO):
     def isatty(self) -> bool:
         return True
-
-
-@pytest.fixture(autouse=True)
-def _reset_structlog() -> Iterator[None]:
-    yield
-    structlog.reset_defaults()
-    structlog.contextvars.clear_contextvars()
 
 
 def _json_lines(stream: io.StringIO) -> list[dict[str, object]]:
@@ -99,3 +98,57 @@ def test_auto_format_writes_console_on_a_tty() -> None:
 
     with pytest.raises(json.JSONDecodeError):
         json.loads(stream.getvalue())
+
+
+def test_stdlib_log_records_are_rendered_as_json() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=stream)
+
+    with log_context(stage="script"):
+        logging.getLogger("httpx").info("request sent")
+
+    [line] = _json_lines(stream)
+    assert {
+        "event": "request sent",
+        "logger": "httpx",
+        "level": "info",
+        "stage": "script",
+    }.items() <= (line.items())
+
+
+def test_stdlib_log_records_respect_the_level() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.WARNING, LogFormat.JSON, stream=stream)
+
+    logging.getLogger("httpx").info("hidden")
+
+    assert stream.getvalue() == ""
+
+
+def test_configure_logging_twice_keeps_one_stdlib_handler() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=io.StringIO())
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=stream)
+
+    logging.getLogger("httpx").info("once")
+
+    assert len(_json_lines(stream)) == 1
+
+
+@pytest.mark.parametrize(
+    ("verbose", "log_json", "expected"),
+    [
+        (False, False, (LogLevel.WARNING, LogFormat.CONSOLE)),
+        (True, False, (LogLevel.DEBUG, LogFormat.CONSOLE)),
+        (False, True, (LogLevel.WARNING, LogFormat.JSON)),
+        (True, True, (LogLevel.DEBUG, LogFormat.JSON)),
+    ],
+)
+def test_resolve_log_options_flags_override_settings(
+    verbose: bool, log_json: bool, expected: tuple[LogLevel, LogFormat]
+) -> None:
+    resolved = resolve_log_options(
+        LogLevel.WARNING, LogFormat.CONSOLE, verbose=verbose, log_json=log_json
+    )
+
+    assert resolved == expected

@@ -28,6 +28,9 @@ class LogFormat(StrEnum):
     JSON = "json"
 
 
+STDLIB_HANDLER_NAME = "brstudio"
+
+
 def _renderers(as_json: bool, colors: bool) -> list[Processor]:
     """The final processors: structured tracebacks and JSON, or a readable console line."""
     if as_json:
@@ -35,25 +38,54 @@ def _renderers(as_json: bool, colors: bool) -> list[Processor]:
     return [structlog.dev.ConsoleRenderer(colors=colors)]
 
 
+def _shared_processors() -> list[Processor]:
+    """Context, level and UTC timestamp, added to structlog events and stdlib records alike."""
+    return [
+        structlog.contextvars.merge_contextvars,
+        structlog.processors.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        structlog.processors.StackInfoRenderer(),
+    ]
+
+
+def _route_stdlib_logging(level: int, renderers: list[Processor], out: TextIO) -> None:
+    """Render stdlib records (httpx, SQLAlchemy, Alembic) like our own events, same stream."""
+    handler = logging.StreamHandler(out)
+    handler.set_name(STDLIB_HANDLER_NAME)
+    handler.setFormatter(
+        structlog.stdlib.ProcessorFormatter(
+            foreign_pre_chain=[structlog.stdlib.add_logger_name, *_shared_processors()],
+            processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, *renderers],
+        )
+    )
+    root = logging.getLogger()
+    for old in [h for h in root.handlers if h.get_name() == STDLIB_HANDLER_NAME]:
+        root.removeHandler(old)
+    root.addHandler(handler)
+    root.setLevel(level)
+
+
 def configure_logging(level: LogLevel, fmt: LogFormat, stream: TextIO | None = None) -> None:
-    """Configure structlog once at startup. Logs go to stderr so stdout stays for command output."""
+    """Configure logging once at startup. Logs go to stderr so stdout stays for command output."""
     out = stream if stream is not None else sys.stderr
     is_tty = out.isatty()
     as_json = fmt is LogFormat.JSON or (fmt is LogFormat.AUTO and not is_tty)
+    numeric_level = logging.getLevelNamesMapping()[level.value]
+    renderers = _renderers(as_json, colors=is_tty)
     structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            structlog.processors.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.processors.StackInfoRenderer(),
-            *_renderers(as_json, colors=is_tty),
-        ],
-        wrapper_class=structlog.make_filtering_bound_logger(
-            logging.getLevelNamesMapping()[level.value]
-        ),
+        processors=[*_shared_processors(), *renderers],
+        wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
         logger_factory=structlog.PrintLoggerFactory(file=out),
         cache_logger_on_first_use=False,
     )
+    _route_stdlib_logging(numeric_level, renderers, out)
+
+
+def resolve_log_options(
+    level: LogLevel, fmt: LogFormat, *, verbose: bool, log_json: bool
+) -> tuple[LogLevel, LogFormat]:
+    """Apply the CLI's --verbose and --log-json overrides to the configured level and format."""
+    return (LogLevel.DEBUG if verbose else level, LogFormat.JSON if log_json else fmt)
 
 
 def get_logger(**initial_values: object) -> FilteringBoundLogger:

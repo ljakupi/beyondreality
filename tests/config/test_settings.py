@@ -8,13 +8,7 @@ from brstudio.config.settings import Settings, describe, load_settings
 from brstudio.errors import SettingsError
 from brstudio.logging import LogFormat, LogLevel
 
-
-@pytest.fixture(autouse=True)
-def _clean_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Isolate each test from CI's BR_* variables and from any real .env."""
-    for name in Settings.model_fields:
-        monkeypatch.delenv(f"BR_{name.upper()}", raising=False)
-    monkeypatch.chdir(tmp_path)
+pytestmark = pytest.mark.usefixtures("isolated_config")
 
 
 def test_load_settings_defaults_without_env_file() -> None:
@@ -118,12 +112,45 @@ def test_settings_field_type_is_not_a_secret(name: str) -> None:
     assert annotation not in (SecretStr, SecretBytes)
 
 
-def test_describe_masks_database_password(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BR_DATABASE_URL", "postgresql+psycopg://brstudio:hunter2@db:5432/brstudio")
+@pytest.mark.parametrize(
+    ("url", "shown_url"),
+    [
+        (
+            "postgresql+psycopg://brstudio:hunter2@db:5432/brstudio",
+            "postgresql+psycopg://brstudio:***@db:5432/brstudio",
+        ),
+        (
+            "postgresql+psycopg://brstudio@db:5432/brstudio?password=hunter2&sslmode=require",
+            "postgresql+psycopg://brstudio@db:5432/brstudio?password=***&sslmode=require",
+        ),
+        (
+            "postgresql+psycopg://brstudio:hunter2@db1:5432,db2:5433/brstudio",
+            "postgresql+psycopg://brstudio:***@db1:5432,db2:5433/brstudio",
+        ),
+        (
+            "postgresql+psycopg://localhost:5432/brstudio",
+            "postgresql+psycopg://localhost:5432/brstudio",
+        ),
+    ],
+)
+def test_describe_masks_database_password(
+    monkeypatch: pytest.MonkeyPatch, url: str, shown_url: str
+) -> None:
+    monkeypatch.setenv("BR_DATABASE_URL", url)
 
     shown = describe(load_settings(env_file=None))
 
-    assert shown["BR_DATABASE_URL"] == "postgresql+psycopg://brstudio:***@db:5432/brstudio"
+    assert shown["BR_DATABASE_URL"] == shown_url
+
+
+def test_load_settings_reports_unknown_and_invalid_together(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BR_OFLINE", "1")
+    monkeypatch.setenv("BR_LOG_LEVEL", "LOUD")
+
+    with pytest.raises(SettingsError, match=r"BR_OFLINE.*BR_LOG_LEVEL"):
+        load_settings(env_file=None)
 
 
 def test_describe_lists_every_setting() -> None:

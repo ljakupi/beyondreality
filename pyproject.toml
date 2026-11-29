@@ -49,6 +49,7 @@ known-first-party = ["brstudio"] # stable even for a module that doesn't exist y
 
 [tool.ruff.lint.per-file-ignores]
 "brstudio/config/settings.py" = ["TID251"] # the one place allowed to read the environment
+"tests/conftest.py" = ["TID251"] # isolated_config clears every BR_* variable
 
 [tool.mypy]
 python_version = "3.12"
