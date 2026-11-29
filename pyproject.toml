@@ -1,0 +1,51 @@
+[project]
+name = "brstudio"
+version = "0.1.0"
+description = "Beyond Reality Studio: takes a documentary from an idea to a published video."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = ["typer>=0.29,<1"]
+
+[project.scripts]
+br = "brstudio.cli:app"
+
+[dependency-groups]
+# Exact pins: lint, type and test results must not drift between machines and CI.
+# tests/conftest.py uses pytest's private `-m` parser: after bumping pytest, run
+# tests/test_conftest_budget.py.
+dev = ["ruff==0.17.6", "mypy==2.4.1", "pytest==9.2.0"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# Python only: the plan docs hold illustrative snippets that aren't meant to be formatted.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF", "PT", "PL", "N"]
+ignore = ["PLR2004"] # magic values are fine in tests and simple comparisons
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+# Live tests cost money: a plain `pytest` deselects them. `pytest -m live` overrides
+# this and then requires --budget-usd (see tests/conftest.py).
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not live", "-p", "pytester"]
+markers = [
+  "unit: pure and fast; applied automatically to tests with no other marker",
+  "integration: needs Postgres, FFmpeg or the filesystem",
+  "live: calls paid APIs; runs only on request with --budget-usd",
+]
+xfail_strict = true
