@@ -1,6 +1,6 @@
 # 0002. Claude Code working setup
 
-- Status: Accepted
+- Status: Accepted (merge policy amended by [0003](0003-claude-merges-after-gates.md))
 - Date: 2026-11-29
 
 ## Context

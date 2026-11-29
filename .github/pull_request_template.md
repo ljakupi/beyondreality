@@ -16,6 +16,7 @@ Closes #
 - [ ] Migrations included and reversible (if the schema changed)
 - [ ] Contracts bumped and schemas re-exported (if a contract changed)
 - [ ] Docs and ADRs updated (if behaviour or a decision changed)
+- [ ] Human-only acceptance checks confirmed by the user (or there are none)
 
 ## Reviewer agent
 
