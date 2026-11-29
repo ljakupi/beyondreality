@@ -1,11 +1,18 @@
-"""Suite-wide pytest hooks: the live-test budget guard and default markers."""
+"""Suite-wide pytest hooks and fixtures: the live-test budget guard, markers, config isolation."""
 
+import logging
+import os
+from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 import pytest
+import structlog
 
 # Private API, but pytest is pinned exactly and this is the parser `-m` itself uses.
 from _pytest.mark.expression import Expression
+
+from brstudio.logging import STDLIB_HANDLER_NAME
 
 BUDGET_OPTION = "--budget-usd"
 _budget_key = pytest.StashKey[Decimal | None]()
@@ -77,3 +84,26 @@ def live_budget_usd(request: pytest.FixtureRequest) -> Decimal:
     if budget is None:
         pytest.fail(f"live_budget_usd needs {BUDGET_OPTION}")
     return budget
+
+
+@pytest.fixture
+def isolated_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """No `BR_*` variables and no `.env`: settings see only what the test sets.
+
+    Opt-in (not autouse) because database tests need CI's BR_DATABASE_URL.
+    """
+    for name in [n for n in os.environ if n.upper().startswith("BR_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _reset_logging() -> Iterator[None]:
+    """Undo configure_logging() after each test: structlog config, context and the root handler."""
+    yield
+    structlog.reset_defaults()
+    structlog.contextvars.clear_contextvars()
+    root = logging.getLogger()
+    for handler in [h for h in root.handlers if h.get_name() == STDLIB_HANDLER_NAME]:
+        root.removeHandler(handler)

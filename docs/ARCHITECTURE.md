@@ -32,6 +32,26 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 - `contracts` imports nothing from `brstudio`.
 - `providers`, `media` and `editors` never import `stages` or `orchestrator`.
 - Only `cli` (and the review app's entry point) wires concrete implementations together.
+- Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
+
+## Configuration and logging
+
+- **Settings** (`brstudio/config/settings.py`) are one frozen pydantic-settings object. It reads `BR_*` environment
+  variables first, then `.env` in the working directory, then defaults. `.env.example` documents every setting.
+  - It's the only module allowed to read the environment; a ruff `banned-api` rule enforces that.
+  - An invalid value or an unknown `BR_*` name raises `SettingsError`, which the CLI turns into exit 2.
+  - `br config show` prints the effective values, with any URL password masked.
+  - Secrets are never settings: they come from the Keychain.
+- **The CLI**'s root callback only records the global flags. A command's first `_settings(ctx)` call loads settings
+  and configures logging, so `--help` works even when the config is broken. Commands pass settings down as parameters,
+  and nothing below the CLI loads them again.
+- **Logs** are structlog events written to **stderr**, so stdout stays clean for command output.
+  - On a terminal they render for people; anywhere else, as JSON lines.
+  - `--log-json` forces JSON and `-v` forces DEBUG.
+  - Records from stdlib loggers (httpx, SQLAlchemy, Alembic) go through the same renderer and level, with a `logger`
+    key.
+  - `log_context(production_id=, stage=, attempt=)` binds those keys to every line written inside it, through context
+    variables, so they follow async tasks.
 
 ## Components
 

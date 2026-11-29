@@ -21,6 +21,16 @@ uv run br --version
 make check              # lint, format check, mypy --strict, offline tests
 ```
 
+## Configuration
+
+Settings come from `BR_*` environment variables, then a `.env` file in the working directory, then defaults.
+Copy `.env.example` to `.env` and uncomment what you change; it lists every setting.
+`uv run br config show` prints the effective values. A misspelt `BR_*` name is an error, not silently ignored.
+API keys never go in `.env`: they live in the macOS Keychain.
+
+Logs go to stderr. They're readable on a terminal and JSON otherwise.
+Use `br -v …` for debug logs and `br --log-json …` to force JSON.
+
 ## Development
 
 | Task | Command |

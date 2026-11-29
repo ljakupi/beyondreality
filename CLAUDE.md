@@ -24,6 +24,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Types | `uv run mypy brstudio tests` |
 | Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` (a plain `pytest` deselects them; `-m live` without a budget refuses) |
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
+| Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
 | Environment check | `uv run br doctor` |
 
 Migrations (#5) and `br doctor` (#7) arrive later in M0. Until they do, don't invent substitutes; build them as those issues specify.
