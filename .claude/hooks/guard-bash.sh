@@ -53,11 +53,16 @@ fi
 # `gh` may follow a subshell, quote or path (`(gh`, `"gh`, `/opt/homebrew/bin/gh`) and take -R/--repo
 # before the subcommand. This is a guardrail, not a security boundary: indirection such as `$G pr merge`
 # isn't caught here, and still meets the settings `ask` rule and the main ruleset.
+# A repo flag (-R o/r, -Ro/r, --repo o/r, --repo=o/r) may sit after `gh` and between `pr` and `merge`.
+repo_flags='([[:space:]]+(-R[^[:space:]]+|(-R|--repo)([[:space:]]+|=)[^[:space:]]+))*'
 # shellcheck disable=SC1003  # the backslash is a literal member of the bracket expression
-gh_lead='(^|[;&|[:space:](`"/\'"'"'])gh([[:space:]]+(-R|--repo)([[:space:]]+|=)[^[:space:]]+)*[[:space:]]+'
-pr_merge="${gh_lead}pr[[:space:]]+merge\\b"
+gh_lead='(^|[;&|[:space:](`"/\'"'"'])gh'"${repo_flags}"'[[:space:]]+'
+pr_merge="${gh_lead}pr${repo_flags}[[:space:]]+merge\\b"
 is_merge=no
-if matches "$pr_merge" && ! matches "${pr_merge}.*[[:space:]](--help|-h)\\b"; then is_merge=yes; fi
+# Only a command that is nothing but `gh pr merge --help` is exempt.
+if matches "$pr_merge" && ! matches '^[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+(--help|-h)[[:space:]]*$'; then
+  is_merge=yes
+fi
 if [[ $is_merge == yes ]] && matches '[[:space:]](--admin|--auto)\b'; then
   block "--admin and --auto skip the checks or the user's confirmation. Wait for green CI and merge with --squash."
 fi
