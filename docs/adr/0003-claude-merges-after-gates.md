@@ -33,10 +33,16 @@ Option 3, with these choices the user confirmed:
 
 How it's enforced:
 
-- `guard-bash.sh` asks on every `gh pr merge`. It blocks a merge without `--squash`, with `--admin` or `--auto`,
-  and through `gh api .../pulls/N/merge`.
+- `guard-bash.sh` asks on every `gh pr merge`, including `gh -R <repo> pr merge`, `(gh …)`, `bash -c "gh …"` and
+  full paths to `gh`. It blocks a merge without `--squash`, with `--admin` or `--auto`, and through the API
+  (REST `pulls/N/merge`, GraphQL `mergePullRequest` and `enablePullRequestAutoMerge`).
 - `gh pr merge` is in `ask` in `.claude/settings.json`, so the prompt appears even if the hook is removed.
+- The skill merges with `--match-head-commit <reviewed-sha>`, so a commit pushed after the review makes the merge fail.
 - The `main` ruleset still requires a PR and both CI checks, and blocks force-pushes.
+
+The hook is a guardrail, not a security boundary. Indirection (a variable holding `gh`, an alias, a script run by
+an allowed command) can get past pattern matching. What stays in place regardless is the settings `ask` rule,
+the server-side ruleset, and the user's confirmation click.
 
 ## Consequences
 

@@ -14,8 +14,16 @@ block() {
   exit 2
 }
 
-ask() {
-  jq -n --arg r "$1" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+# Asks are collected and sent together at the end, after every block rule has run,
+# so one prompt names every risky part of a compound command.
+reasons=()
+ask() { reasons+=("$1"); }
+finish() {
+  if [[ ${#reasons[@]} -gt 0 ]]; then
+    local joined
+    joined="$(printf '%s\n' "${reasons[@]}")"
+    jq -n --arg r "$joined" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+  fi
   exit 0
 }
 
@@ -42,14 +50,21 @@ if matches '(^|[;&|[:space:]])git[[:space:]]+(push|commit)\b'; then
 fi
 # Merging (ADR 0003): only `gh pr merge --squash`, only with the user's confirmation
 # (asked at the end of this script), and never in a way that skips branch rules or that confirmation.
-pr_merge='(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b'
-if matches "$pr_merge" && matches '[[:space:]](--admin|--auto)\b'; then
+# `gh` may follow a subshell, quote or path (`(gh`, `"gh`, `/opt/homebrew/bin/gh`) and take -R/--repo
+# before the subcommand. This is a guardrail, not a security boundary: indirection such as `$G pr merge`
+# isn't caught here, and still meets the settings `ask` rule and the main ruleset.
+# shellcheck disable=SC1003  # the backslash is a literal member of the bracket expression
+gh_lead='(^|[;&|[:space:](`"/\'"'"'])gh([[:space:]]+(-R|--repo)([[:space:]]+|=)[^[:space:]]+)*[[:space:]]+'
+pr_merge="${gh_lead}pr[[:space:]]+merge\\b"
+is_merge=no
+if matches "$pr_merge" && ! matches "${pr_merge}.*[[:space:]](--help|-h)\\b"; then is_merge=yes; fi
+if [[ $is_merge == yes ]] && matches '[[:space:]](--admin|--auto)\b'; then
   block "--admin and --auto skip the checks or the user's confirmation. Wait for green CI and merge with --squash."
 fi
-if matches "$pr_merge" && ! matches '[[:space:]](--squash|-s)\b'; then
+if [[ $is_merge == yes ]] && ! matches '[[:space:]](--squash|-[A-Za-z]*s[A-Za-z]*)\b'; then
   block "PRs are squash-merged. Use: gh pr merge <pr> --squash --delete-branch."
 fi
-if matches '(^|[;&|[:space:]])gh[[:space:]]+api\b.*pulls/[0-9]+/merge\b'; then
+if matches "${gh_lead}api\\b.*(pulls/[0-9]+/merge\\b|mergePullRequest|enablePullRequestAutoMerge)"; then
   block "merge with 'gh pr merge <pr> --squash' so the user confirms it, not through the API."
 fi
 
@@ -83,8 +98,8 @@ fi
 if matches '(^|[;&|[:space:]])(br[[:space:]]+publish|alembic[[:space:]]+downgrade)\b'; then
   ask "This publishes content or rolls back the database schema. Confirm?"
 fi
-if matches "$pr_merge"; then
+if [[ $is_merge == yes ]]; then
   ask "Squash-merge this PR into main? This is your confirmation step for /implement-issue (ADR 0003)."
 fi
 
-exit 0
+finish

@@ -63,21 +63,30 @@ Present a short plan and **wait for the user to approve it** before writing code
   the base branch.
 - Fix every blocker and major finding. For anything you decide not to fix, record the reason for the PR body.
   If you changed code, run `make check` again.
+- Note the commit the reviewer approved (`git rev-parse HEAD` once its verdict is APPROVE). It's the
+  `<reviewed-sha>` that phases 8 and 10 use.
 
 ### 7. Open the PR
 
 - `git push -u origin HEAD`, then `gh pr create --base main --title "<type>: <summary> (#$issue)"` with this body:
   summary, `Closes #$issue`, an acceptance-criteria checklist with the evidence for each, test results,
   the reviewer verdict and any findings left open, follow-ups, and the PR attribution line.
+- Write commit messages, PR bodies and comments to a file and pass them with `-F` / `--body-file`. The guard hook
+  scans the whole command line, so a merge command quoted inline in a message can trigger it.
 
 ### 8. PR review
 
-- Wait for CI: `gh pr checks <pr> --watch`. If a check fails, read the log (`gh run view <run> --log-failed`),
-  fix it, push a new commit and wait again. Never bypass a check.
-- Read every comment and review on the PR (`gh pr view <pr> --comments`). Address each one with a commit or a
-  reply. A human's request for changes always blocks the merge until it's resolved.
-- If you pushed code since the reviewer ran, ask the `reviewer` agent to review the new commits
-  (`git diff <last-reviewed-sha>...HEAD`) and fix any new blocker or major finding.
+- Wait for CI: `gh pr checks <pr> --watch`. Right after a push it can report "no checks" before the workflows
+  register; if it does, wait about 15 seconds and run it again. If a check fails, read the log
+  (`gh run view <run> --log-failed`), fix it, push a new commit and wait again. Never bypass a check.
+- Read all feedback on the PR, not only top-level comments:
+  - comments and review bodies: `gh pr view <pr> --json comments,reviews,latestReviews`
+  - inline review threads and whether each is resolved (the user usually leaves inline comments, because
+    GitHub won't let them request changes on a PR opened from their own account):
+    `gh api graphql -F owner='{owner}' -F repo='{repo}' -F pr=<pr> -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){reviewThreads(first:100){nodes{isResolved path line comments(first:20){nodes{author{login} body}}}}}}}'`
+  Address each item with a commit or a reply. Unresolved human feedback blocks the merge.
+- If you pushed code since the reviewer approved, ask the `reviewer` agent to review the new commits
+  (`git diff <reviewed-sha>...HEAD`), fix any new blocker or major finding, and update `<reviewed-sha>`.
 
 ### 9. Human-only checks
 
@@ -86,7 +95,8 @@ Present a short plan and **wait for the user to approve it** before writing code
 - If there are any, stop and ask the user in the question dialog (AskUserQuestion): name each check, the exact
   command or action and its cost cap, and offer "done, passed", "done, failed" and "skip for now". Merge only
   when every one is confirmed as passed. If one failed, fix it and go back to phase 8. If the user skips, leave
-  the PR open and report what's pending.
+  the PR open and report what's pending. The dialog takes at most 4 questions, so use more than one round when
+  there are more checks.
 
 ### 10. Merge
 
@@ -95,14 +105,17 @@ Merge only when all of these hold. Check each one rather than assuming it:
 - every CI check on the PR is green (`gh pr checks <pr>`)
 - the reviewer verdict is APPROVE, with no blocker or major finding left open
 - every acceptance criterion in the PR body is ticked with its evidence (update the body with `gh pr edit --body-file`)
-- no unresolved human review or request for changes
-- the PR is mergeable (`gh pr view <pr> --json mergeable,mergeStateStatus`)
+- no unresolved human review thread, comment or request for changes (phase 8's queries)
+- `gh pr view <pr> --json mergeable,mergeStateStatus,headRefOid` shows `mergeable` = `MERGEABLE`,
+  `mergeStateStatus` = `CLEAN` and `headRefOid` = `<reviewed-sha>`. If GitHub reports `UNKNOWN`, wait a few
+  seconds and ask again.
 
 Then squash-merge. The guard hook asks the user to confirm every merge. That confirmation is the human gate, so
-never try to get around it: no `--admin`, no `--auto`, no merging through `gh api`.
+never try to get around it: no `--admin`, no `--auto`, no merging through `gh api`. `--match-head-commit` makes
+the merge fail if anything was pushed after the review.
 
 ```bash
-gh pr merge <pr> --squash --delete-branch \
+gh pr merge <pr> --squash --delete-branch --match-head-commit <reviewed-sha> \
   --subject "<type>: <summary> (#$issue)" \
   --body-file <file>   # "Closes #$issue", a blank line, then the commit attribution line if one is configured
 ```
@@ -115,9 +128,11 @@ If the user declines the merge, stop and ask what to change.
   with `gh issue close $issue --reason completed`.
 - Comment on the issue (`gh issue comment $issue --body-file <file>`): the PR link, each acceptance criterion with
   its evidence, the reviewer verdict, and follow-ups (with issue numbers if you filed any).
-- Sync locally: `git switch main && git pull --ff-only`, then delete the local branch if it's still there
-  (`git branch -D <branch>`; after a squash merge git doesn't see it as merged).
-- If that was the milestone's last open issue (`gh api repos/{owner}/{repo}/milestones/<n> --jq .open_issues`
-  returns 0), close it: `gh api -X PATCH repos/{owner}/{repo}/milestones/<n> -f state=closed`.
+- Sync locally: `git switch main && git pull --ff-only`. `--delete-branch` normally removes the local branch too.
+  If `git branch --list <branch>` still shows it, delete it with `git branch -D <branch>` (after a squash merge
+  git doesn't see it as merged).
+- Milestone: get its number and title with `gh issue view $issue --json milestone --jq .milestone`. If
+  `gh issue list --milestone "<title>" --state open --json number --jq length` returns 0, close it with
+  `gh api -X PATCH repos/{owner}/{repo}/milestones/<number> -f state=closed`.
 - Report: the PR and merge commit, the issue state, whether the milestone closed, and the next issue whose
   dependencies are now all merged.
