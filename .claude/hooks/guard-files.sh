@@ -37,6 +37,12 @@ if [[ "$tool" != "Read" ]]; then
       block "library/ holds generated media and caches. Produce files through the pipeline, not by hand." ;;
     */.git/*)
       block "don't edit git internals." ;;
+    */.claude/hooks/*|*/.claude/scripts/*)
+      # The guards and the allowed scripts are the merge gate's own machinery (ADR 0003), so the user
+      # approves every change to them. Shell edits through Bash aren't caught here; PR review covers those.
+      jq -n --arg r "$base is part of the guard hooks or an allowed script. Approve this change to it?" \
+        '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+      exit 0 ;;
   esac
 fi
 

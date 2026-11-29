@@ -43,6 +43,9 @@ How it's enforced:
   server too (for the user's manual merges as well).
 - Unresolved inline review threads are read with `.claude/scripts/pr-threads.sh`, a read-only script that
   settings allow. A narrow allow on `gh api graphql` couldn't work, because the `gh api *` ask rule wins.
+- `guard-files.sh` asks the user before any Edit or Write to `.claude/hooks/**` or `.claude/scripts/**`, so the
+  guards and the allowed script can't change without the user's approval. (Shell edits through Bash aren't caught;
+  PR review covers those.)
 
 The hook is a guardrail, not a security boundary. Indirection (a variable holding `gh`, an alias, a script run by
 an allowed command) can get past pattern matching. What stays in place regardless is the settings `ask` rule,
