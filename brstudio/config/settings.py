@@ -4,8 +4,9 @@ Secrets never go here; they live in the Keychain.
 """
 
 import os
+import re
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import dotenv_values
 from pydantic import Field, PostgresDsn, ValidationError, ValidationInfo, field_validator
@@ -17,6 +18,7 @@ from brstudio.logging import LogFormat, LogLevel
 ENV_PREFIX = "BR_"
 DEFAULT_ENV_FILE = Path(".env")
 _MASK = "***"
+_QUERY_PASSWORD = re.compile(r"(?i)(^|&)(password=)[^&]*")
 
 
 class Settings(BaseSettings):
@@ -85,11 +87,9 @@ def mask_url_password(url: str) -> str:
     netloc = (
         f"{userinfo.split(':', 1)[0]}:{_MASK}@{hosts}" if at and ":" in userinfo else parts.netloc
     )
-    query = [
-        (key, _MASK if key.lower() == "password" else value)
-        for key, value in parse_qsl(parts.query, keep_blank_values=True)
-    ]
-    return urlunsplit(parts._replace(netloc=netloc, query=urlencode(query, safe="*")))
+    # Only the password value changes; the rest of the query is shown exactly as given.
+    query = _QUERY_PASSWORD.sub(rf"\1\2{_MASK}", parts.query)
+    return urlunsplit(parts._replace(netloc=netloc, query=query))
 
 
 def describe(settings: Settings) -> dict[str, str]:

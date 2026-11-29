@@ -8,7 +8,13 @@ import typer
 from brstudio import __version__
 from brstudio.config.settings import Settings, describe, load_settings
 from brstudio.errors import BrStudioError, SettingsError
-from brstudio.logging import configure_logging, get_logger, resolve_log_options
+from brstudio.logging import (
+    LogFormat,
+    LogLevel,
+    configure_logging,
+    get_logger,
+    resolve_log_options,
+)
 
 app = typer.Typer(name="br", no_args_is_help=True, add_completion=False)
 config_app = typer.Typer(help="Inspect the configuration.", no_args_is_help=True)
@@ -67,6 +73,10 @@ def main(
 ) -> None:
     """Beyond Reality Studio: take a documentary from an idea to a published video."""
     # Settings load lazily (see _settings), so `--help` on any command works with a broken config.
+    # Until then, log from the flags alone, so logs never land on stdout.
+    configure_logging(
+        *resolve_log_options(LogLevel.INFO, LogFormat.AUTO, verbose=verbose, log_json=log_json)
+    )
     ctx.obj = _Invocation(verbose=verbose, log_json=log_json)
 
 

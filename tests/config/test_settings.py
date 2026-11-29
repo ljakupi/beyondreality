@@ -128,6 +128,10 @@ def test_settings_field_type_is_not_a_secret(name: str) -> None:
             "postgresql+psycopg://brstudio:***@db1:5432,db2:5433/brstudio",
         ),
         (
+            "postgresql+psycopg://u@db/brstudio?options=-c%20search_path%3Dx&PASSWORD=hunter2",
+            "postgresql+psycopg://u@db/brstudio?options=-c%20search_path%3Dx&PASSWORD=***",
+        ),
+        (
             "postgresql+psycopg://localhost:5432/brstudio",
             "postgresql+psycopg://localhost:5432/brstudio",
         ),

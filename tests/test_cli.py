@@ -1,11 +1,13 @@
 import json
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from brstudio import __version__
-from brstudio.cli import app
+from brstudio.cli import app, main
 from brstudio.config.settings import Settings
+from brstudio.logging import get_logger
 
 runner = CliRunner()
 
@@ -94,3 +96,17 @@ def test_cli_global_logging_flags_are_accepted(flags: list[str]) -> None:
     result = runner.invoke(app, [*flags, "config", "show"])
 
     assert result.exit_code == 0
+
+
+@pytest.mark.parametrize("log_json", [False, True])
+def test_cli_callback_sends_logs_to_stderr_before_settings_load(
+    capsys: pytest.CaptureFixture[str], log_json: bool
+) -> None:
+    ctx = typer.Context(typer.main.get_command(app))
+
+    main(ctx, verbose=False, log_json=log_json)
+    get_logger().info("early.event")
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "early.event" in captured.err
