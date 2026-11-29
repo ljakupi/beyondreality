@@ -94,6 +94,7 @@ If a hook blocks a command, don't work around it. Its message says what to do in
 ## Gotchas
 
 - FFmpeg/FFprobe come from the user's PATH (currently a miniconda build). `br doctor` must report the version.
-- Postgres comes from Homebrew (not installed yet; M0 picks and pins the version). Tests use a throwaway
+- Postgres comes from Homebrew (not installed yet). CI already runs `postgres:17` with a `postgresql+psycopg://` URL,
+  so M0 pins Homebrew `postgresql@17` and psycopg 3 to match, or changes CI in the same PR. Tests use a throwaway
   database or per-test rolled-back transactions, never the dev database.
 - YouTube and TikTok API uploads stay private until their audits pass. That's expected, not a bug.

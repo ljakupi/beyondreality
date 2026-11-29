@@ -2,11 +2,18 @@
 # PostToolUse hook for Edit and Write: format and lint-fix the Python file that
 # was just changed. Lint problems that ruff can't fix are reported back to
 # Claude (exit 2 on PostToolUse doesn't undo the edit; it shows stderr to Claude).
+# It also leaves a marker in the git dir so the Stop hook knows checks are due,
+# even if the change was committed in the same turn.
 set -uo pipefail
 
 input="$(cat)"
 path="$(jq -r '.tool_input.file_path // ""' <<<"$input")"
 project="${CLAUDE_PROJECT_DIR:-$PWD}"
+
+if [[ "$path" == "$project"/* && "$path" =~ \.(py|pyi|toml|ya?ml|ini|cfg)$ ]]; then
+  gitdir="$(git -C "$project" rev-parse --absolute-git-dir 2>/dev/null || true)"
+  [[ -n "$gitdir" ]] && touch "$gitdir/brstudio-checks-pending" 2>/dev/null
+fi
 
 [[ "$path" == *.py || "$path" == *.pyi ]] || exit 0
 [[ -f "$path" ]] || exit 0

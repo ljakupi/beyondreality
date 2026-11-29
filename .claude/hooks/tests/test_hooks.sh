@@ -99,5 +99,59 @@ file_case block Edit  "$P/uv.lock"
 file_case block Write "$P/schemas/edit_plan.v1.json"
 file_case block Write "$P/library/earth-rings/video/sh_0001.mp4"
 
+# --- format-python + stop-checks: "checks pending" marker ----------------------
+# A fake uv on PATH so these run where uv isn't installed (the CI hooks job).
+mkdir -p "$tmp/bin"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/uv"; chmod +x "$tmp/bin/uv"
+S="$tmp/stop_repo"
+git -C "$tmp" init -q -b main stop_repo
+touch "$S/pyproject.toml"
+git -C "$S" add pyproject.toml
+git -C "$S" -c user.email=t@t -c user.name=t commit -q -m init
+mk="$S/.git/brstudio-checks-pending"
+
+expect() {  # label expected actual
+  if [[ "$2" == "$3" ]]; then pass=$((pass + 1))
+  else fail=$((fail + 1)); printf 'FAIL  %-6s got %-6s %s\n' "$2" "$3" "$1"; fi
+}
+run_hook() {  # hook json -> prints exit code
+  PATH="$tmp/bin:$PATH" CLAUDE_PROJECT_DIR="$S" bash "$here/$1" <<<"$2" >/dev/null 2>&1; echo $?
+}
+stop_json='{"hook_event_name":"Stop","stop_hook_active":false}'
+
+touch "$S/notes.md"
+run_hook format-python.sh "$(jq -n --arg p "$S/notes.md" '{tool_name:"Write", tool_input:{file_path:$p}}')" >/dev/null
+expect "format-python: no marker for a .md edit" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
+rm -f "$S/notes.md"
+
+run_hook format-python.sh "$(jq -n --arg p "$HOME/.config/x.toml" '{tool_name:"Edit", tool_input:{file_path:$p}}')" >/dev/null
+expect "format-python: no marker for a file outside the project" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
+
+run_hook format-python.sh "$(jq -n --arg p "$S/pyproject.toml" '{tool_name:"Edit", tool_input:{file_path:$p}}')" >/dev/null
+expect "format-python: marker after a .toml edit" present "$([[ -f "$mk" ]] && echo present || echo absent)"
+run_hook session-context.sh '{"hook_event_name":"SessionStart"}' >/dev/null
+expect "session-context: clears the marker" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
+
+echo 'x = 1' >"$S/x.py"
+run_hook format-python.sh "$(jq -n --arg p "$S/x.py" '{tool_name:"Edit", tool_input:{file_path:$p}}')" >/dev/null
+expect "format-python: marker after a .py edit" present "$([[ -f "$mk" ]] && echo present || echo absent)"
+git -C "$S" add x.py && git -C "$S" -c user.email=t@t -c user.name=t commit -q -m x   # committed in the same turn
+
+printf 'check-fast:\n\t@false\n' >"$S/Makefile"; git -C "$S" add Makefile
+git -C "$S" -c user.email=t@t -c user.name=t commit -q -m make
+expect "stop-checks: failing gate blocks despite clean tree" 2 "$(run_hook stop-checks.sh "$stop_json")"
+expect "stop-checks: marker kept after a failure" present "$([[ -f "$mk" ]] && echo present || echo absent)"
+expect "stop-checks: stop_hook_active lets Claude stop" 0 \
+  "$(run_hook stop-checks.sh '{"hook_event_name":"Stop","stop_hook_active":true}')"
+
+printf 'check-fast:\n\t@true\n' >"$S/Makefile"; git -C "$S" add Makefile
+git -C "$S" -c user.email=t@t -c user.name=t commit -q -m make
+expect "stop-checks: passing gate allows stop" 0 "$(run_hook stop-checks.sh "$stop_json")"
+expect "stop-checks: marker cleared after a pass" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
+
+printf 'check-fast:\n\t@false\n' >"$S/Makefile"; git -C "$S" add Makefile
+git -C "$S" -c user.email=t@t -c user.name=t commit -q -m make
+expect "stop-checks: nothing changed, no marker -> skip" 0 "$(run_hook stop-checks.sh "$stop_json")"
+
 echo "hooks: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
