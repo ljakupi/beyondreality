@@ -45,7 +45,8 @@ Until M0 lands, some of these don't exist yet. Don't invent substitutes; build t
    generation goes to OpenAI/Higgsfield/ElevenLabs. The critic never sees the generator's reasoning.
 7. **`edit_plan.json` is built by deterministic code**, never written by an LLM.
 8. **Model IDs and prices live in `brstudio/config/models.yaml`**, gate thresholds in `brstudio/config/gates.yaml`. Never hard-code them.
-9. Never `git push --force`, never push to `main`, never merge your own PR.
+9. Never `git push --force`, never push to `main`. Merge only as the last phase of `/implement-issue`: squash, after
+   green CI, a reviewer APPROVE and the user's human-only checks, with the user confirming the merge (ADR 0003).
 
 ## Architecture invariants
 
@@ -82,7 +83,9 @@ Until M0 lands, some of these don't exist yet. Don't invent substitutes; build t
    `Refs #<issue>` in the body. The PR body says `Closes #<issue>`.
 4. Before opening a PR: `make check` green, then have the `reviewer` subagent review the diff against the issue's
    acceptance criteria. Fix what it finds or say why not.
-5. Record a decision that would surprise a future reader as an ADR (`/write-adr`).
+5. After the PR: wait for green CI, resolve PR comments, ask the user to run any human-only checks, then
+   squash-merge (the user confirms), close the issue with a summary comment, and close the milestone if it's done.
+6. Record a decision that would surprise a future reader as an ADR (`/write-adr`).
 
 ## Claude Code setup
 

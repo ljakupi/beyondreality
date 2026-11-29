@@ -41,6 +41,9 @@
       "Bash(gh pr list *)",
       "Bash(gh pr diff *)",
       "Bash(gh pr checks *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh issue comment *)",
       "Bash(gh run view *)",
       "Bash(gh run list *)",
       "Bash(shellcheck *)"
@@ -48,6 +51,7 @@
     "ask": [
       "Bash(git push *)",
       "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
       "Bash(uv add *)",
       "Bash(uv remove *)",
       "Bash(gh issue create *)",
@@ -74,7 +78,6 @@
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Bash(git push --force-with-lease *)",
-      "Bash(gh pr merge *)",
       "Bash(gh repo delete *)",
       "Bash(security find-generic-password *)",
       "Bash(security dump-keychain *)"

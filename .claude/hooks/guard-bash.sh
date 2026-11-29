@@ -40,8 +40,17 @@ if matches '(^|[;&|[:space:]])git[[:space:]]+(push|commit)\b'; then
     block "you are on '$branch'. Create a branch first: git switch -c <type>/<issue#>-<slug>."
   fi
 fi
-if matches '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b'; then
-  block "Claude never merges PRs. The human reviews and merges."
+# Merging (ADR 0003): only `gh pr merge --squash`, only with the user's confirmation
+# (asked at the end of this script), and never in a way that skips branch rules or that confirmation.
+pr_merge='(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b'
+if matches "$pr_merge" && matches '[[:space:]](--admin|--auto)\b'; then
+  block "--admin and --auto skip the checks or the user's confirmation. Wait for green CI and merge with --squash."
+fi
+if matches "$pr_merge" && ! matches '[[:space:]](--squash|-s)\b'; then
+  block "PRs are squash-merged. Use: gh pr merge <pr> --squash --delete-branch."
+fi
+if matches '(^|[;&|[:space:]])gh[[:space:]]+api\b.*pulls/[0-9]+/merge\b'; then
+  block "merge with 'gh pr merge <pr> --squash' so the user confirms it, not through the API."
 fi
 
 # --- Secrets ------------------------------------------------------------------
@@ -73,6 +82,9 @@ if matches 'pytest\b.*-m[[:space:]]+["'"'"']?live' || { matches '(^|[[:space:]])
 fi
 if matches '(^|[;&|[:space:]])(br[[:space:]]+publish|alembic[[:space:]]+downgrade)\b'; then
   ask "This publishes content or rolls back the database schema. Confirm?"
+fi
+if matches "$pr_merge"; then
+  ask "Squash-merge this PR into main? This is your confirmation step for /implement-issue (ADR 0003)."
 fi
 
 exit 0
