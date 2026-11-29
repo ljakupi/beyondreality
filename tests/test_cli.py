@@ -24,3 +24,9 @@ def test_cli_without_arguments_shows_help() -> None:
     result = runner.invoke(app, [])
 
     assert "Usage" in result.output
+
+
+def test_cli_without_arguments_exits_with_usage_error() -> None:
+    result = runner.invoke(app, [])
+
+    assert result.exit_code == 2  # click's no_args_is_help: help, then a usage-error exit

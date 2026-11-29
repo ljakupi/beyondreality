@@ -52,7 +52,7 @@ def test_live_markexpr_without_budget_refuses_even_with_no_live_tests(
     result.stderr.fnmatch_lines(["*--budget-usd*"])
 
 
-@pytest.mark.parametrize("budget", ["0", "-1", "two", "NaN"])
+@pytest.mark.parametrize("budget", ["0", "-1", "two", "NaN", "Infinity", "0.004", "1e30"])
 def test_live_run_with_invalid_budget_refuses(live_suite: pytest.Pytester, budget: str) -> None:
     result = live_suite.runpytest("-m", "live", f"--budget-usd={budget}")
 

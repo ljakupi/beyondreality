@@ -8,7 +8,6 @@ from brstudio import __version__
 
 app = typer.Typer(
     name="br",
-    help="Beyond Reality Studio: take a documentary from an idea to a published video.",
     no_args_is_help=True,
     add_completion=False,
 )

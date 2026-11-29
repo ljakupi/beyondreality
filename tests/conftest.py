@@ -8,17 +8,18 @@ import pytest
 from _pytest.mark.expression import Expression
 
 BUDGET_OPTION = "--budget-usd"
+_budget_key = pytest.StashKey[Decimal | None]()
 
 
 def _parse_budget(raw: str) -> Decimal:
-    """Parse --budget-usd as a positive, finite dollar amount."""
+    """Parse --budget-usd as a finite dollar amount that is at least one cent once rounded."""
     try:
-        budget = Decimal(raw)
-    except InvalidOperation:
-        raise pytest.UsageError(f"{BUDGET_OPTION} must be a number, got {raw!r}") from None
-    if not budget.is_finite() or budget <= 0:
-        raise pytest.UsageError(f"{BUDGET_OPTION} must be a positive amount, got {raw!r}")
-    return budget.quantize(Decimal("0.01"))
+        budget = Decimal(raw).quantize(Decimal("0.01"))
+    except InvalidOperation:  # not a number, NaN/Infinity, or too large to quantize
+        raise pytest.UsageError(f"{BUDGET_OPTION} must be a dollar amount, got {raw!r}") from None
+    if not budget.is_finite() or budget <= 0:  # NaN survives quantize, and NaN <= 0 raises
+        raise pytest.UsageError(f"{BUDGET_OPTION} must be at least 0.01, got {raw!r}")
+    return budget
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -69,13 +70,10 @@ def pytest_collection_finish(session: pytest.Session) -> None:
         _refuse_without_budget(f"{len(live)} live test(s) selected")
 
 
-_budget_key = pytest.StashKey[Decimal | None]()
-
-
 @pytest.fixture
 def live_budget_usd(request: pytest.FixtureRequest) -> Decimal:
     """The --budget-usd cap, for live tests to hand to the cost ledger."""
     budget = request.config.stash[_budget_key]
     if budget is None:
-        raise pytest.UsageError(f"live_budget_usd needs {BUDGET_OPTION}")
+        pytest.fail(f"live_budget_usd needs {BUDGET_OPTION}")
     return budget

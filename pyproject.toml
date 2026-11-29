@@ -11,6 +11,8 @@ br = "brstudio.cli:app"
 
 [dependency-groups]
 # Exact pins: lint, type and test results must not drift between machines and CI.
+# tests/conftest.py uses pytest's private `-m` parser: after bumping pytest, run
+# tests/test_conftest_budget.py.
 dev = ["ruff==0.17.6", "mypy==2.4.1", "pytest==9.2.0"]
 
 [build-system]
