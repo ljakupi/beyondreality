@@ -17,16 +17,16 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | --- | --- |
 | Install deps | `uv sync` |
 | All checks (must be green before a PR) | `make check` (ruff check, ruff format --check, mypy, pytest -m "not live") |
-| Fast gate (run by the Stop hook) | `make check-fast` (M0 creates it: ruff, mypy, quick offline tests) |
+| Fast gate (run by the Stop hook) | `make check-fast` (ruff, mypy, unit tests, stops at the first failure) |
 | Hook tests (after editing `.claude/hooks/`) | `bash .claude/hooks/tests/test_hooks.sh` |
 | One test | `uv run pytest tests/path/test_x.py::test_name -q` |
 | Lint / format | `uv run ruff check --fix .` / `uv run ruff format .` |
-| Types | `uv run mypy brstudio` |
-| Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` |
+| Types | `uv run mypy brstudio tests` |
+| Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` (a plain `pytest` deselects them; `-m live` without a budget refuses) |
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
 | Environment check | `uv run br doctor` |
 
-Until M0 lands, some of these don't exist yet. Don't invent substitutes; build them as M0 specifies.
+Migrations (#5) and `br doctor` (#7) arrive later in M0. Until they do, don't invent substitutes; build them as those issues specify.
 
 ## Red lines (hooks and permission rules enforce most of these)
 

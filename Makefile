@@ -1,0 +1,28 @@
+.DEFAULT_GOAL := help
+.PHONY: help check check-fast test lint format
+
+UV := uv run --quiet
+
+help: ## List the targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
+
+check: ## Everything CI runs: lint, format check, mypy --strict, offline tests
+	$(UV) ruff check .
+	$(UV) ruff format --check .
+	$(UV) mypy brstudio tests
+	$(UV) pytest -m "not live"
+
+check-fast: ## Quick gate for the Stop hook: lint, types, unit tests, stop at first failure
+	$(UV) ruff check .
+	$(UV) ruff format --check .
+	$(UV) mypy brstudio tests
+	$(UV) pytest -m "not live and not integration" -x -q --no-header
+
+test: ## Offline tests (no paid APIs)
+	$(UV) pytest -m "not live"
+
+lint: ## Lint and fix what ruff can
+	$(UV) ruff check --fix .
+
+format: ## Format the code
+	$(UV) ruff format .
