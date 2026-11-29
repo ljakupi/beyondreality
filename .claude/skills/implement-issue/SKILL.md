@@ -4,7 +4,6 @@ description: Implement one GitHub issue end to end — branch, plan, test-first 
 argument-hint: "[issue-number]"
 arguments: [issue]
 disable-model-invocation: true
-allowed-tools: Bash(gh issue view *), Bash(git status *)
 ---
 
 # Implement issue #$issue

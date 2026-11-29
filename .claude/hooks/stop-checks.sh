@@ -15,9 +15,10 @@ command -v uv >/dev/null 2>&1 || exit 0
 cd "$project" || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
-# Run when an Edit/Write touched Python or config this session (marker left by
-# format-python.sh, which survives a commit in the same turn), or when such files
-# differ from HEAD or are untracked (covers changes made through Bash).
+# Run when an Edit/Write touched Python or config since the last passing gate
+# (marker left by format-python.sh in the git dir; it survives a commit in the same
+# turn and is cleared at SessionStart), or when such files differ from HEAD or are
+# untracked (covers changes made through Bash).
 marker="$(git rev-parse --absolute-git-dir 2>/dev/null)/brstudio-checks-pending"
 changed="$(
   { git diff --name-only HEAD -- 2>/dev/null || git diff --name-only --cached -- 2>/dev/null

@@ -10,7 +10,7 @@ input="$(cat)"
 path="$(jq -r '.tool_input.file_path // ""' <<<"$input")"
 project="${CLAUDE_PROJECT_DIR:-$PWD}"
 
-if [[ "$path" =~ \.(py|pyi|toml|ya?ml|ini|cfg)$ ]]; then
+if [[ "$path" == "$project"/* && "$path" =~ \.(py|pyi|toml|ya?ml|ini|cfg)$ ]]; then
   gitdir="$(git -C "$project" rev-parse --absolute-git-dir 2>/dev/null || true)"
   [[ -n "$gitdir" ]] && touch "$gitdir/brstudio-checks-pending" 2>/dev/null
 fi

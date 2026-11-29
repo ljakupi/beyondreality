@@ -124,6 +124,14 @@ run_hook format-python.sh "$(jq -n --arg p "$S/notes.md" '{tool_name:"Write", to
 expect "format-python: no marker for a .md edit" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
 rm -f "$S/notes.md"
 
+run_hook format-python.sh "$(jq -n --arg p "$HOME/.config/x.toml" '{tool_name:"Edit", tool_input:{file_path:$p}}')" >/dev/null
+expect "format-python: no marker for a file outside the project" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
+
+run_hook format-python.sh "$(jq -n --arg p "$S/pyproject.toml" '{tool_name:"Edit", tool_input:{file_path:$p}}')" >/dev/null
+expect "format-python: marker after a .toml edit" present "$([[ -f "$mk" ]] && echo present || echo absent)"
+run_hook session-context.sh '{"hook_event_name":"SessionStart"}' >/dev/null
+expect "session-context: clears the marker" absent "$([[ -f "$mk" ]] && echo present || echo absent)"
+
 echo 'x = 1' >"$S/x.py"
 run_hook format-python.sh "$(jq -n --arg p "$S/x.py" '{tool_name:"Edit", tool_input:{file_path:$p}}')" >/dev/null
 expect "format-python: marker after a .py edit" present "$([[ -f "$mk" ]] && echo present || echo absent)"

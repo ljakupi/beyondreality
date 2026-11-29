@@ -8,6 +8,11 @@ project="${CLAUDE_PROJECT_DIR:-$PWD}"
 cd "$project" 2>/dev/null || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
+# A new session starts with no pending-checks marker (see format-python.sh and
+# stop-checks.sh), so a failing gate left over from an earlier session doesn't make
+# every turn of this one rerun it. Uncommitted changes still trigger the gate.
+rm -f "$(git rev-parse --absolute-git-dir)/brstudio-checks-pending"
+
 branch="$(git branch --show-current 2>/dev/null)"
 ctx="Git branch: ${branch:-detached}."
 
