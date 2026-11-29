@@ -24,6 +24,9 @@ renders/
 *.wav
 !tests/fixtures/media/**
 
+# Local drafts from /plan-issues (GitHub issues are the source of truth)
+docs/backlog/
+
 # Claude Code personal files
 CLAUDE.local.md
 .claude/settings.local.json

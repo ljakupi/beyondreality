@@ -28,7 +28,9 @@ jobs:
   python:
     name: Lint, types, tests
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('pyproject.toml') != '' }}
+    # The job always runs so it can be a required check. Until M0 adds pyproject.toml,
+    # every step after the detection step is skipped. (hashFiles() isn't allowed in a
+    # job-level `if`, only in steps.)
     services:
       postgres:
         image: postgres:17
@@ -45,9 +47,25 @@ jobs:
       BR_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
+      - name: Detect Python project
+        id: project
+        run: |
+          if [[ -f pyproject.toml ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No pyproject.toml yet (before M0). Skipping lint, types and tests."
+          fi
       - uses: astral-sh/setup-uv@v6
+        if: steps.project.outputs.present == 'true'
         with:
           enable-cache: true
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: uv sync --locked
-      - run: make check
+      - name: Install FFmpeg
+        if: steps.project.outputs.present == 'true'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install dependencies
+        if: steps.project.outputs.present == 'true'
+        run: uv sync --locked
+      - name: make check
+        if: steps.project.outputs.present == 'true'
+        run: make check

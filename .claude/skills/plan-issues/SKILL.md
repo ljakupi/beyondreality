@@ -3,6 +3,7 @@ name: plan-issues
 description: Break IMPLEMENTATION_PLAN.md (or one milestone of it) into small, ordered GitHub issues with acceptance criteria, labels and milestones. Use when the user asks to create the backlog, split a milestone into issues, or "/plan-issues M2".
 argument-hint: "[milestone, e.g. M0, or 'all']"
 disable-model-invocation: true
+allowed-tools: Bash(gh issue list *), Bash(gh label list *), Bash(gh api repos/{owner}/{repo}/milestones -X GET *)
 ---
 
 # Plan GitHub issues for: $ARGUMENTS
@@ -13,7 +14,11 @@ Existing issues (don't duplicate them):
 
 Existing milestones:
 
-!`gh api "repos/{owner}/{repo}/milestones?state=all" --jq '.[] | "\(.number) \(.title)"' 2>&1 || true`
+!`gh api repos/{owner}/{repo}/milestones -X GET -f state=all --jq '.[] | "\(.number) \(.title)"' 2>&1 || true`
+
+Existing labels:
+
+!`gh label list --limit 200 --json name --jq '.[].name' 2>&1 || true`
 
 ## Procedure
 
@@ -47,10 +52,14 @@ Existing milestones:
    Constraints: spend cap, red lines that apply, ADR needed?
    ```
 
-5. Labels: `type:feat|chore|docs|spike`, `area:<package>` (e.g. `area:providers`), and `phase:1`…`phase:4`.
-   Use GitHub milestones named after the plan's milestones, e.g. `M0 Foundations`.
+5. Labels: one `type:` label (`feat`, `bug`, `chore`, `docs`, `refactor`, `test` or `spike`; the branch prefix
+   follows it, with `type:bug` → `fix/`), one or more `area:<package>` labels (e.g. `area:providers`), and
+   `phase:1`…`phase:4`. Use GitHub milestones named after the plan's milestones, e.g. `M0 Foundations`.
+   Work only a human can do (a spike scorecard, an audit submission) is `type:spike`, and its acceptance
+   criteria say what the human checks.
 6. **Dry run first.** Write the full proposal to `docs/backlog/<scope>.md` (title, labels, milestone,
    dependencies and body for each issue) and show the user a compact table. Wait for approval or edits.
+   `docs/backlog/` is git-ignored: it's a local draft, and once the issues exist GitHub is the source of truth.
 7. After approval, create missing labels and milestones, then the issues in dependency order, replacing
    placeholder dependency references with the real issue numbers. Use `gh issue create --body-file` with a
    temp file so the Markdown survives intact.

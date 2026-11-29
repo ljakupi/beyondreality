@@ -15,15 +15,18 @@ command -v uv >/dev/null 2>&1 || exit 0
 cd "$project" || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
-# Only run when Python, config or migration files differ from HEAD (or are untracked).
+# Run when an Edit/Write touched Python or config this session (marker left by
+# format-python.sh, which survives a commit in the same turn), or when such files
+# differ from HEAD or are untracked (covers changes made through Bash).
+marker="$(git rev-parse --absolute-git-dir 2>/dev/null)/brstudio-checks-pending"
 changed="$(
   { git diff --name-only HEAD -- 2>/dev/null || git diff --name-only --cached -- 2>/dev/null
     git ls-files --others --exclude-standard
   } | grep -E '\.(py|pyi|toml|ya?ml|ini|cfg)$' | sort -u
 )"
-[[ -n "$changed" ]] || exit 0
+[[ -n "$changed" || -f "$marker" ]] || exit 0
 
-log="$(mktemp -t brstudio-stop-check)"
+log="$(mktemp "${TMPDIR:-/tmp}/brstudio-stop-check.XXXXXX")"
 trap 'rm -f "$log"' EXIT
 
 if grep -q '^check-fast:' Makefile 2>/dev/null; then
@@ -47,4 +50,5 @@ if [[ $status -ne 0 ]]; then
   exit 2
 fi
 
+rm -f "$marker"
 exit 0

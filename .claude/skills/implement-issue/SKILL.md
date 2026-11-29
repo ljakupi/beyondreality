@@ -4,6 +4,7 @@ description: Implement one GitHub issue end to end — branch, plan, test-first 
 argument-hint: "[issue-number]"
 arguments: [issue]
 disable-model-invocation: true
+allowed-tools: Bash(gh issue view *), Bash(git status *)
 ---
 
 # Implement issue #$issue
@@ -31,7 +32,8 @@ Work through these phases in order. Don't skip one because the change looks smal
 
 - The working tree must be clean. If it isn't, stop and ask what to do with the changes.
 - `git switch main && git pull --ff-only`, then `git switch -c <type>/$issue-<short-slug>`, where `<type>` is
-  `feat`, `fix`, `refactor`, `docs`, `test` or `chore`.
+  `feat`, `fix`, `refactor`, `docs`, `test` or `chore`, taken from the issue's `type:` label
+  (`type:bug` → `fix`, `type:spike` → `chore`).
 
 ### 3. Plan, then wait
 
