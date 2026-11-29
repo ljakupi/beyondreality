@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shellcheck hook scripts
-        run: shellcheck .claude/hooks/*.sh .claude/hooks/tests/*.sh
+        run: shellcheck .claude/hooks/*.sh .claude/hooks/tests/*.sh .claude/scripts/*.sh
       - name: Hook regression tests
         run: bash .claude/hooks/tests/test_hooks.sh
       - name: Settings are valid JSON

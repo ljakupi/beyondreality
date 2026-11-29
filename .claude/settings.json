@@ -44,6 +44,7 @@
       "Bash(gh pr edit *)",
       "Bash(gh pr comment *)",
       "Bash(gh issue comment *)",
+      "Bash(bash .claude/scripts/pr-threads.sh *)",
       "Bash(gh run view *)",
       "Bash(gh run list *)",
       "Bash(shellcheck *)"

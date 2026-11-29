@@ -38,7 +38,11 @@ How it's enforced:
   (REST `pulls/N/merge`, GraphQL `mergePullRequest` and `enablePullRequestAutoMerge`).
 - `gh pr merge` is in `ask` in `.claude/settings.json`, so the prompt appears even if the hook is removed.
 - The skill merges with `--match-head-commit <reviewed-sha>`, so a commit pushed after the review makes the merge fail.
-- The `main` ruleset still requires a PR and both CI checks, and blocks force-pushes.
+- The `main` ruleset still requires a PR and both CI checks, and blocks force-pushes. It now allows only squash
+  merges, and the repo settings have merge commits and rebase merges turned off, so squash-only holds on the
+  server too (for the user's manual merges as well).
+- Unresolved inline review threads are read with `.claude/scripts/pr-threads.sh`, a read-only script that
+  settings allow. A narrow allow on `gh api graphql` couldn't work, because the `gh api *` ask rule wins.
 
 The hook is a guardrail, not a security boundary. Indirection (a variable holding `gh`, an alias, a script run by
 an allowed command) can get past pattern matching. What stays in place regardless is the settings `ask` rule,

@@ -81,9 +81,9 @@ Present a short plan and **wait for the user to approve it** before writing code
   (`gh run view <run> --log-failed`), fix it, push a new commit and wait again. Never bypass a check.
 - Read all feedback on the PR, not only top-level comments:
   - comments and review bodies: `gh pr view <pr> --json comments,reviews,latestReviews`
-  - inline review threads and whether each is resolved (the user usually leaves inline comments, because
-    GitHub won't let them request changes on a PR opened from their own account):
-    `gh api graphql -F owner='{owner}' -F repo='{repo}' -F pr=<pr> -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){reviewThreads(first:100){nodes{isResolved path line comments(first:20){nodes{author{login} body}}}}}}}'`
+  - unresolved inline review threads: `bash .claude/scripts/pr-threads.sh <pr>` prints them as JSON (`[]` means
+    none). The user usually leaves inline comments, because GitHub won't let them request changes on a PR opened
+    from their own account. `line` is null on outdated threads; they still count until resolved.
   Address each item with a commit or a reply. Unresolved human feedback blocks the merge.
 - If you pushed code since the reviewer approved, ask the `reviewer` agent to review the new commits
   (`git diff <reviewed-sha>...HEAD`), fix any new blocker or major finding, and update `<reviewed-sha>`.

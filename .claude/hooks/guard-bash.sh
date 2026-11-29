@@ -59,8 +59,10 @@ repo_flags='([[:space:]]+(-R[^[:space:]]+|(-R|--repo)([[:space:]]+|=)[^[:space:]
 gh_lead='(^|[;&|[:space:](`"/\'"'"'])gh'"${repo_flags}"'[[:space:]]+'
 pr_merge="${gh_lead}pr${repo_flags}[[:space:]]+merge\\b"
 is_merge=no
-# Only a command that is nothing but `gh pr merge --help` is exempt.
-if matches "$pr_merge" && ! matches '^[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+(--help|-h)[[:space:]]*$'; then
+# Only a command that is nothing but `gh pr merge --help` is exempt. Bash's =~ anchors ^ and $ to the
+# whole string (grep would test each line, so a second line could hide a real merge).
+help_only='^[[:space:]]*gh[[:space:]]+pr[[:space:]]+merge[[:space:]]+(--help|-h)[[:space:]]*$'
+if matches "$pr_merge" && ! [[ $cmd =~ $help_only ]]; then
   is_merge=yes
 fi
 if [[ $is_merge == yes ]] && matches '[[:space:]](--admin|--auto)\b'; then

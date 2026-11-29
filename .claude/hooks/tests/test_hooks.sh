@@ -84,6 +84,8 @@ bash_case block "$F" "gh pr --repo=o/r merge 4 --squash --admin"
 bash_case block "$F" "gh pr merge 4 --admin --body 'see --help'"
 bash_case block "$F" "gh pr merge 4 --merge --subject 'x -h'"
 bash_case block "$F" "gh pr merge 4 --merge; gh pr view 4 --help"
+bash_case block "$F" $'gh pr merge --help\ngh pr merge 4 --merge'
+bash_case block "$F" $'gh pr merge --help\ngh pr merge 4 --squash --admin'
 bash_case block "$F" "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"
 bash_case block "$F" "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: \"x\"}) { clientMutationId } }'"
 bash_case block "$F" "cat .env"
@@ -109,7 +111,9 @@ bash_case ask "$F" "gh -R o/r pr merge 4 --squash --match-head-commit abc123"
 bash_case ask "$F" "gh pr merge 4 --squash && uv run br publish x"
 bash_case ask "$F" "gh pr merge 4 --squash && gh pr view --help"
 bash_case ask "$F" "gh pr --repo o/r merge 4 --squash"
+bash_case ask "$F" $'gh pr merge --help\ngh pr merge 4 --squash'
 bash_case allow "$F" "gh pr merge --help"
+bash_case allow "$F" "  gh pr merge -h  "
 bash_case allow "$F" "gh -R o/r pr list"
 bash_case allow "$F" "gh pr view 4 --json mergeable,mergeStateStatus"
 bash_case allow "$F" "git commit -F /tmp/msg.txt"
