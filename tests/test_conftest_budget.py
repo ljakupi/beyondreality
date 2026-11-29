@@ -21,7 +21,10 @@ def test_free():
 @pytest.fixture
 def live_suite(pytester: pytest.Pytester) -> pytest.Pytester:
     pytester.makeconftest(CONFTEST.read_text())
-    pytester.makeini("[pytest]\nmarkers =\n    unit\n    integration\n    live\n")
+    pytester.makeini(
+        "[pytest]\nasyncio_default_fixture_loop_scope = function\n"
+        "markers =\n    unit\n    integration\n    live\n"
+    )
     pytester.makepyfile(test_suite=LIVE_TEST)
     return pytester
 

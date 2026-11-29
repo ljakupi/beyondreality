@@ -5,8 +5,11 @@ description = "Beyond Reality Studio: takes a documentary from an idea to a publ
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.20.1,<2",
+    "psycopg[binary]>=3.3.9,<4",
     "pydantic-settings>=2.16.3,<3",
     "python-dotenv>=1.2.4,<2",
+    "sqlalchemy[asyncio]>=2.1.9,<2.2",
     "structlog>=26.1.0,<27",
     "typer>=0.29,<1",
 ]
@@ -18,7 +21,12 @@ br = "brstudio.cli:app"
 # Exact pins: lint, type and test results must not drift between machines and CI.
 # tests/conftest.py uses pytest's private `-m` parser: after bumping pytest, run
 # tests/test_conftest_budget.py.
-dev = ["ruff==0.17.6", "mypy==2.4.1", "pytest==9.2.0"]
+dev = [
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
@@ -49,7 +57,7 @@ known-first-party = ["brstudio"] # stable even for a module that doesn't exist y
 
 [tool.ruff.lint.per-file-ignores]
 "brstudio/config/settings.py" = ["TID251"] # the one place allowed to read the environment
-"tests/conftest.py" = ["TID251"] # isolated_config clears every BR_* variable
+"tests/**/conftest.py" = ["TID251"] # fixtures clear BR_* variables and detect CI
 
 [tool.mypy]
 python_version = "3.12"
@@ -67,10 +75,15 @@ minversion = "9.0"
 testpaths = ["tests"]
 # Live tests cost money: a plain `pytest` deselects them. `pytest -m live` overrides
 # this and then requires --budget-usd (see tests/conftest.py).
-addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not live", "-p", "pytester"]
+addopts = [
+  "-ra", "--strict-markers", "--strict-config", "--import-mode=importlib",
+  "-m", "not live", "-p", "pytester",
+]
 markers = [
   "unit: pure and fast; applied automatically to tests with no other marker",
   "integration: needs Postgres, FFmpeg or the filesystem",
   "live: calls paid APIs; runs only on request with --budget-usd",
 ]
 xfail_strict = true
+asyncio_mode = "auto"                           # async def tests and fixtures need no decorator
+asyncio_default_fixture_loop_scope = "function"
