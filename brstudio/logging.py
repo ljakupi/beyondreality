@@ -1,0 +1,75 @@
+"""Structured logging: one structlog setup and a production/stage/attempt context binder."""
+
+import logging
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from enum import StrEnum
+from typing import TextIO, cast
+
+import structlog
+from structlog.typing import FilteringBoundLogger, Processor
+
+
+class LogLevel(StrEnum):
+    """The log levels a user can choose."""
+
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+
+
+class LogFormat(StrEnum):
+    """How log lines are rendered: `auto` is console on a terminal and JSON otherwise."""
+
+    AUTO = "auto"
+    CONSOLE = "console"
+    JSON = "json"
+
+
+def _renderers(as_json: bool, colors: bool) -> list[Processor]:
+    """The final processors: structured tracebacks and JSON, or a readable console line."""
+    if as_json:
+        return [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
+    return [structlog.dev.ConsoleRenderer(colors=colors)]
+
+
+def configure_logging(level: LogLevel, fmt: LogFormat, stream: TextIO | None = None) -> None:
+    """Configure structlog once at startup. Logs go to stderr so stdout stays for command output."""
+    out = stream if stream is not None else sys.stderr
+    is_tty = out.isatty()
+    as_json = fmt is LogFormat.JSON or (fmt is LogFormat.AUTO and not is_tty)
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="iso", utc=True),
+            structlog.processors.StackInfoRenderer(),
+            *_renderers(as_json, colors=is_tty),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(
+            logging.getLevelNamesMapping()[level.value]
+        ),
+        logger_factory=structlog.PrintLoggerFactory(file=out),
+        cache_logger_on_first_use=False,
+    )
+
+
+def get_logger(**initial_values: object) -> FilteringBoundLogger:
+    """A structured logger, optionally with key/values bound to every line it writes."""
+    return cast(FilteringBoundLogger, structlog.get_logger(**initial_values))
+
+
+@contextmanager
+def log_context(
+    *,
+    production_id: str | int | None = None,
+    stage: str | None = None,
+    attempt: int | None = None,
+) -> Iterator[None]:
+    """Attach production, stage and attempt to every log line written inside the block."""
+    given = {"production_id": production_id, "stage": stage, "attempt": attempt}
+    bound = {key: value for key, value in given.items() if value is not None}
+    with structlog.contextvars.bound_contextvars(**bound):
+        yield
