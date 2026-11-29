@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# PreToolUse guard for the Bash tool.
+# Blocks (exit 2) commands that break the project's red lines, and asks for
+# confirmation on risky-but-legitimate ones. Reads the hook JSON on stdin.
+set -euo pipefail
+
+input="$(cat)"
+cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
+cwd="$(jq -r '.cwd // empty' <<<"$input")"
+[[ -n "$cwd" ]] || cwd="${CLAUDE_PROJECT_DIR:-$PWD}"
+
+block() {
+  echo "Blocked by .claude/hooks/guard-bash.sh: $1" >&2
+  exit 2
+}
+
+ask() {
+  jq -n --arg r "$1" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $r}}'
+  exit 0
+}
+
+matches() { grep -Eq -- "$1" <<<"$cmd"; }
+
+# --- History rewriting and bypassing checks --------------------------------
+if matches '(^|[;&|[:space:]])git[[:space:]]+push\b.*([[:space:]]-f\b|--force\b|--force-with-lease\b|[[:space:]]\+[^[:space:]]+)'; then
+  block "force-pushing is never allowed. Push a new commit instead."
+fi
+if matches '(^|[;&|[:space:]])git[[:space:]]+(commit|push|merge|rebase)\b.*--no-verify\b'; then
+  block "--no-verify skips the project's checks. Fix the failing check instead."
+fi
+
+# --- Protected branches -----------------------------------------------------
+if matches '(^|[;&|[:space:]])git[[:space:]]+push\b.*[[:space:]](origin[[:space:]]+)?(HEAD:)?(main|master)([[:space:]]|$)'; then
+  block "pushing to main is not allowed. Push the feature branch and open a PR."
+fi
+if matches '(^|[;&|[:space:]])git[[:space:]]+(push|commit)\b'; then
+  branch="$(git -C "$cwd" branch --show-current 2>/dev/null || true)"
+  has_commits="$(git -C "$cwd" rev-parse --verify --quiet HEAD >/dev/null 2>&1 && echo yes || echo no)"
+  if [[ "$branch" =~ ^(main|master)$ && "$has_commits" == "yes" ]]; then
+    block "you are on '$branch'. Create a branch first: git switch -c <type>/<issue#>-<slug>."
+  fi
+fi
+if matches '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge\b'; then
+  block "Claude never merges PRs. The human reviews and merges."
+fi
+
+# --- Secrets ------------------------------------------------------------------
+if matches '(^|[[:space:]/"'"'"'=<])\.env(\.[A-Za-z0-9_-]+)?([[:space:]"'"'"';|&>)]|$)' && ! matches '\.env\.example\b'; then
+  block "commands that touch .env files are not allowed. Secrets live in the Keychain; use brstudio/config/secrets.py."
+fi
+if matches '(^|[;&|[:space:]])security[[:space:]]+(find-generic-password|find-internet-password|dump-keychain)\b'; then
+  block "reading Keychain secrets from the shell is not allowed. Code reaches them through brstudio/config/secrets.py."
+fi
+if matches '(^|[;&|[:space:]])(printenv|env)([[:space:]]*($|[;&|]))'; then
+  block "dumping the whole environment can leak keys. Print the one variable you need."
+fi
+
+# --- Destructive filesystem operations ---------------------------------------
+# shellcheck disable=SC2016  # $HOME is matched literally
+if matches '(^|[;&|[:space:]])rm[[:space:]]+(-[A-Za-z]*[rR][A-Za-z]*[[:space:]]+)+(/|~|\$HOME|\.\.?)(/?)([[:space:]]|$)'; then
+  block "recursive delete of /, ~, . or .. is not allowed."
+fi
+if matches '(^|[;&|[:space:]])rm[[:space:]]+(-[A-Za-z]*[rR][A-Za-z]*[[:space:]]+)+([^;&|]*[[:space:]])?(\./)?(library|brand|prompts|\.git)(/[^[:space:];&|]*)?([[:space:]]|$)'; then
+  ask "This recursively deletes a project data directory (library/, brand/, prompts/ or .git/). Confirm?"
+fi
+
+# --- Risky but sometimes legitimate -------------------------------------------
+if matches '(^|[;&|[:space:]])git[[:space:]]+(reset[[:space:]]+--hard|clean[[:space:]]+-[A-Za-z]*f|checkout[[:space:]]+--[[:space:]]+\.|restore[[:space:]]+\.)'; then
+  ask "This discards uncommitted work. Confirm?"
+fi
+if matches 'pytest\b.*-m[[:space:]]+["'"'"']?live' || { matches '(^|[[:space:]])br[[:space:]]+run\b' && ! matches '--dry-run'; }; then
+  ask "This can make paid API calls (live tests or a real br run). Confirm the spend?"
+fi
+if matches '(^|[;&|[:space:]])(br[[:space:]]+publish|alembic[[:space:]]+downgrade)\b'; then
+  ask "This publishes content or rolls back the database schema. Confirm?"
+fi
+
+exit 0

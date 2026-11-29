@@ -1,0 +1,99 @@
+# Beyond Reality Studio (`brstudio`)
+
+A local Python app (CLI `br`) that takes a documentary from an idea to a published YouTube video.
+It orchestrates AI providers (OpenAI, Anthropic, ElevenLabs, Higgsfield), keeps state in PostgreSQL,
+writes a vendor-neutral `edit_plan.json`, and hands assembly to an editor adapter (FFmpeg first,
+Premiere later). The one required human step is the final review (L0 gate).
+
+- Full plan, milestones and acceptance criteria: `IMPLEMENTATION_PLAN.md`
+- Architecture and invariants: `docs/ARCHITECTURE.md`. Decisions: `docs/adr/` (read the index before you change a design).
+- Work arrives as GitHub issues on `ljakupi/beyondreality`, one milestone task at a time.
+
+## Commands
+
+Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `python`/`pip`.
+
+| Task | Command |
+| --- | --- |
+| Install deps | `uv sync` |
+| All checks (must be green before a PR) | `make check` (ruff check, ruff format --check, mypy, pytest -m "not live") |
+| Fast gate (run by the Stop hook) | `make check-fast` (M0 creates it: ruff, mypy, quick offline tests) |
+| Hook tests (after editing `.claude/hooks/`) | `bash .claude/hooks/tests/test_hooks.sh` |
+| One test | `uv run pytest tests/path/test_x.py::test_name -q` |
+| Lint / format | `uv run ruff check --fix .` / `uv run ruff format .` |
+| Types | `uv run mypy brstudio` |
+| Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` |
+| Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
+| Environment check | `uv run br doctor` |
+
+Until M0 lands, some of these don't exist yet. Don't invent substitutes; build them as M0 specifies.
+
+## Red lines (hooks and permission rules enforce most of these)
+
+1. **No paid API calls in tests.** Unit tests use fake providers and `tests/fixtures/`. Adapter tests replay
+   `vcrpy` cassettes. Anything live is marked `@pytest.mark.live` and runs only on request.
+2. **Secrets live only in the macOS Keychain**, reached through `brstudio/config/secrets.py` (`keyring`).
+   `.env` holds non-secrets. Never read, print, log or commit a key. Never put one in a fixture or cassette
+   (cassettes must filter `Authorization`, `xi-api-key`, `x-api-key` headers).
+3. **Every provider call goes through `brstudio/providers/`**: cache, cost ledger, budget check, retries.
+   No stage, editor or gate imports a vendor SDK directly.
+4. **Never publish without an `approvals` row** with `decision = approved`. Uploads start `private`.
+   AI disclosure is always set.
+5. **Budget is enforced in code**: no paid call starts if it would exceed `productions.budget_usd`.
+   Spending pauses at 90%.
+6. **The model that grades an output never produced it.** Critic and fact-check calls go to Anthropic;
+   generation goes to OpenAI/Higgsfield/ElevenLabs. The critic never sees the generator's reasoning.
+7. **`edit_plan.json` is built by deterministic code**, never written by an LLM.
+8. **Model IDs and prices live in `brstudio/config/models.yaml`**, gate thresholds in `brstudio/config/gates.yaml`. Never hard-code them.
+9. Never `git push --force`, never push to `main`, never merge your own PR.
+
+## Architecture invariants
+
+- **Contracts first.** Every stage reads and writes typed, versioned Pydantic v2 artifacts (`brstudio/contracts/`).
+  Changing a contract means bumping `schema_version`, re-exporting JSON Schema to `schemas/`, and updating fixtures.
+- **Stages** live in `brstudio/stages/<name>.py`. Each exposes `run()` and `gate()`, is idempotent, and is resumable from
+  `stage_runs`. A failed gate retries with the gate's feedback, then falls back, then escalates. Use `/new-stage`.
+- **Providers** implement async submit/poll with `httpx`, are keyed by `request_hash` for the cache, and record
+  every call in `provider_calls`. Use `/new-provider`.
+- **Editors** implement `EditorAdapter` (`capabilities`, `build`, `render`) and never reach into stage internals.
+- **Dependency direction:** `cli` → `orchestrator` → `stages` → (`providers`, `media`, `editors`, `contracts`, `db`).
+  `contracts` imports nothing from the app. `providers` never import `stages`. No cycles.
+- Database rows that point at files store the path **and** a SHA-256. Media goes under `library/` (git-ignored).
+- Every schema change ships with an Alembic migration in the same PR, with a working `downgrade()`.
+
+## Code conventions
+
+- Fully typed, `mypy --strict` clean. No `Any` in public signatures without a comment saying why.
+- Small modules with one responsibility. Pure functions for logic, side effects at the edges (I/O, HTTP, DB, FFmpeg).
+- Inject dependencies (clients, clock, filesystem roots) through constructors or parameters. No module-level singletons
+  except settings.
+- Raise typed errors from `brstudio/errors.py`. Never swallow exceptions; never use bare `except:`.
+- Structured logging (`structlog`) with `production_id`, `stage`, `attempt`. No `print` outside the CLI layer.
+- Use `pathlib.Path`, timezone-aware UTC `datetime`, `Decimal` for money.
+- Tests: `pytest`, arrange/act/assert, one behaviour per test, named `test_<unit>_<behaviour>`. Write the failing
+  test first for bug fixes.
+
+## Workflow
+
+1. One GitHub issue = one branch = one PR. Branch name: `<type>/<issue#>-<slug>`, e.g. `feat/12-provider-cache`.
+   Start with `/implement-issue <number>`.
+2. Plan before code for anything over ~50 lines. State the files, tests and any ADR the change needs.
+3. Commits use Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`), with
+   `Refs #<issue>` in the body. The PR body says `Closes #<issue>`.
+4. Before opening a PR: `make check` green, then have the `reviewer` subagent review the diff against the issue's
+   acceptance criteria. Fix what it finds or say why not.
+5. Record a decision that would surprise a future reader as an ADR (`/write-adr`).
+
+## Claude Code setup
+
+Skills: `/implement-issue`, `/plan-issues`, `/new-stage`, `/new-provider`, `/db-migration`, `/write-adr`.
+Agents: `reviewer` (read-only, run before every PR), `provider-integrator`, `prompt-smith`.
+Area conventions load from `.claude/rules/` when you touch matching files. The rationale is in `docs/adr/0002`.
+If a hook blocks a command, don't work around it. Its message says what to do instead.
+
+## Gotchas
+
+- FFmpeg/FFprobe come from the user's PATH (currently a miniconda build). `br doctor` must report the version.
+- Postgres comes from Homebrew (not installed yet; M0 picks and pins the version). Tests use a throwaway
+  database or per-test rolled-back transactions, never the dev database.
+- YouTube and TikTok API uploads stay private until their audits pass. That's expected, not a bug.

@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  claude-hooks:
+    name: Claude Code hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck hook scripts
+        run: shellcheck .claude/hooks/*.sh .claude/hooks/tests/*.sh
+      - name: Hook regression tests
+        run: bash .claude/hooks/tests/test_hooks.sh
+      - name: Settings are valid JSON
+        run: jq empty .claude/settings.json
+
+  python:
+    name: Lint, types, tests
+    runs-on: ubuntu-latest
+    if: ${{ hashFiles('pyproject.toml') != '' }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: brstudio
+          POSTGRES_PASSWORD: brstudio
+          POSTGRES_DB: brstudio_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U brstudio"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      BR_DATABASE_URL: postgresql+psycopg://brstudio:brstudio@localhost:5432/brstudio_test
+      BR_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: uv sync --locked
+      - run: make check

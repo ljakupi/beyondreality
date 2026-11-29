@@ -1,0 +1,45 @@
+name: Task
+description: One implementable unit of a milestone, sized for one Claude Code session.
+labels: ["type:feat"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: The outcome in one or two sentences, not the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Plan sections, ADRs, contracts or tables involved.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      value: |
+        - In:
+        - Out:
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Each item must be checkable by a test or a command. Give the command.
+      value: |
+        - [ ]
+        - [ ] `make check` is green
+    validations:
+      required: true
+  - type: input
+    id: depends
+    attributes:
+      label: Depends on
+      placeholder: "#12, #13 or none"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Spend cap, red lines that apply, whether an ADR is needed.

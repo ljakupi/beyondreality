@@ -1,0 +1,208 @@
+# Architecture
+
+This is the living architecture of Beyond Reality Studio. It started as the architecture sections of
+`IMPLEMENTATION_PLAN.md` (29 Nov 2026). From now on **this file is the source of truth**: when the code
+diverges from it on purpose, update this file in the same PR and record the reason as an ADR in `docs/adr/`.
+
+## Invariants
+
+These hold for every change. `CLAUDE.md` lists them as red lines, and the reviewer agent checks them.
+
+1. **Contracts first.** Stages exchange typed, versioned Pydantic artifacts (`brstudio/contracts/`) exported to
+   JSON Schema (`schemas/`). Nothing passes untyped dicts between stages.
+2. **All provider traffic goes through `brstudio/providers/`**, which caches by `request_hash`, records every
+   call in `provider_calls`, and refuses calls that would exceed the production budget.
+3. **Automated gates.** Each stage ends in a machine-checked gate with a retry budget, a fallback, then
+   escalation. Only *Publish* (L0) requires a human.
+4. **Separation of generation and judgement.** The model that grades an output never produced it.
+5. **Deterministic edit plan.** `edit_plan.json` is compiled by code, never written by an LLM.
+6. **Editors behind an adapter.** FFmpeg is always available. Premiere and others are optional upgrades.
+7. **Local-first and resumable.** State is in Postgres, media is on disk with SHA-256 hashes, and any run can be
+   killed and resumed without paying twice.
+
+## Dependency rules
+
+```text
+cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendor APIs)
+                 │            ├──▶ media, editors
+                 │            └──▶ contracts ◀── (everything may import contracts)
+                 └──▶ db         review, publish, analytics ──▶ db, providers, contracts
+```
+
+- `contracts` imports nothing from `brstudio`.
+- `providers`, `media` and `editors` never import `stages` or `orchestrator`.
+- Only `cli` (and the review app's entry point) wires concrete implementations together.
+
+## Components
+
+One local Python process orchestrates everything. Only generation calls leave the laptop, and editors plug in behind `edit_plan.json`.
+
+```mermaid
+flowchart LR
+    subgraph Cloud["Cloud AI providers"]
+        GPT["OpenAI GPT<br/>research, scripts"]
+        CL["Claude<br/>critic, editor agent"]
+        HF["Higgsfield<br/>images, video clips"]
+        EL["ElevenLabs<br/>voice, music, SFX"]
+    end
+    subgraph Core["brstudio (local Mac)"]
+        OR["Orchestrator<br/>16 stages, gates, retries"]
+        AD["Provider adapters<br/>cache, cost ledger, budgets"]
+        LIB["Asset library<br/>media files on disk"]
+        PG[("PostgreSQL<br/>state, lineage, metrics")]
+    end
+    subgraph Edit["Editing"]
+        EP["edit_plan.json<br/>read by each editor"]
+        FF["FFmpeg<br/>default renderer"]
+        PR["Premiere Pro<br/>XML import or MCP"]
+    end
+    subgraph Release["Release"]
+        RV["Review app<br/>the one human gate"]
+        YT["YouTube<br/>private, then public"]
+        SH["Shorts platforms<br/>TikTok, Reels"]
+    end
+    AD <-->|APIs| Cloud
+    OR -->|writes| EP
+    EP --> FF
+    EP --> PR
+    FF -->|renders| RV
+    PR -->|renders| RV
+    RV -->|approved| YT
+    RV -->|approved| SH
+    YT -->|daily metrics| PG
+    SH -->|daily metrics| PG
+```
+
+Read it left to right. The orchestrator calls cloud providers through adapters that cache and cost every request, then writes the edit plan. An editor renders it, and the master goes to review. Metrics from published videos flow back into Postgres and shape the next ideas.
+
+## Repository layout
+
+```text
+brstudio/
+  cli.py            # `br` commands (Typer): run, resume, doctor, review, publish
+  config/           # settings, gates.yaml, models.yaml (model registry + prices)
+  contracts/        # Pydantic models -> JSON Schemas (dossier, script, storyboard, edit_plan, qc_report)
+  orchestrator/     # state machine, stage runner, retry budgets, escalation
+  stages/           # one module per stage, each exposing run() and gate()
+  providers/        # openai, anthropic, elevenlabs, higgsfield + cache + cost ledger
+  editors/          # ffmpeg/, timeline_export/, premiere_mcp/
+  media/            # ffprobe checks, loudness, frame sampling, reframing
+  publish/          # youtube, tiktok, meta
+  analytics/        # metrics pull + backlog re-ranking
+  review/           # FastAPI + HTMX review app
+  db/               # SQLAlchemy models, Alembic migrations
+prompts/            # versioned prompt and rubric templates
+brand/              # brand_bible.yaml, LUTs, fonts, title templates, style references
+library/            # generated media (git-ignored)
+tests/  docs/  .claude/
+```
+
+## Technology choices
+
+| Concern | Choice | Why |
+| --- | --- | --- |
+| Language | Python 3.12 with `uv` | Best FFmpeg, OTIO, data and provider SDK support |
+| Orchestration | Own state machine on Postgres | Local-first and resumable, with no Airflow or n8n to run |
+| Concurrency | `asyncio` + `httpx` | Most provider calls are submit-then-poll, so many run in parallel cheaply |
+| Database | PostgreSQL via Homebrew, SQLAlchemy 2, Alembic | Matches the brief, easy to back up, migrations owned by Claude Code |
+| Contracts | Pydantic v2 + exported JSON Schema | One source of truth for LLM structured outputs, the database and the files |
+| Media | FFmpeg / FFprobe wrappers, OpenTimelineIO | Deterministic processing, plus timeline export to Premiere |
+| Review UI | FastAPI + HTMX, served locally | A small surface with no front-end build |
+| Alerts | Email or a chat webhook | Escalations reach you without watching a terminal |
+
+## Data model
+
+Postgres holds state, lineage and money. The filesystem holds media. Every row that points at a file stores its path *and* a SHA-256 hash, so the library can be audited and deduplicated. Migrations use Alembic, and Claude Code writes them along with the models.
+
+| Table | Purpose | Key columns |
+| --- | --- | --- |
+| `ideas` | Ranked content backlog | `title`, `pillar` (science, future, history), `score`, `signals` jsonb, `status` |
+| `productions` | One documentary (or short) in flight | `idea_id`, `slug`, `format`, `target_minutes`, `state`, `budget_usd`, `spent_usd` |
+| `stage_runs` | Every attempt of every stage | `production_id`, `stage`, `attempt`, `status`, `gate_result` jsonb, `cost_usd`, `error` |
+| `artifacts` | Versioned structured outputs (dossier, script, storyboard, edit plan, QC report) | `kind`, `version`, `schema_version`, `path`, `sha256` |
+| `claims` | Every factual claim in a script | `text`, `verdict` (supported, contested, removed), `sources` jsonb, `confidence` |
+| `shots` | Storyboard units | `scene_ref`, `order`, `duration_s`, `prompt`, `selected_asset_id`, `status` |
+| `assets` | Every generated or derived media file | `kind`, `provider`, `model`, `prompt`, `params` jsonb, `path`, `sha256`, `duration_s`, `resolution`, `qc_score`, `licence_id` |
+| `licences` | Provider terms captured at generation time | `provider`, `terms_url`, `terms_version`, `commercial_ok`, `captured_at` |
+| `provider_calls` | Cost ledger and idempotency cache | `provider`, `model`, `request_hash`, `cost_usd`, `latency_ms`, `status` |
+| `approvals` | The human gate | `production_id`, `decision`, `notes`, `decided_at` |
+| `publications` | Per-platform uploads | `platform`, `external_id`, `privacy`, `published_at`, `metadata` jsonb |
+| `metrics_daily` | Analytics pulled back in | `publication_id`, `date`, `views`, `watch_hours`, `avg_view_s`, `ctr`, `retention` jsonb, `revenue_usd` |
+
+The filesystem mirrors this layout: `library/<production-slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`. A content-addressed `library/_cache/` holds every provider response keyed by `request_hash`. A rerun never pays twice for the same prompt.
+
+## Pipeline stages and quality gates
+
+There are 16 stages. Each one reads typed inputs, writes a versioned artifact and ends in a gate. If the gate fails, the stage retries with the gate's feedback in the prompt. Once the retry budget is used up, it takes its fallback, and only then escalates. Thresholds live in `brstudio/config/gates.yaml` and start conservative.
+
+| # | Stage | Produces | Automated gate | On failure | Level |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Trend intelligence | Scored `ideas` | Not a duplicate of the backlog or published videos. Pillar mix stays within ±10% of 40/35/25. | Drop the idea | L3 |
+| 2 | Research | Dossier: claims plus cited sources | Every key claim has 2+ independent sources from the allowed domain tiers | Research again with a narrower query | L2 |
+| 3 | Script | Chapters, narration and hook | Critic-model rubric (hook in the first 15 s, pacing, clarity, originality) at or above threshold. Length within ±10% of target. Every claim links to a `claims` row. | Rewrite with the critique, up to 3 times | L2 |
+| 4 | Fact-check | Claim verdicts | A different model re-verifies each claim. No *contested* claim is left in the narration. | Soften or cut the line, then re-gate the script | L2 |
+| 5 | Packaging | 10 titles, description and 3 thumbnail concepts | Title length and banned-word list. Thumbnail concept matches the brand bible. | Regenerate | L3 |
+| 6 | Storyboard | Scenes, shots, prompts, camera and atmosphere | Schema-valid. Every narration line is covered. Shot durations fit each provider's clip limits. | Regenerate the failing scenes | L3 |
+| 7 | Narration | Voice per chapter plus word timestamps (forced alignment) | No clipping. Alignment loss under threshold. Duration within ±5% of the storyboard. | Re-synthesize the chapter | L3 |
+| 8 | Visual generation | Keyframe image, then image-to-video per shot | Vision-model score for prompt adherence, artifacts, stray text or watermarks, and style consistency. FFprobe spec check. | Up to 3 retries, then a fallback model, then a motion-on-still fallback | L2 |
+| 9 | Music and SFX | Chapter beds and spot effects | Duration and loudness in range. Licence row captured. | Regenerate | L3 |
+| 10 | Edit plan | `edit_plan.json` | Schema-valid. No gaps or overlaps on the timeline. Every asset exists and its hash matches. | Treated as a bug: fail loudly | L3 |
+| 11 | Assembly | Master render (16:9) | FFprobe: resolution, fps and duration. Integrated loudness on our target. Caption drift under 100 ms. | Retry with the adapter, then the FFmpeg fallback | L2 |
+| 12 | QC | QC report | Sampled-frame vision review. Speech-to-text transcript diffed against the script. Rights ledger complete. Similarity to our past videos under threshold. AI-disclosure flag set. | Regenerate the flagged shots, then reassemble | L2 |
+| 13 | Shorts | 3–5 vertical cuts | A hook in the first 2 s. Reframe crop keeps the subject (vision check). | Pick the next candidate segment | L3 |
+| 14 | **Review** | Approval record | **Human**: watch the master and shorts and read the QC report. Approve, or reject with notes. | Notes become targeted reruns (per shot, line or title) | **L0** |
+| 15 | Publish | Uploads (private, then scheduled public) | Approval record exists. Metadata and disclosure set. | Retry. Alert after 3 failures. | L3 |
+| 16 | Analytics | `metrics_daily` | Daily pull succeeds | Retry the next day | L3 |
+
+**Discernment rule:** the model that grades an output is never the one that produced it. Gates 3, 4, 8 and 12 use a separate critic call (Claude) with its own rubric prompt. The critic sees the brand bible but never the generator's reasoning.
+
+## Edit plan contract and editing adapters
+
+`edit_plan.json` is the single contract between the pipeline and any editor. It's generated *deterministically* by code from the storyboard, the narration timestamps and the selected assets. No LLM writes it directly, so it is always valid and reproducible. A JSON Schema (`schemas/edit_plan.v1.json`) is exported from the Pydantic model and checked at gate 10.
+
+```json
+{
+  "schema_version": "1.0",
+  "production": {"slug": "earth-rings", "title": "What If Earth Had Rings Like Saturn?", "fps": 30, "resolution": [1920, 1080]},
+  "brand": {"lut": "brand/br_cinematic.cube", "title_style": "br_title_v1", "loudness_lufs": -14},
+  "tracks": {
+    "V1": [{"id": "sh_0001", "asset": "video/sh_0001_v2.mp4", "sha256": "…", "in": 0.0, "out": 4.2, "at": 0.0,
+            "motion": "slow_push_in", "transition_out": {"type": "crossfade", "dur": 0.5}}],
+    "A1_narration": [{"asset": "audio/ch01.wav", "at": 0.0, "words": "audio/ch01.align.json"}],
+    "A2_music": [{"asset": "audio/music_ch01.wav", "at": 0.0, "duck_under": "A1_narration", "duck_db": -12}],
+    "A3_sfx": [],
+    "T1_titles": [{"text": "Chapter 1 — The Day the Sky Changed", "at": 12.0, "dur": 3.0, "style": "chapter"}]
+  },
+  "captions": {"source": "audio/full.align.json", "burn_in": false, "sidecar": "srt"},
+  "chapters": [{"title": "The Day the Sky Changed", "at": 0.0}],
+  "exports": [{"name": "master", "codec": "h264", "container": "mp4", "aspect": "16:9"},
+              {"name": "short_01", "from": 132.0, "to": 181.0, "aspect": "9:16", "reframe": "subject_track"}]
+}
+```
+
+Every editor implements the same small interface:
+
+```python
+class EditorAdapter(Protocol):
+    name: str
+    def capabilities(self) -> set[Capability]: ...      # e.g. LUT, XFADE, TITLES, REFRAME
+    def build(self, plan: EditPlan, workdir: Path) -> BuildResult: ...   # project or filtergraph
+    def render(self, build: BuildResult, export: Export) -> Path: ...
+```
+
+| Adapter | When | How it works | Trade-off |
+| --- | --- | --- | --- |
+| **FFmpegAdapter** | Phase 1, always available | Compiles the plan into one filtergraph (`xfade`, `zoompan`, LUT, `sidechaincompress` ducking, `loudnorm`). | Fully unattended and deterministic, but no editable project. |
+| **TimelineExportAdapter** | Phase 2 | Writes the plan as OpenTimelineIO, then exports FCP XML that Premiere can import. | Gives a human an editable Premiere project without live automation. |
+| **PremiereMCPAdapter** | Phase 2, if the spike passes | A Claude agent (via the Claude Agent SDK) gets the plan plus a community Premiere MCP server, builds the sequence from a brand template project, and exports through Media Encoder. FFprobe validates the output. | Pro finishing and editable results, but the most fragile. Runs on a project *copy* and falls back to FFmpeg on any failure. |
+
+**Premiere spike scorecard (Phase 1).** Feed each candidate MCP server the same one-minute test plan: 12 shots, narration, music, 2 transitions, chapter titles, captions, LUT and export. Score it on six points:
+
+1. Operations that succeed without manual clicks.
+2. A full run with no modal dialogs (unattended).
+3. Project saves and reopens identically.
+4. Render completes through Media Encoder.
+5. Two runs produce the same timeline.
+6. Wall-clock time.
+
+Pass mark: all six on 3 consecutive runs. Otherwise Premiere stays as the import-only finishing tool and FFmpeg remains the main renderer.

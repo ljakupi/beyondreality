@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets and local config (secrets belong in the Keychain; .env holds non-secrets only)
+.env
+.env.*
+!.env.example
+
+# Generated media and caches
+library/
+renders/
+*.mp4
+*.mov
+*.wav
+!tests/fixtures/media/**
+
+# Claude Code personal files
+CLAUDE.local.md
+.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
