@@ -12,8 +12,11 @@ from brstudio.logging import configure_logging
 
 def _database_url() -> str:
     """The URL a caller passed in (tests, `br`), or the app's settings for the `alembic` CLI."""
-    given = context.config.attributes.get("database_url")
-    if isinstance(given, str):
+    if "database_url" in context.config.attributes:
+        given = context.config.attributes["database_url"]
+        if not isinstance(given, str):
+            # Never fall back to settings here: that would migrate the dev database instead.
+            raise TypeError(f"database_url must be a str (use alembic_config()), not {type(given)}")
         return given
     try:
         settings = load_settings()
