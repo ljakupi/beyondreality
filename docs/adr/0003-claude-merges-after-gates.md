@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Issue / PR: setup change, no issue (amends [0002](0002-claude-code-working-setup.md))
+- Issue / PR: setup change, no issue (amends [0002](0002-claude-code-working-setup.md); the `gh api` ask rule is relaxed by [0006](0006-github-steps-without-prompts.md))
 
 ## Context
 
