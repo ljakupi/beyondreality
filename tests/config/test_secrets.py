@@ -183,3 +183,21 @@ def test_secret_store_logs_the_name_but_never_the_value(fake_keyring: InMemoryKe
 
     assert "openai" in out.getvalue()
     assert VALUE not in out.getvalue()
+
+
+def test_secret_cannot_be_changed_after_creation() -> None:
+    secret = Secret(VALUE)
+
+    with pytest.raises(AttributeError, match="read-only"):
+        secret._value = "sk-other"
+
+
+def test_secret_store_from_keychain_uses_the_active_backend(
+    fake_keyring: InMemoryKeyring,
+) -> None:
+    fake_keyring.set_password(SERVICE, "openai", VALUE)
+
+    secret = SecretStore.from_keychain().get(SecretName.OPENAI)
+
+    assert secret is not None
+    assert secret.reveal() == VALUE

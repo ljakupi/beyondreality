@@ -3,7 +3,6 @@
 from dataclasses import dataclass, field
 from typing import Annotated
 
-import keyring
 import typer
 
 from brstudio import __version__
@@ -104,11 +103,6 @@ def config_show(ctx: typer.Context) -> None:
         typer.echo(f"{name}={value}")
 
 
-def _secret_store() -> SecretStore:
-    """The Keychain, through keyring's active backend (tests install an in-memory one)."""
-    return SecretStore(keyring.get_keyring())
-
-
 def _keychain_failed(error: SecretStoreError) -> typer.Exit:
     """Report a Keychain failure on stderr; the caller raises the returned exit (code 1)."""
     typer.echo(f"br: {error}", err=True)
@@ -119,7 +113,7 @@ def _keychain_failed(error: SecretStoreError) -> typer.Exit:
 def secrets_status() -> None:
     """Print each API key as present or missing. Never prints a value."""
     try:
-        status = _secret_store().status()
+        status = SecretStore.from_keychain().status()
     except SecretStoreError as error:
         raise _keychain_failed(error) from error
     for name, present in status.items():
@@ -136,7 +130,7 @@ def secrets_set(
         typer.echo("br: the key is empty, so nothing was stored.", err=True)
         raise typer.Exit(code=1)
     try:
-        replaced = _secret_store().store(name, Secret(value))
+        replaced = SecretStore.from_keychain().store(name, Secret(value))
     except SecretStoreError as error:
         raise _keychain_failed(error) from error
     typer.echo(f"{'Replaced' if replaced else 'Stored'} the {name} key in the Keychain.")

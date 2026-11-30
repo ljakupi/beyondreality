@@ -7,6 +7,7 @@ can't be pickled into a cache. Call `reveal()` only at the point a provider send
 from enum import StrEnum
 from typing import Final, NoReturn, Self, final
 
+import keyring
 from keyring.backend import KeyringBackend
 from keyring.errors import KeyringError
 
@@ -31,9 +32,13 @@ class Secret:
     """A secret value that renders as `***` everywhere; `reveal()` is the only way to read it."""
 
     __slots__ = ("_value",)
+    _value: str
 
     def __init__(self, value: str) -> None:
-        self._value = value
+        object.__setattr__(self, "_value", value)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError("a Secret is read-only")
 
     def reveal(self) -> str:
         """The value itself, for the one call that sends it (an HTTP header). Never log it."""
@@ -49,7 +54,7 @@ class Secret:
         return format(_MASK, format_spec)
 
     def __copy__(self) -> Self:
-        return self  # immutable, so a copy can be the same object
+        return self  # read-only, so a copy can be the same object
 
     def __deepcopy__(self, memo: object) -> Self:
         return self
@@ -64,6 +69,11 @@ class SecretStore:
     def __init__(self, backend: KeyringBackend, service: str = SERVICE) -> None:
         self._backend = backend
         self._service = service
+
+    @classmethod
+    def from_keychain(cls) -> Self:
+        """A store on keyring's active backend: the macOS Keychain, or the test fake."""
+        return cls(keyring.get_keyring())
 
     def get(self, name: SecretName) -> Secret | None:
         """The key, or None when it isn't stored."""
