@@ -22,6 +22,11 @@ class MissingSecretError(BrStudioError):
         self.name = name
 
 
+class MalformedSecretError(BrStudioError):
+    """A stored API key isn't in the form its provider needs. The message says which form and
+    the command that replaces it; it never includes the value."""
+
+
 class SecretStoreError(BrStudioError):
     """The Keychain couldn't be read or written (locked, denied or unavailable)."""
 
@@ -228,6 +233,10 @@ class OfflineModeError(BrStudioError):
 
 class ProviderUnavailableError(BrStudioError):
     """No real adapter exists for a capability yet; the message names what's missing."""
+
+
+class MediaProbeError(BrStudioError):
+    """FFprobe couldn't read a media file (missing, failed, or no usable size or length)."""
 
 
 class FakeProviderError(BrStudioError):
