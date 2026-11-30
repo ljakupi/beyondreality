@@ -525,15 +525,18 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   - A `CriticRequest` holds the rubric and the work only (text, images), never the generator's prompt or
     reasoning (red line 6). The rubric is the system prompt; the user turn holds the images, then the text. The
     adapter adds no prompt text of its own. `effort` is set explicitly (`medium` by default); thinking is always
-    on for this model and billed as output.
+    on for this model and billed as output. Requests aren't streamed, so the output cap is held to 21,000 tokens
+    (`NON_STREAMING_MAX_TOKENS`), which finishes inside the 600 s read timeout.
   - `wire.py` checks each image before anything is reserved (PNG, JPEG, GIF or WebP by its leading bytes, at most
-    10 MB once base64-encoded, at most `max_images` per request) and raises `UnusableInputError` otherwise. In
+    10 MB once base64-encoded, at most 120 MB for all of a request's images, at most `max_images` per request)
+    and raises `UnusableInputError` otherwise. Pixel size isn't checked: Anthropic scales large images down. In
     the request body the hash covers, an image is a placeholder naming its role (`input:image_1`); its SHA-256
     goes in the call's `inputs`. The base64 is filled in only when the request is sent.
   - `schema.py` turns a contract's schema into Anthropic's form: every object closed and fully required, checks
-    Anthropic lacks (`minimum`, `maxLength`, `pattern`, ...) dropped and noted in the description, `oneOf` as
-    `anyOf`. A free-form mapping such as `GateResult.scores` goes over the wire as a list of `{key, value}`
-    entries, which `OutputSchema.decode` turns back before validation; a key given twice is unusable output
+    Anthropic lacks (`minimum`, `maxLength`, `pattern`, ...) dropped and noted in the description, a
+    discriminated `oneOf` as `anyOf` (decoding picks the member whose `const` tags match). A free-form mapping such as `GateResult.scores` goes over the wire as a list of `{key, value}`
+    entries (allowed key names, such as `Literal` keys, as an `enum`), which `OutputSchema.decode` turns back
+    before validation; a key given twice is unusable output
     ([ADR 0014](adr/0014-anthropic-mappings-as-entries-and-no-refusal-fallbacks.md)).
   - `costs.py` reserves an upper bound (prompt bytes ÷ 3 as tokens, 1,000 tokens for structured output's own
     format prompt, each image at `max_image_tokens`, the whole output cap) and records the cost from reported

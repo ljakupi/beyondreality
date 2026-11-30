@@ -26,6 +26,7 @@ from brstudio.errors import (
 from brstudio.providers.anthropic.critic import (
     CONNECT_TIMEOUT_S,
     DEFAULT_TIMEOUT_S,
+    NON_STREAMING_MAX_TOKENS,
     AnthropicConfig,
     AnthropicCritic,
 )
@@ -77,6 +78,7 @@ REGISTRY = ModelRegistry.model_validate_json(
             "models": {
                 "anthropic_critic": _CRITIC,
                 "critic_without_image_limits": {**_CRITIC, "limits": {}},
+                "critic_with_a_small_cap": {**_CRITIC, "limits": {"max_output_tokens": 1000}},
                 "openai_text": {
                     "provider": "openai",
                     "model_id": "gpt-x",
@@ -256,14 +258,26 @@ async def test_critique_authenticates_with_the_key_and_the_api_version(harness: 
     assert "authorization" not in sent.headers
 
 
-async def test_critique_clamps_the_output_cap_to_the_model_limit(harness: Harness) -> None:
+async def test_critique_clamps_the_output_cap_to_what_one_request_can_finish(
+    harness: Harness,
+) -> None:
     vendor = Vendor(_ok())
 
     await harness.adapter(vendor.transport()).critique(
         _text_request(max_output_tokens=500_000), GateResult
     )
 
-    assert json.loads(vendor.requests[0].content)["max_tokens"] == 128000
+    assert json.loads(vendor.requests[0].content)["max_tokens"] == NON_STREAMING_MAX_TOKENS
+
+
+async def test_critique_clamps_the_output_cap_to_a_lower_model_limit(harness: Harness) -> None:
+    vendor = Vendor(_ok())
+
+    await harness.adapter(vendor.transport()).critique(
+        _text_request(max_output_tokens=500_000, model_key="critic_with_a_small_cap"), GateResult
+    )
+
+    assert json.loads(vendor.requests[0].content)["max_tokens"] == 1000
 
 
 async def test_each_request_carries_the_configured_read_timeout(harness: Harness) -> None:

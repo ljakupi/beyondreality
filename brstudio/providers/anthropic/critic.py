@@ -22,7 +22,7 @@ another model (no server-side fallbacks, ADR 0014): the stage retries or escalat
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -53,11 +53,17 @@ from brstudio.providers.retry import RetryingSender
 
 API_BASE: Final = "https://api.anthropic.com/v1"
 PROVIDER: Final = Provider.ANTHROPIC
-# A cap for requests that set none. Thinking counts against it, so it leaves room for both;
-# it also keeps a non-streaming request well inside the read timeout.
+# A cap for requests that set none. Thinking counts against it, so it leaves room for both.
 DEFAULT_MAX_OUTPUT_TOKENS: Final = 16_000
+# The most output one non-streaming request asks for, whatever the caller wants. Anthropic's
+# SDKs refuse non-streaming requests expected to run past 10 minutes, reckoning an hour for
+# 128K tokens; this stays under that, so an answer finishes inside the read timeout. A call
+# that timed out would be retried and could be billed for each attempt.
+NON_STREAMING_MAX_TOKENS: Final = 21_000
 # Claude Opus 5.5 defaults to medium; it's set explicitly so a changed default can't move costs.
 DEFAULT_EFFORT: Final = "medium"
+
+type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # A shorter read timeout would make the sender retry a call Anthropic is still working on (and
 # may bill), so every request sets its own.
 DEFAULT_TIMEOUT_S: Final = 600.0
@@ -73,7 +79,7 @@ class AnthropicConfig:
     registry: ModelRegistry
     base_url: str = API_BASE
     default_max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
-    effort: str = DEFAULT_EFFORT
+    effort: Effort = DEFAULT_EFFORT
     timeout_s: float = DEFAULT_TIMEOUT_S
 
 
@@ -168,8 +174,8 @@ class AnthropicCritic:
 
     def _max_tokens(self, request: CriticRequest, spec: ModelSpec) -> int:
         wanted = request.max_output_tokens or self._config.default_max_output_tokens
-        limit = spec.limits.max_output_tokens
-        return wanted if limit is None else min(wanted, limit)
+        limit = spec.limits.max_output_tokens or NON_STREAMING_MAX_TOKENS
+        return min(wanted, limit, NON_STREAMING_MAX_TOKENS)
 
 
 def _max_images(spec: ModelSpec, request: CriticRequest) -> int:

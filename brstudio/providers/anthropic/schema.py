@@ -44,7 +44,17 @@ _NOTED = (
 )
 # Annotations, dropped silently.
 _DROPPED = frozenset(
-    {"$schema", "title", "default", "examples", "readOnly", "writeOnly", "deprecated"}
+    {
+        "$schema",
+        "title",
+        "default",
+        "examples",
+        "readOnly",
+        "writeOnly",
+        "deprecated",
+        # Comes with oneOf; the members' `const` tags say the same, and _fits reads them.
+        "discriminator",
+    }
 )
 # Handled with the object or array they belong to.
 _STRUCTURAL = frozenset(
@@ -141,10 +151,14 @@ class _Encoder:
         return [self.node(_mapping(o, where), where) for o in options]
 
     def _entries(self, node: Mapping[str, object], where: str) -> Schema:
-        """A mapping as a list of {key, value} entries (keys are noted, not enforced)."""
+        """A mapping as a list of {key, value} entries: allowed key names are enforced as an
+        enum, a key pattern is only noted."""
         value = _mapping_value(node, where)
         assert value is not None  # checked by the caller
         key: Schema = {"type": "string", "description": "The entry's key."}
+        names = _mapping(node.get("propertyNames", {}), where)
+        if "enum" in names:
+            key["enum"] = names["enum"]
         if (patterns := node.get("patternProperties")) is not None:
             [pattern] = _mapping(patterns, where)
             key["description"] = f"The entry's key. {{pattern: {pattern}}}"
@@ -237,11 +251,16 @@ def _kind(node: Mapping[str, object], where: str) -> str:
 
 
 def _fits(node: Mapping[str, object], value: object) -> bool:
+    """Whether an object answer could be this union member: only its keys, and its tags."""
     properties = node.get("properties")
-    return (
-        isinstance(value, dict)
-        and isinstance(properties, Mapping)
-        and set(value) <= set(properties)
+    if not (isinstance(value, dict) and isinstance(properties, Mapping)):
+        return False
+    if not set(value) <= set(properties):
+        return False
+    return all(
+        value[name] == schema["const"]
+        for name, schema in properties.items()
+        if isinstance(schema, Mapping) and "const" in schema and name in value
     )
 
 

@@ -13,6 +13,10 @@ the hash nor anything logged carries the image bytes.
 
 API version 2026-10-21 refuses `temperature`, `top_p` and `top_k`, and Claude Opus 5.5 always
 thinks (no `thinking` field is sent); `output_config.effort` sets how hard it works.
+
+The API version travels as a header, outside the hashed body, on purpose: a cached answer from
+an earlier version is still parsed as a `Reply` and validated against the contract on every hit,
+so bumping the version can't serve anything unusable, and doesn't throw away paid answers.
 """
 
 import base64
@@ -31,8 +35,10 @@ from brstudio.providers.base import CriticRequest
 type Body = dict[str, object]
 
 API_VERSION: Final = "2026-10-21"
-# The Claude API takes images up to 10 MB each once base64-encoded.
+# The Claude API takes images up to 10 MB each once base64-encoded, and requests up to 128 MB;
+# the images may use all but a margin for the text.
 MAX_IMAGE_BASE64_BYTES: Final = 10 * 1024 * 1024
+MAX_REQUEST_IMAGE_BYTES: Final = 120 * 1024 * 1024
 INPUT_PREFIX: Final = "input:"
 END_TURN: Final = "end_turn"
 
@@ -56,16 +62,35 @@ class Image:
 
 
 def load_images(
-    paths: Sequence[Path], *, max_images: int, max_base64_bytes: int = MAX_IMAGE_BASE64_BYTES
+    paths: Sequence[Path],
+    *,
+    max_images: int,
+    max_base64_bytes: int = MAX_IMAGE_BASE64_BYTES,
+    max_request_bytes: int = MAX_REQUEST_IMAGE_BYTES,
 ) -> tuple[Image, ...]:
-    """Read each image, checking it is one Anthropic takes. Raises UnusableInputError."""
+    """Read each image, checking it is one Anthropic takes. Raises UnusableInputError.
+
+    Pixel size isn't checked: Anthropic scales a large image down (and costs it at the model's
+    `max_image_tokens`), and refuses only one over 8000 px a side, for $0.
+    """
     if len(paths) > max_images:
         raise UnusableInputError(
             f"{len(paths)} images, but the model takes at most {max_images} in one request"
         )
-    return tuple(
+    images = tuple(
         _image(path, f"image_{n}", max_base64_bytes) for n, path in enumerate(paths, start=1)
     )
+    total = sum(_base64_size(image.data) for image in images)
+    if total > max_request_bytes:
+        raise UnusableInputError(
+            f"the images come to {total} bytes once base64-encoded, more than one request "
+            f"takes ({max_request_bytes}); grade them in smaller batches"
+        )
+    return images
+
+
+def _base64_size(data: bytes) -> int:
+    return 4 * ((len(data) + 2) // 3)
 
 
 def _image(path: Path, role: str, max_base64_bytes: int) -> Image:
@@ -76,7 +101,7 @@ def _image(path: Path, role: str, max_base64_bytes: int) -> Image:
     media_type = _media_type(data)
     if media_type is None:
         raise UnusableInputError(f"{path}: Anthropic reads only PNG, JPEG, GIF or WebP images")
-    encoded = 4 * ((len(data) + 2) // 3)
+    encoded = _base64_size(data)
     if encoded > max_base64_bytes:
         raise UnusableInputError(
             f"{path}: {encoded} bytes once base64-encoded, larger than {max_base64_bytes}"

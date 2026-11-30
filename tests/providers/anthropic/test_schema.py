@@ -1,5 +1,5 @@
 import json
-from typing import Any
+from typing import Annotated, Any, Literal
 
 import pytest
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,6 +26,24 @@ class Review(_Closed):
     shots: list[Shot] = Field(min_length=1, max_length=40)
     notes: dict[str, str] | None = None
     rating: int = Field(ge=0, le=10, description="Overall rating.")
+
+
+class Cat(_Closed):
+    kind: Literal["cat"]
+    lives: int
+
+
+class Dog(_Closed):
+    kind: Literal["dog"]
+    scores: dict[str, float]
+
+
+class Pet(_Closed):
+    pet: Annotated[Cat | Dog, Field(discriminator="kind")]
+
+
+class Rubric(_Closed):
+    scores: dict[Literal["accuracy", "clarity"], float]
 
 
 class OpenBag(_Closed):
@@ -100,10 +118,31 @@ def test_output_schema_keeps_min_items_of_one() -> None:
     assert _schema(Review)["properties"]["shots"]["minItems"] == 1
 
 
-def test_output_schema_turns_const_into_a_supported_keyword() -> None:
+def test_output_schema_keeps_const() -> None:
     version = _schema(GateResult)["properties"]["schema_version"]
 
     assert version["const"] == "1.0"
+
+
+def test_output_schema_sends_a_discriminated_union_as_any_of() -> None:
+    pet = _schema(Pet)["properties"]["pet"]
+
+    assert [option["$ref"] for option in pet["anyOf"]] == ["#/$defs/Cat", "#/$defs/Dog"]
+    assert "discriminator" not in pet
+
+
+def test_decode_reaches_a_mapping_inside_a_discriminated_union() -> None:
+    wire = {"pet": {"kind": "dog", "scores": [{"key": "loyalty", "value": 1.0}]}}
+
+    pet = Pet.model_validate_json(output_schema(Pet).decode(json.dumps(wire)))
+
+    assert pet.pet == Dog(kind="dog", scores={"loyalty": 1.0})
+
+
+def test_output_schema_limits_entry_keys_to_the_allowed_names() -> None:
+    key = _schema(Rubric)["properties"]["scores"]["items"]["properties"]["key"]
+
+    assert key["enum"] == ["accuracy", "clarity"]
 
 
 @pytest.mark.parametrize(

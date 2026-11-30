@@ -134,6 +134,13 @@ def test_load_images_refuses_an_image_too_large_to_send(tmp_path: Path) -> None:
         load_images((frame,), max_images=10, max_base64_bytes=8)
 
 
+def test_load_images_refuses_images_too_large_for_one_request(tmp_path: Path) -> None:
+    frame = _write(tmp_path, "frame.png", PNG)
+
+    with pytest.raises(UnusableInputError, match="smaller batches"):
+        load_images((frame, frame), max_images=10, max_request_bytes=len(PNG) * 2)
+
+
 def test_load_images_refuses_more_images_than_the_model_takes(tmp_path: Path) -> None:
     frame = _write(tmp_path, "frame.png", PNG)
 
