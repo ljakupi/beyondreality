@@ -8,7 +8,7 @@ fails at once. Every failure becomes a typed ProviderError the call pipeline kno
 
 import random
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx
@@ -18,6 +18,7 @@ from brstudio.errors import (
     ProviderError,
     ProviderRateLimitedError,
     ProviderRequestError,
+    ProviderResponseError,
     ProviderServerError,
     ProviderTimeoutError,
 )
@@ -60,6 +61,8 @@ def parse_retry_after(value: str, now: datetime) -> float | None:
             when = parsedate_to_datetime(text)
         except (TypeError, ValueError):
             return None
+        if when.tzinfo is None:  # "-0000" means UTC with no zone stated
+            when = when.replace(tzinfo=UTC)
         return max(0.0, (when - now).total_seconds())
     return seconds if seconds >= 0 else None
 
@@ -83,7 +86,7 @@ class RetryingSender:
         self._rng = rng or random.Random()
 
     async def send(self, request: httpx.Request) -> httpx.Response:
-        """The first successful (2xx/3xx) response, or the typed error of the last try."""
+        """The first successful (2xx) response, or the typed error of the last try."""
         attempt = 1
         while True:
             try:
@@ -113,7 +116,7 @@ class RetryingSender:
                 f"({type(error).__name__})",
                 provider=self._provider.value,
             ) from error
-        if response.is_success or response.is_redirect:
+        if response.is_success:
             return response
         raise self._error_for(response)
 
@@ -123,6 +126,8 @@ class RetryingSender:
         name = self._provider.value
         header = response.headers.get("Retry-After")
         retry_after = None if header is None else parse_retry_after(header, self._clock.now())
+        if response.is_redirect:  # clients don't follow redirects; an API shouldn't send them
+            return ProviderResponseError(message, provider=name, status_code=status)
         if status == httpx.codes.TOO_MANY_REQUESTS:
             return ProviderRateLimitedError(message, provider=name, retry_after_s=retry_after)
         if status >= httpx.codes.INTERNAL_SERVER_ERROR:

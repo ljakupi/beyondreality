@@ -41,8 +41,9 @@ production (trend scouting, smoke tests) are recorded without a check.
 
 A failed call's row ends as `failed`. It costs what the provider reported if it reported a cost. Otherwise it costs
 $0 if the provider refused the request (an HTTP error status), and the estimate when there was no answer, because the
-provider may have done the work. A job whose poll deadline passes stays `submitted` with its job id, so a rerun
-resumes it and its estimate stays counted.
+provider may have done the work. Once a job has been accepted, only the job's own failure closes its row. Any other
+error while polling (the deadline, a failing status endpoint, no answer) leaves it `submitted` with its job id, so a
+rerun resumes it and its estimate stays counted.
 
 ## Consequences
 
@@ -54,7 +55,9 @@ resumes it and its estimate stays counted.
 - Bad / accepted costs:
   - One extra commit per paid call.
   - Reservations for one production are serialised, but only for the few milliseconds of the check.
-  - Orphaned `submitted` rows (a sync call killed mid-flight, or a job whose id was never saved) over-count spend
-    until `br resume` (M5) reconciles them. Over-counting only pauses a production early. It never overspends.
+  - Orphaned `submitted` rows over-count spend until `br resume` (M5) reconciles them. They come from a sync call
+    killed mid-flight, or a job whose id was never saved. A cancelled task counts as killed: when one call in a
+    `TaskGroup` fails, each cancelled sibling leaves its reservation in place. Over-counting only pauses a
+    production early. It never overspends.
 - Revisit when: reservations show up as lock waits in profiles. Then shard the check per stage, or keep a reserved
   total maintained by a trigger.

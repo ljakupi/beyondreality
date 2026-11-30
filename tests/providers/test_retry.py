@@ -9,6 +9,7 @@ from brstudio.config.models import Provider
 from brstudio.errors import (
     ProviderRateLimitedError,
     ProviderRequestError,
+    ProviderResponseError,
     ProviderServerError,
     ProviderTimeoutError,
 )
@@ -190,3 +191,18 @@ async def test_retrying_sender_honours_retry_after_on_a_503() -> None:
     await _send(_sender(script, clock))
 
     assert clock.sleeps == [4.0]
+
+
+def test_parse_retry_after_reads_a_date_without_a_timezone_as_utc() -> None:
+    clock = FakeClock()  # 2026-11-30 12:00 UTC
+
+    assert parse_retry_after("Mon, 30 Nov 2026 12:00:09 -0000", clock.now()) == 9.0
+
+
+async def test_retrying_sender_treats_a_redirect_as_an_unexpected_response() -> None:
+    script = Script(httpx.Response(302, headers={"Location": "https://elsewhere.test"}))
+
+    with pytest.raises(ProviderResponseError, match="302"):
+        await _send(_sender(script, FakeClock()))
+
+    assert len(script.requests) == 1

@@ -88,7 +88,7 @@ def test_capability_requests_are_immutable() -> None:
         request.model_key = "other"  # type: ignore[misc]
 
 
-def test_call_result_receipt_drops_the_response() -> None:
-    result = CallResult({"big": "payload"}, "b" * 64, False, Decimal("0.1"), None, 3)
+def test_call_result_carries_its_receipt() -> None:
+    result = CallResult({"big": "payload"}, RECEIPT)
 
-    assert result.receipt == CallReceipt("b" * 64, False, Decimal("0.1"), None, 3)
+    assert (result.response, result.receipt.cached) == ({"big": "payload"}, True)

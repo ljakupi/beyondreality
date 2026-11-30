@@ -467,7 +467,7 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   (`cost_source = reported`), or else the estimate. A failed call costs what the provider reported, or $0 if it
   refused the request with an HTTP error status, or the estimate if there was no answer.
 - **Retries** (`retry.py`, `RetryingSender` around `httpx.AsyncClient`):
-  - only 429, 5xx, timeouts and connection failures are retried
+  - only 429, 5xx, timeouts and connection failures are retried; a 3xx is an unexpected response
   - `Retry-After` (seconds or an HTTP date) is waited exactly, up to `max_retry_after_s`
   - otherwise the backoff is exponential with full jitter
   - any other 4xx fails at once
@@ -476,8 +476,9 @@ request hash → cache lookup → reserve (budget check) → call with retries �
 - **Async jobs** (`jobs.py`, `CallPipeline.run_job`):
   - submit, then commit the job id on the row before the first poll
   - poll at a growing interval (`PollPolicy`) until a deadline
-  - past the deadline, `ProviderPollTimeoutError` leaves the row `submitted`; running the same call again finds
-    that open job and polls it instead of resubmitting
+  - once the job is accepted, only `ProviderJobFailedError` closes its row. Any other error while polling (the
+    deadline's `ProviderPollTimeoutError`, a failing status endpoint, no answer) leaves it `submitted`. Running the
+    same call again finds that open job and polls it instead of resubmitting.
   - a `submitted` row whose job id was never saved stays counted until `br resume` (M5) reconciles it
 - **Time** comes from an injected `Clock` (`clock.py`), so tests use a fake that never sleeps.
 - **Capabilities** (`base.py`) are the protocols stages call: `TextLLM` (free and structured text), `Critic`,

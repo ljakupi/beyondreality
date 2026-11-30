@@ -5,7 +5,7 @@
 
 The cache comes first, so a hit is free even once a production is paused. The reservation
 commits before the call starts, and an async job's id commits before its first poll, so a
-killed run can be resumed without paying twice. Adapters do the HTTP (through a
+killed or failed run can be resumed without paying twice. Adapters do the HTTP (through a
 RetryingSender); the pipeline decides what is recorded and what it costs.
 """
 
@@ -15,11 +15,11 @@ from decimal import Decimal
 from structlog.typing import FilteringBoundLogger
 
 from brstudio.db.models import CostSource, ProviderCallStatus
-from brstudio.errors import ProviderError, ProviderPollTimeoutError
+from brstudio.errors import ProviderError, ProviderJobFailedError
 from brstudio.logging import get_logger
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.call_ledger import CallEnd, CallLedger
-from brstudio.providers.calls import CallOutcome, CallResult, CallSpec
+from brstudio.providers.calls import CallOutcome, CallReceipt, CallResult, CallSpec
 from brstudio.providers.clock import Clock
 from brstudio.providers.jobs import AsyncJob, PollPolicy, poll_until_done
 from brstudio.providers.request_hash import request_hash
@@ -50,7 +50,7 @@ class CallPipeline:
         if (hit := self._cached(spec, key)) is not None:
             return hit
         call_id = await self._ledger.reserve(spec, key)
-        outcome = await self._or_fail(spec, call_id, call)
+        outcome = await self._or_fail(spec, key, call_id, call)
         return await self._succeed(spec, key, call_id, outcome)
 
     async def run_job(
@@ -58,8 +58,10 @@ class CallPipeline:
     ) -> CallResult:
         """Submit an async job and poll it to the end, or resume the one already submitted.
 
-        If the deadline passes, ProviderPollTimeoutError is raised and the call stays
-        `submitted` with its job id and reserved estimate, so running it again resumes it.
+        Once the provider has accepted the job, only the job's own failure closes its row.
+        Any other error while polling (the deadline, a failing status endpoint, no answer)
+        leaves the call `submitted` with its job id and reserved estimate, because the job
+        may still run and be charged; running the same call again resumes it.
         """
         key = _hash(spec)
         if (hit := self._cached(spec, key)) is not None:
@@ -70,20 +72,25 @@ class CallPipeline:
             log.info("provider.job_resumed", call_id=call_id, job_id=job_id)
         else:
             call_id = await self._ledger.reserve(spec, key)
-            job_id = await self._or_fail(spec, call_id, job.submit)
+            job_id = await self._or_fail(spec, key, call_id, job.submit)
             await self._ledger.attach_job(call_id, job_id)
             log.info("provider.job_submitted", call_id=call_id, job_id=job_id)
-
-        async def wait() -> CallOutcome:
-            return await poll_until_done(
-                job,
-                job_id,
-                provider=spec.provider,
-                policy=poll_policy or self._poll_policy,
-                clock=self._clock,
+        policy = poll_policy or self._poll_policy
+        try:
+            outcome = await poll_until_done(
+                job, job_id, provider=spec.provider, policy=policy, clock=self._clock
             )
-
-        outcome = await self._or_fail(spec, call_id, wait)
+        except ProviderJobFailedError as error:
+            await self._fail(spec, key, call_id, error)
+            raise
+        except Exception as error:
+            log.warning(
+                "provider.job_left_open",
+                call_id=call_id,
+                job_id=job_id,
+                error=f"{type(error).__name__}: {error}"[:ERROR_CHARS],
+            )
+            raise
         return await self._succeed(spec, key, call_id, outcome)
 
     def _cached(self, spec: CallSpec, key: str) -> CallResult | None:
@@ -91,28 +98,24 @@ class CallPipeline:
         if response is None:
             return None
         _log(spec, key).info("provider.cache_hit")
-        return CallResult(
-            response, key, cached=True, cost_usd=Decimal(0), cost_source=None, call_id=None
-        )
+        return CallResult(response, CallReceipt(key, True, Decimal(0), None, None))
 
     async def _or_fail[T](
-        self, spec: CallSpec, call_id: int, step: Callable[[], Awaitable[T]]
+        self, spec: CallSpec, key: str, call_id: int, step: Callable[[], Awaitable[T]]
     ) -> T:
-        """Run `step`; if it raises, record the call as failed and re-raise.
-
-        A poll deadline is the exception: that job may still finish, so it stays open.
-        """
+        """Run `step`; if it raises, record the call as failed and re-raise."""
         try:
             return await step()
-        except ProviderPollTimeoutError:
-            raise
         except Exception as error:
-            end = _failure(spec, error)
-            await self._ledger.finish(call_id, end)
-            _log(spec, None).warning(
-                "provider.call_failed", call_id=call_id, error=end.error, cost_usd=str(end.cost_usd)
-            )
+            await self._fail(spec, key, call_id, error)
             raise
+
+    async def _fail(self, spec: CallSpec, key: str, call_id: int, error: Exception) -> None:
+        end = _failure(spec, error)
+        await self._ledger.finish(call_id, end)
+        _log(spec, key).warning(
+            "provider.call_failed", call_id=call_id, error=end.error, cost_usd=str(end.cost_usd)
+        )
 
     async def _succeed(
         self, spec: CallSpec, key: str, call_id: int, outcome: CallOutcome
@@ -127,9 +130,7 @@ class CallPipeline:
         _log(spec, key).info(
             "provider.call_done", call_id=call_id, cost_usd=str(cost), cost_source=source.value
         )
-        return CallResult(
-            outcome.response, key, cached=False, cost_usd=cost, cost_source=source, call_id=call_id
-        )
+        return CallResult(outcome.response, CallReceipt(key, False, cost, source, call_id))
 
 
 def _hash(spec: CallSpec) -> str:

@@ -134,7 +134,11 @@ async def test_pipeline_cache_hit_makes_no_http_call(tmp_path: Path) -> None:
 
     result = await pipeline.run(_spec(), adapter.call)
 
-    assert (result.response, result.cached, result.cost_usd) == ("from cache", True, Decimal(0))
+    assert (result.response, result.receipt.cached, result.receipt.cost_usd) == (
+        "from cache",
+        True,
+        Decimal(0),
+    )
     assert (vendor.requests, ledger.rows) == ([], {})
 
 
@@ -146,7 +150,7 @@ async def test_pipeline_cache_hit_is_free_even_when_the_production_is_paused(
 
     result = await pipeline.run(_spec(), adapter.call)
 
-    assert result.cached
+    assert result.receipt.cached
     assert vendor.requests == []
 
 
@@ -182,7 +186,7 @@ async def test_pipeline_records_one_row_with_the_reported_cost(tmp_path: Path) -
         Decimal("0.31"),
         CostSource.REPORTED,
     )
-    assert (result.cost_usd, result.cost_source, result.call_id) == (
+    assert (result.receipt.cost_usd, result.receipt.cost_source, result.receipt.call_id) == (
         Decimal("0.31"),
         CostSource.REPORTED,
         1,
@@ -214,7 +218,7 @@ async def test_pipeline_writes_the_cache_so_a_rerun_pays_nothing(tmp_path: Path)
     first = await pipeline.run(_spec(), adapter.call)
     second = await pipeline.run(_spec(), adapter.call)
 
-    assert (first.cached, second.cached, second.response) == (False, True, "fresh")
+    assert (first.receipt.cached, second.receipt.cached, second.response) == (False, True, "fresh")
     assert (len(vendor.requests), len(ledger.rows)) == (1, 1)
 
 
@@ -308,7 +312,10 @@ async def test_pipeline_resume_polls_the_open_job_instead_of_resubmitting(tmp_pa
         0,
         ["/v1/generate/job-9"],
     )
-    assert (result.call_id, _only_row(ledger).status) == (call_id, ProviderCallStatus.SUCCEEDED)
+    assert (result.receipt.call_id, _only_row(ledger).status) == (
+        call_id,
+        ProviderCallStatus.SUCCEEDED,
+    )
 
 
 async def test_pipeline_resume_does_not_check_the_budget_again(tmp_path: Path) -> None:
@@ -350,3 +357,37 @@ async def test_pipeline_job_cache_hit_makes_no_http_call(tmp_path: Path) -> None
     result = await pipeline.run_job(_spec(), Job(adapter, ledger))
 
     assert (result.response, vendor.requests, ledger.rows) == ("cached.mp4", [], {})
+
+
+@pytest.mark.parametrize(
+    "poll_failure",
+    [
+        pytest.param([httpx.Response(503)] * 3, id="5xx-until-retries-run-out"),
+        pytest.param([httpx.Response(404)], id="status-endpoint-404"),
+        pytest.param([httpx.ReadTimeout("slow")] * 3, id="no-answer"),
+        pytest.param([httpx.Response(200, json={})], id="unreadable-status"),
+    ],
+)
+async def test_pipeline_poll_error_leaves_an_accepted_job_open_for_resume(
+    tmp_path: Path, poll_failure: list[httpx.Response | Exception]
+) -> None:
+    done = httpx.Response(200, json={"state": "done", "answer": "clip.mp4"})
+    first_answers = [httpx.Response(200, json={"id": "job-1"}), *poll_failure, done]
+    pipeline, _, adapter, ledger, _ = _setup(tmp_path, *first_answers)
+    job = Job(adapter, ledger)
+    with pytest.raises(Exception):  # noqa: B017, PT011 (each case raises its own error)
+        await pipeline.run_job(_spec("0.50"), job)
+    row = _only_row(ledger)
+    assert (row.status, row.cost_usd, row.job_id) == (
+        ProviderCallStatus.SUBMITTED,
+        Decimal("0.50"),
+        "job-1",
+    )
+
+    result = await pipeline.run_job(_spec("0.50"), job)
+
+    assert (job.submitted, result.response, row.status) == (
+        1,
+        "clip.mp4",
+        ProviderCallStatus.SUCCEEDED,
+    )
