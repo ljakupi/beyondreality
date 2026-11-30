@@ -382,6 +382,46 @@ How it's built (`brstudio/db/`):
 | `publications` | Per-platform uploads | `platform`, `external_id`, `privacy`, `published_at`, `metadata` jsonb |
 | `metrics_daily` | Analytics pulled back in | `publication_id`, `date`, `views`, `watch_hours`, `avg_view_s`, `ctr`, `retention` jsonb, `revenue_usd` |
 
+### Model registry, request hashing and cache
+
+Three pieces come before any provider call (#13). The call path in `.claude/rules/providers.md` uses them in order:
+hash, cache lookup, budget check, call, ledger, cache write.
+
+- **Model registry** (`brstudio/config/models.yaml`, loaded by `config/models.py`), covering red line 8.
+  - Code asks for a model by registry key (snake_case). Each entry gives:
+    - `provider` and the vendor's `model_id`
+    - `billing`: `metered`, or `subscription`, which the ledger records as a notional cost
+    - `prices` in USD per unit: `input_mtok`, `cached_input_mtok`, `output_mtok`, `video_second`, `audio_second`,
+      `image`, `kchar` and `request`
+    - optional `limits`: clip seconds, output tokens and characters
+    - `priced_at` and the pricing page's `source`
+  - Prices are exact `Decimal`s, and the file is strict: unknown fields, bad units and negative prices fail with
+    `where: what` problems.
+  - `registry.get(key)` raises `UnknownModelError`, naming the keys that exist.
+  - The file ships inside the package and starts empty. Each adapter (#16–#20) adds its own entries from the
+    vendor's current docs.
+  - `tests/test_no_vendor_model_ids.py` fails if a registered id, or anything shaped like a vendor model id
+    (`gpt-…`, `claude-…`, `eleven_…`, `kling…`), appears in `brstudio/**/*.py`.
+- **Shared YAML reader** (`config/yaml_file.py`). Both hand-edited files, the brand bible and the registry, are
+  read through it. It rejects repeated keys and values JSON can't hold, then hands JSON to the strict model.
+- **Hashing** (`brstudio/hashing.py`):
+  - `canonical_json()` gives one text per value: sorted keys, compact, UTF-8, no NaN, string keys only.
+  - `sha256_hex()` and the streaming `sha256_file()` cover bytes and files.
+- **Request hash** (`providers/request_hash.py`) is the SHA-256 of the canonical JSON of the format version, the
+  provider, the vendor model id, the params, and each input file's role and SHA-256.
+  - Dict order doesn't matter. Any change to the model, a param or an input file's content gives a new hash.
+  - The vendor id (not the registry key) is hashed, so remapping a key never serves the old model's answer.
+  - A test pins one known hash. Changing the format means bumping `FORMAT_VERSION`, never silently orphaning the
+    cache.
+- **Cache** (`providers/cache.py`, `ResponseCache` rooted at `library/_cache/`):
+  - JSON responses live at `responses/<h[:2]>/<h>.json`, keyed by request hash.
+  - Media lives at `blobs/<d[:2]>/<d>`, keyed by its own SHA-256, so identical files are stored once.
+  - Every write goes to a temp file in the same folder, is fsynced, then renamed into place. A crash leaves no
+    readable entry, and a failed rewrite keeps the old one.
+  - Keys must be 64 hex characters, so they can't escape the folder.
+  - A corrupt entry raises `CacheError` rather than counting as a miss, and `blob_path(..., verify=True)`
+    re-hashes the file.
+
 ### Cost ledger and budget
 
 Red line 5 lives in `brstudio/providers/`:
