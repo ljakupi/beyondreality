@@ -1,6 +1,7 @@
 """The `br` command line: the only layer that talks to the terminal."""
 
 import asyncio
+import json
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -14,6 +15,8 @@ from brstudio.config.settings import Settings, describe, load_settings, mask_url
 from brstudio.db.engine import create_db_engine, session_factory
 from brstudio.db.models import Production
 from brstudio.db.productions import find_production
+from brstudio.doctor.base import CheckResult, Status, any_failed, run_checks
+from brstudio.doctor.builtin import builtin_checks
 from brstudio.errors import BrStudioError, SecretStoreError, SettingsError
 from brstudio.logging import (
     LogFormat,
@@ -208,3 +211,42 @@ def cost(
         raise _database_failed(f"No production with slug {slug!r}.")
     for line in _cost_lines(*found):
         typer.echo(line)
+
+
+# --- br doctor ----------------------------------------------------------------------
+
+
+def _doctor_table(results: list[CheckResult]) -> list[str]:
+    """One row per check (name, status, detail), a `fix:` line under anything not OK, a summary."""
+    width = max((len(result.name) for result in results), default=0) + 2
+    lines: list[str] = []
+    for result in results:
+        lines.append(f"{result.name:<{width}}{result.status.upper():<6}{result.detail}")
+        if result.hint and result.status is not Status.OK:
+            lines.append(f"{'':<{width + 6}}fix: {result.hint}")
+    counts = {status: sum(r.status is status for r in results) for status in Status}
+    warnings = _count(counts[Status.WARN], "warning")
+    lines += ["", f"{counts[Status.FAIL]} failed, {warnings}, {counts[Status.OK]} ok"]
+    return lines
+
+
+def _doctor_json(results: list[CheckResult]) -> str:
+    checks = [
+        {"name": r.name, "status": r.status.value, "detail": r.detail, "hint": r.hint}
+        for r in results
+    ]
+    return json.dumps({"ok": not any_failed(results), "checks": checks}, indent=2)
+
+
+@app.command("doctor")
+def doctor(
+    ctx: typer.Context,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the report as JSON.")] = False,
+) -> None:
+    """Check that this machine can run the pipeline. Exits 1 if any check fails."""
+    registry = builtin_checks(_settings(ctx), SecretStore.from_keychain())
+    results = asyncio.run(run_checks(registry))
+    for line in [_doctor_json(results)] if as_json else _doctor_table(results):
+        typer.echo(line)
+    if any_failed(results):
+        raise typer.Exit(code=1)
