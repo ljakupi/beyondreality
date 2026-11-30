@@ -141,13 +141,11 @@ class Audio(ContractModel):
 
 
 class Pillars(ContractModel):
-    """The content mix across pillars, which the backlog ranking keeps to."""
+    """The target content mix across pillars. How far it may drift is a gate threshold, kept in
+    config/gates.yaml with the other thresholds (red line 8)."""
 
     mix: FrozenMapping[Pillar, UnitInterval] = Field(
         description="Target share of videos per pillar. Every pillar appears; shares add up to 1."
-    )
-    tolerance: float = Field(
-        ge=0, le=0.5, description="How far a pillar's actual share may drift from its target."
     )
 
     @model_validator(mode="after")

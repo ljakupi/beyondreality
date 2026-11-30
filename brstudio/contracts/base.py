@@ -8,9 +8,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
     StringConstraints,
     ValidationError,
 )
+from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 
 _MAJOR_MINOR = re.compile(r"(\d+)\.(\d+)")
@@ -64,6 +66,17 @@ class _AsFrozenMap:
                 dict, return_schema=mapping
             ),
         )
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        # Pydantic exports a constrained key type as patternProperties only, which JSON Schema
+        # reads as "other keys are unchecked". Closing the object keeps the schema as strict as
+        # the model, which rejects those keys.
+        json_schema = handler(schema)
+        if "patternProperties" in json_schema:
+            json_schema["additionalProperties"] = False
+        return json_schema
 
 
 _K = TypeVar("_K")

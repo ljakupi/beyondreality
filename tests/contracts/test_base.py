@@ -65,11 +65,16 @@ def test_frozen_mapping_stores_frozen_maps_and_dumps_plain_dicts() -> None:
     assert _WithMappings.model_validate(model.model_dump()) == model
 
 
-def test_frozen_mapping_keeps_the_key_pattern_in_both_schema_modes() -> None:
-    for mode in ("validation", "serialization"):
-        shares = _WithMappings.model_json_schema(mode=mode)["properties"]["shares"]
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_frozen_mapping_schema_rejects_keys_outside_the_pattern(
+    mode: Literal["validation", "serialization"],
+) -> None:
+    properties = _WithMappings.model_json_schema(mode=mode)["properties"]
 
-        assert shares["patternProperties"] == {"^[a-z][a-z0-9_]*$": {"type": "number"}}, mode
+    for field in ("shares", "parts"):
+        assert set(properties[field]["patternProperties"]) == {"^[a-z][a-z0-9_]*$"}
+        # Without this, JSON Schema would accept any key that misses the pattern.
+        assert properties[field]["additionalProperties"] is False
 
 
 @pytest.mark.parametrize("bad", ["Bad Key", "1st", ""])

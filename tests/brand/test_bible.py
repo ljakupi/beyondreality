@@ -67,6 +67,26 @@ def test_load_brand_bible_rejects_duplicate_keys(tmp_path: Path) -> None:
     assert caught.value.problems == ("line 3, column 1: duplicate key 'audio'",)
 
 
+def test_load_brand_bible_reports_an_unhashable_key_as_a_problem(tmp_path: Path) -> None:
+    path = _write(tmp_path, "? [a, b]\n: 1\n")
+
+    with pytest.raises(BrandBibleError) as caught:
+        load_brand_bible(path)
+
+    assert caught.value.problems == ("line 1, column 3: found unhashable key",)
+
+
+def test_load_brand_bible_supports_yaml_merge_keys(tmp_path: Path) -> None:
+    # Anchors and merge keys are a natural way to share settings between the two voices. The
+    # merged value (0) is what validation sees, so its error proves the merge happened.
+    text = "shared: &audio\n  loudness_lufs: 0\naudio:\n  <<: *audio\n"
+
+    with pytest.raises(BrandBibleError) as caught:
+        load_brand_bible(_write(tmp_path, text))
+
+    assert "audio.loudness_lufs: Input should be less than or equal to -5" in caught.value.problems
+
+
 def test_load_brand_bible_reports_yaml_syntax_errors_with_a_line(tmp_path: Path) -> None:
     path = _write(tmp_path, "audio: [unclosed\n")
 

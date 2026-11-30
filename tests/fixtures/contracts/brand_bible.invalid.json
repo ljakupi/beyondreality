@@ -25,7 +25,7 @@
     "shorts_hook_window_s": 2
   },
   "audio": {"loudness_lufs": -14},
-  "pillars": {"mix": {"science": 0.5, "future": 0.35, "history": 0.25}, "tolerance": 0.1},
+  "pillars": {"mix": {"science": 0.5, "future": 0.35, "history": 0.25}},
   "banned": {"words": [], "claims": []},
   "ai_disclosure": "Visuals and narration in this video are AI-generated."
 }

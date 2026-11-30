@@ -91,6 +91,7 @@
           "type": "string"
         },
         "palette": {
+          "additionalProperties": false,
           "description": "Brand colours by role, such as background, text and accent, as #RRGGBB.",
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
@@ -102,6 +103,7 @@
           "type": "object"
         },
         "fonts": {
+          "additionalProperties": false,
           "description": "Fonts by role, such as title.",
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
@@ -112,6 +114,7 @@
           "type": "object"
         },
         "title_styles": {
+          "additionalProperties": false,
           "description": "Title styles by name, such as chapter. The edit plan refers to them by name.",
           "patternProperties": {
             "^[a-z][a-z0-9_]*$": {
@@ -202,7 +205,7 @@
     },
     "Pillars": {
       "additionalProperties": false,
-      "description": "The content mix across pillars, which the backlog ranking keeps to.",
+      "description": "The target content mix across pillars. How far it may drift is a gate threshold, kept in\nconfig/gates.yaml with the other thresholds (red line 8).",
       "properties": {
         "mix": {
           "additionalProperties": {
@@ -216,18 +219,10 @@
           },
           "title": "Mix",
           "type": "object"
-        },
-        "tolerance": {
-          "description": "How far a pillar's actual share may drift from its target.",
-          "maximum": 0.5,
-          "minimum": 0,
-          "title": "Tolerance",
-          "type": "number"
         }
       },
       "required": [
-        "mix",
-        "tolerance"
+        "mix"
       ],
       "title": "Pillars",
       "type": "object"

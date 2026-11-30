@@ -20,9 +20,7 @@ class GateResult(Artifact):
         description=(
             "The measured value of each criterion, keyed by a snake_case name such as "
             "hook_strength or alignment_loss. The gate's thresholds decide what passes."
-        ),
-        # Pydantic exports only patternProperties; this makes the schema reject other names too.
-        json_schema_extra={"additionalProperties": False},
+        )
     )
     feedback: tuple[NonBlank, ...] = Field(
         description=(

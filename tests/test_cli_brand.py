@@ -27,9 +27,10 @@ def test_cli_brand_check_passes_on_the_committed_bible_by_default(
     assert result.stdout == "brand/brand_bible.yaml is a valid brand bible (schema 1.0).\n"
 
 
-def test_cli_brand_check_warns_about_placeholder_voices() -> None:
+def test_cli_brand_check_warns_about_placeholder_voices_and_still_passes() -> None:
     result = runner.invoke(app, ["brand", "check", str(COMMITTED)])
 
+    assert result.exit_code == 0  # placeholders are warnings, not errors (user decision on #9)
     warnings = result.stderr.splitlines()
     assert [line.split(" (")[0] for line in warnings] == [
         "warning: the narrator primary voice is a placeholder",

@@ -141,7 +141,7 @@ Its contract is `BrandBible` 1.0 (`contracts/brand.py`, exported to `schemas/bra
 - the look: the grading LUT, the palette, fonts and title styles
 - pacing: words per minute, the shot length range, and the hook windows (15 s, or 2 s for shorts)
 - loudness (−14 LUFS)
-- the pillar mix (40/35/25, with a tolerance)
+- the pillar mix (40/35/25). How far it may drift is a gate-1 threshold, so it belongs in `config/gates.yaml`.
 - banned words and claims
 - the AI disclosure text
 

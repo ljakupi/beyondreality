@@ -1,6 +1,7 @@
 """Load and check `brand/brand_bible.yaml`, which every stage reads for voice, look and pacing."""
 
 import json
+from collections.abc import Hashable
 from pathlib import Path
 
 import yaml
@@ -17,10 +18,19 @@ class _UniqueKeyLoader(yaml.SafeLoader):
     """SafeLoader that rejects a repeated key instead of silently keeping the last one."""
 
 
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
 def _construct_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict[object, object]:
     seen: set[object] = set()
     for key_node, _ in node.value:
+        if key_node.tag == _MERGE_TAG:
+            continue  # `<<: *anchor`; construct_mapping below expands it
         key = loader.construct_object(key_node)
+        if not isinstance(key, Hashable):
+            raise yaml.constructor.ConstructorError(
+                None, None, "found unhashable key", key_node.start_mark
+            )
         if key in seen:
             raise yaml.constructor.ConstructorError(
                 None, None, f"duplicate key {key!r}", key_node.start_mark

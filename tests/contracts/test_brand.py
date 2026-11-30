@@ -43,7 +43,7 @@ VALID: dict[str, Any] = {
         "shorts_hook_window_s": 2.0,
     },
     "audio": {"loudness_lufs": -14.0},
-    "pillars": {"mix": {"science": 0.40, "future": 0.35, "history": 0.25}, "tolerance": 0.10},
+    "pillars": {"mix": {"science": 0.40, "future": 0.35, "history": 0.25}},
     "banned": {"words": ["shocking"], "claims": ["Scientists are baffled"]},
     "ai_disclosure": "Visuals and narration in this video are AI-generated.",
 }

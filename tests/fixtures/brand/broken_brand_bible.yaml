@@ -29,7 +29,6 @@ audio:
 
 pillars:
   mix: {science: 0.40, future: 0.35} # history is missing
-  tolerance: 0.10
 
 banned:
   words: [shocking]

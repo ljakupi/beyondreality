@@ -40,7 +40,7 @@
     "shorts_hook_window_s": 2
   },
   "audio": {"loudness_lufs": -14},
-  "pillars": {"mix": {"science": 0.4, "future": 0.35, "history": 0.25}, "tolerance": 0.1},
+  "pillars": {"mix": {"science": 0.4, "future": 0.35, "history": 0.25}},
   "banned": {
     "words": ["shocking", "you won't believe"],
     "claims": ["Scientists are baffled", "This will definitely happen"]

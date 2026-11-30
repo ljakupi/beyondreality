@@ -66,12 +66,12 @@ audio:
   loudness_lufs: -14 # YouTube's playback target
 
 pillars:
-  # The backlog keeps each pillar within `tolerance` of its share (gate 1).
+  # Target share of videos per pillar. How far the backlog may drift is a gate threshold
+  # (gate 1), kept in brstudio/config/gates.yaml.
   mix:
     science: 0.40
     future: 0.35
     history: 0.25
-  tolerance: 0.10
 
 banned:
   # Kept out of titles and descriptions (gate 5).
