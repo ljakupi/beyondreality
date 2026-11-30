@@ -18,6 +18,10 @@ SPEECH_SETTINGS = {
     "speed": 1.0,
 }
 SPEECH_SECONDS = 0.1  # the cassette's audio: 0.1 s of 48 kHz silence
+MUSIC_PROMPT = "Slow ambient synth pads, awe and wonder, no drums."
+MUSIC_SECONDS = 0.1  # the cassette asks for 0.1 s (the test registry allows it) to stay small
+SFX_PROMPT = "A deep spacecraft engine rumble."
+SFX_SECONDS = 0.5  # the API's shortest effect
 ALIGN_TEXT = "Saturn's rings are mostly water ice."
 ALIGN_SECONDS = 2.0  # the cassette's audio: 2 s of 8 kHz 8-bit silence (aligning takes any WAV)
 ALIGN_RATE_HZ = 8_000
@@ -59,3 +63,8 @@ def with_data_size(wav: bytes, size: int) -> bytes:
     """`wav` with its data chunk's size field set to `size`, as a streamed WAV may have it."""
     at = wav.index(b"data") + 4
     return wav[:at] + size.to_bytes(4, "little") + wav[at + 4 :]
+
+
+def silent_pcm(seconds: float, *, channels: int, rate_hz: int = 48_000) -> bytes:
+    """Raw 16-bit little-endian PCM silence, as the Music API sends it."""
+    return b"\x00" * (round(seconds * rate_hz) * channels * 2)

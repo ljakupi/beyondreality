@@ -28,7 +28,7 @@ from brstudio.providers.elevenlabs.common import (
     unexpected,
     unreadable_cache_entry,
 )
-from brstudio.providers.elevenlabs.costs import alignment_usd
+from brstudio.providers.elevenlabs.costs import per_second_usd
 from brstudio.providers.elevenlabs.timing import clean_words
 from brstudio.providers.elevenlabs.wire import (
     AUDIO_FILENAME,
@@ -79,7 +79,7 @@ class ElevenLabsAligner:
             provider=PROVIDER,
             model=spec.model_id,
             params=alignment_params(request.text),
-            estimate_usd=alignment_usd(spec, audio.info.duration_s),
+            estimate_usd=per_second_usd(spec, audio.info.duration_s),
             production_id=request.production_id,
             inputs={AUDIO_ROLE: audio.sha256},
         )

@@ -12,6 +12,7 @@ from brstudio.errors import OfflineModeError, ProviderUnavailableError
 from brstudio.providers.anthropic.critic import AnthropicCritic
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
+from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.factory import (
     REAL_ADAPTERS,
@@ -21,6 +22,8 @@ from brstudio.providers.factory import (
     anthropic_critic,
     build_providers,
     elevenlabs_aligner,
+    elevenlabs_music,
+    elevenlabs_sfx,
     elevenlabs_speech,
     openai_text,
 )
@@ -195,9 +198,22 @@ def test_real_adapters_build_elevenlabs_for_the_aligner(tmp_path: Path) -> None:
     assert isinstance(elevenlabs_aligner(context), ElevenLabsAligner)
 
 
+def test_real_adapters_build_elevenlabs_for_music_and_sfx(tmp_path: Path) -> None:
+    context = _context(tmp_path, offline=False)
+
+    assert (REAL_ADAPTERS.music, REAL_ADAPTERS.sfx) == (elevenlabs_music, elevenlabs_sfx)
+    assert isinstance(elevenlabs_music(context), ElevenLabsMusic)
+    assert isinstance(elevenlabs_sfx(context), ElevenLabsSfx)
+
+
 @pytest.mark.parametrize(
     ("factory", "name"),
-    [(elevenlabs_speech, "ElevenLabsSpeech"), (elevenlabs_aligner, "ElevenLabsAligner")],
+    [
+        (elevenlabs_speech, "ElevenLabsSpeech"),
+        (elevenlabs_aligner, "ElevenLabsAligner"),
+        (elevenlabs_music, "ElevenLabsMusic"),
+        (elevenlabs_sfx, "ElevenLabsSfx"),
+    ],
 )
 def test_elevenlabs_adapters_refuse_to_build_offline(
     tmp_path: Path, factory: Callable[[ProviderContext], object], name: str

@@ -13,6 +13,7 @@ from brstudio.config.settings import Settings
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
 from brstudio.providers.elevenlabs.common import ElevenLabsConfig
+from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender, RetryPolicy
@@ -45,6 +46,25 @@ REGISTRY = ModelRegistry.model_validate_json(
                     "billing": "subscription",
                     "prices": {"audio_second": "0.0000612"},
                     "limits": {"max_chars": 675000},
+                    "priced_at": "2026-11-30",
+                    "source": _SOURCE,
+                },
+                # The real minimum is 3 s; the test entry allows 0.1 s so cassettes stay small.
+                "elevenlabs_music": {
+                    "provider": "elevenlabs",
+                    "model_id": "music_v2_5",
+                    "billing": "subscription",
+                    "prices": {"audio_second": "0.0025"},
+                    "limits": {"min_clip_s": 0.1, "max_clip_s": 300},
+                    "priced_at": "2026-11-30",
+                    "source": _SOURCE,
+                },
+                "elevenlabs_sfx": {
+                    "provider": "elevenlabs",
+                    "model_id": "eleven_text_to_sound_v3",
+                    "billing": "subscription",
+                    "prices": {"audio_second": "0.002"},
+                    "limits": {"min_clip_s": 0.5, "max_clip_s": 30},
                     "priced_at": "2026-11-30",
                     "source": _SOURCE,
                 },
@@ -111,6 +131,26 @@ class Harness:
 
     def speech(self, transport: httpx.AsyncBaseTransport | None = None) -> ElevenLabsSpeech:
         return ElevenLabsSpeech(
+            settings=self.settings,
+            secrets=self.secrets,
+            pipeline=self.pipeline,
+            sender=self.sender(transport),
+            cache=self.cache,
+            config=self.config,
+        )
+
+    def music(self, transport: httpx.AsyncBaseTransport | None = None) -> ElevenLabsMusic:
+        return ElevenLabsMusic(
+            settings=self.settings,
+            secrets=self.secrets,
+            pipeline=self.pipeline,
+            sender=self.sender(transport),
+            cache=self.cache,
+            config=self.config,
+        )
+
+    def sfx(self, transport: httpx.AsyncBaseTransport | None = None) -> ElevenLabsSfx:
+        return ElevenLabsSfx(
             settings=self.settings,
             secrets=self.secrets,
             pipeline=self.pipeline,

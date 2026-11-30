@@ -32,6 +32,7 @@ from brstudio.providers.call_ledger import CallLedger
 from brstudio.providers.clock import Clock, SystemClock
 from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
 from brstudio.providers.elevenlabs.common import ElevenLabsConfig
+from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.fakes import fake_providers
 from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
@@ -133,13 +134,39 @@ def elevenlabs_aligner(context: ProviderContext) -> ElevenLabsAligner:
     )
 
 
-# The adapters that exist today. Online runs need every capability, so until #19 and #20 land
-# only offline runs work.
+def elevenlabs_music(context: ProviderContext) -> ElevenLabsMusic:
+    """The ElevenLabs MusicGenerator (#19). Its audio goes into the run's blob cache."""
+    return ElevenLabsMusic(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.ELEVENLABS),
+        cache=context.cache,
+        config=ElevenLabsConfig(registry=context.registry),
+    )
+
+
+def elevenlabs_sfx(context: ProviderContext) -> ElevenLabsSfx:
+    """The ElevenLabs SfxGenerator (#19). Its audio goes into the run's blob cache."""
+    return ElevenLabsSfx(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.ELEVENLABS),
+        cache=context.cache,
+        config=ElevenLabsConfig(registry=context.registry),
+    )
+
+
+# The adapters that exist today. Online runs need every capability, so until #20 lands only
+# offline runs work.
 REAL_ADAPTERS = RealAdapters(
     text=openai_text,
     critic=anthropic_critic,
     speech=elevenlabs_speech,
     aligner=elevenlabs_aligner,
+    music=elevenlabs_music,
+    sfx=elevenlabs_sfx,
 )
 
 
@@ -162,7 +189,7 @@ def build_providers(
     if missing:
         raise ProviderUnavailableError(
             f"no real adapter yet for: {', '.join(missing)}. "
-            "They arrive with issues #19 and #20; until then run with --offline."
+            "They arrive with issue #20; until then run with --offline."
         )
     if services is None:
         raise ProviderUnavailableError(

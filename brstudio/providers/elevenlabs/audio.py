@@ -1,11 +1,17 @@
-"""WAV headers: the sample rate, format and length of a narration file, read without FFmpeg.
+"""WAV headers and raw PCM: what ElevenLabs sends, read and wrapped without FFmpeg.
 
-The speech adapter checks that ElevenLabs sent 48 kHz WAV, and the aligner needs the audio's
-length to estimate its cost before the call. Both read the RIFF header here. A streamed WAV may
-carry a placeholder data size (0 or 0xFFFFFFFF); then the data runs to the end of the file.
+The speech and SFX adapters check that ElevenLabs sent 48 kHz WAV, and the aligner needs the
+audio's length to estimate its cost before the call. All read the RIFF header here. A streamed
+WAV may carry a placeholder data size (0 or 0xFFFFFFFF); then the data runs to the end of it.
+
+The Music API has no WAV output, so music comes as raw 16-bit little-endian PCM (`pcm_48000`)
+and is wrapped in a WAV header here. Its channel count isn't documented: it's read from the
+number of bytes against the length that was asked for, and must come out as mono or stereo.
 """
 
+import io
 import struct
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -19,6 +25,10 @@ EXTENSIBLE: Final = 0xFFFE
 _FORMATS: Final = frozenset({PCM, IEEE_FLOAT, EXTENSIBLE})
 _UNKNOWN_SIZES: Final = frozenset({0, 0xFFFFFFFF})
 _FMT_BYTES: Final = 16
+PCM_SAMPLE_BYTES: Final = 2  # ElevenLabs' PCM is signed 16-bit little-endian
+# How far the music's length may stray from the length asked for, as a share of it, and still
+# tell mono from stereo (which differ by a factor of two).
+PCM_LENGTH_TOLERANCE: Final = 0.25
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,3 +110,37 @@ def load_wav(path: Path) -> WavFile:
     if info.data_bytes == 0:
         raise UnusableInputError(f"{path}: the audio is empty")
     return WavFile(path, data, sha256_hex(data), info)
+
+
+def pcm_channels(byte_count: int, *, rate_hz: int, expected_s: float) -> int:
+    """1 or 2: the channel count that makes `byte_count` bytes of PCM last about `expected_s`.
+
+    Raises ValueError when neither fits within PCM_LENGTH_TOLERANCE, or the bytes don't divide
+    into whole frames.
+    """
+    if byte_count == 0:
+        raise ValueError("the audio is empty")
+    ratio = byte_count / (rate_hz * PCM_SAMPLE_BYTES * expected_s)
+    for channels in (1, 2):
+        if abs(ratio - channels) <= PCM_LENGTH_TOLERANCE * channels:
+            if byte_count % (channels * PCM_SAMPLE_BYTES):
+                raise ValueError(
+                    f"{byte_count} bytes isn't a whole number of {channels}-channel frames"
+                )
+            return channels
+    seconds = byte_count / (rate_hz * PCM_SAMPLE_BYTES)
+    raise ValueError(
+        f"{byte_count} bytes of {rate_hz} Hz PCM last {seconds:.2f} s as mono, which fits neither "
+        f"mono nor stereo for the {expected_s} s asked for"
+    )
+
+
+def pcm_to_wav(pcm: bytes, *, rate_hz: int, channels: int) -> bytes:
+    """`pcm` (16-bit little-endian samples) as a WAV file."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as writer:
+        writer.setnchannels(channels)
+        writer.setsampwidth(PCM_SAMPLE_BYTES)
+        writer.setframerate(rate_hz)
+        writer.writeframes(pcm)
+    return buffer.getvalue()
