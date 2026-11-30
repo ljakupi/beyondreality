@@ -2,6 +2,7 @@
 
 import pytest
 from keyring.backend import KeyringBackend
+from keyring.backends import fail
 from keyring.compat import properties
 from keyring.errors import PasswordDeleteError
 
@@ -10,7 +11,7 @@ class InMemoryKeyring(KeyringBackend):
     """Keeps passwords in a dict for one test. Installed explicitly by tests/conftest.py."""
 
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__()  # type: ignore[no-untyped-call]  # keyring's __init__ isn't annotated
         self.passwords: dict[tuple[str, str], str] = {}
 
     @properties.classproperty
@@ -27,6 +28,11 @@ class InMemoryKeyring(KeyringBackend):
     def delete_password(self, service: str, username: str) -> None:
         if self.passwords.pop((service, username), None) is None:
             raise PasswordDeleteError(f"no password for {username!r} in {service!r}")
+
+
+def unavailable_keyring() -> KeyringBackend:
+    """keyring's `fail` backend: a real (non-fake) backend that raises on every call, on any OS."""
+    return fail.Keyring()  # type: ignore[no-untyped-call]  # keyring's __init__ isn't annotated
 
 
 def _qualified_name(backend: KeyringBackend) -> str:

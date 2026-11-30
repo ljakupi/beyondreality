@@ -1,8 +1,7 @@
 import keyring
 import pytest
-from keyring.backends import fail
 
-from tests.fakes.keyring import InMemoryKeyring, require_fake_keyring
+from tests.fakes.keyring import InMemoryKeyring, require_fake_keyring, unavailable_keyring
 
 
 def test_conftest_installs_the_in_memory_keyring() -> None:
@@ -19,7 +18,7 @@ def test_conftest_fixture_is_the_active_backend(fake_keyring: InMemoryKeyring) -
 
 def test_require_fake_keyring_fails_for_a_real_backend() -> None:
     with pytest.raises(pytest.fail.Exception, match="must never touch the real Keychain"):
-        require_fake_keyring(fail.Keyring())
+        require_fake_keyring(unavailable_keyring())
 
 
 def test_in_memory_keyring_is_never_auto_detected() -> None:
