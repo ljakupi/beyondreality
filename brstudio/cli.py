@@ -24,6 +24,7 @@ from brstudio.contracts.schemas import render_schemas, write_schemas
 from brstudio.db.engine import create_db_engine, session_factory
 from brstudio.db.models import Production
 from brstudio.db.productions import find_production
+from brstudio.demo import run_offline_demo
 from brstudio.doctor.base import CheckResult, Status, any_failed, run_checks
 from brstudio.doctor.builtin import builtin_checks
 from brstudio.errors import BrandBibleError, BrStudioError, SecretStoreError, SettingsError
@@ -283,6 +284,20 @@ def _problems_found(header: str, problems: Sequence[str]) -> typer.Exit:
     for problem in problems:
         typer.echo(f"  - {problem}", err=True)
     return typer.Exit(code=1)
+
+
+@app.command("demo")
+def demo(ctx: typer.Context) -> None:
+    """Run every fake provider once ($0, no network) and keep the files in a numbered folder."""
+    settings = _settings(ctx)
+    try:
+        result = asyncio.run(run_offline_demo(settings))
+    except BrStudioError as error:
+        typer.echo(f"br: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"Offline demo written to {result.folder}")
+    for path in result.files:
+        typer.echo(f"  {path.relative_to(result.folder)}  ({path.stat().st_size:,} bytes)")
 
 
 @app.command("validate")

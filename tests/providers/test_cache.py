@@ -179,7 +179,7 @@ def test_cache_verifies_a_blob_on_request(cache: ResponseCache) -> None:
     digest = cache.put_blob(b"original")
     path = cache.blob_path(digest)
     assert path is not None
-    path.write_bytes(b"tampered")
+    _tamper(path)
 
     assert cache.blob_path(digest) == path  # a plain lookup trusts the name
     with pytest.raises(CacheError, match="no longer matches its hash"):
@@ -190,7 +190,7 @@ def test_cache_storing_a_blob_again_repairs_a_damaged_copy(cache: ResponseCache)
     digest = cache.put_blob(b"original")
     path = cache.blob_path(digest)
     assert path is not None
-    path.write_bytes(b"tampered")
+    _tamper(path)
 
     assert cache.put_blob(b"original") == digest
     assert cache.blob_path(digest, verify=True) == path
@@ -204,7 +204,7 @@ def test_cache_copying_a_file_again_repairs_a_damaged_copy(
     digest = cache.put_blob_file(source)
     path = cache.blob_path(digest)
     assert path is not None
-    path.write_bytes(b"tampered")
+    _tamper(path)
 
     cache.put_blob_file(source)
 
@@ -234,3 +234,49 @@ def test_cache_files_a_changing_source_under_the_hash_of_what_it_stored(
 
     monkeypatch.undo()
     assert cache.blob_path(digest, verify=True) is not None
+
+
+def test_cache_storing_a_file_again_keeps_the_intact_blob_in_place(
+    cache: ResponseCache, tmp_path: Path
+) -> None:
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip bytes")
+    digest = cache.put_blob_file(source)
+    path = cache.blob_path(digest)
+    assert path is not None
+    inode = path.stat().st_ino
+
+    cache.put_blob_file(source)
+
+    assert path.stat().st_ino == inode  # hard links to the blob stay shared
+
+
+def test_cache_storing_bytes_again_keeps_the_intact_blob_in_place(cache: ResponseCache) -> None:
+    digest = cache.put_blob(b"same")
+    path = cache.blob_path(digest)
+    assert path is not None
+    inode = path.stat().st_ino
+
+    cache.put_blob(b"same")
+
+    assert path.stat().st_ino == inode
+
+
+def _tamper(path: Path) -> None:
+    """Damage a blob the way a bad disk (or a forced write) would; blobs are read-only."""
+    path.chmod(0o644)
+    path.write_bytes(b"tampered")
+
+
+def test_cache_blobs_are_read_only(cache: ResponseCache, tmp_path: Path) -> None:
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip")
+    paths = [
+        cache.blob_path(cache.put_blob(b"bytes")),
+        cache.blob_path(cache.put_blob_file(source)),
+    ]
+
+    for path in paths:
+        assert path is not None
+        with pytest.raises(PermissionError):
+            path.write_bytes(b"edited in place")

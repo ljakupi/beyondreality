@@ -194,3 +194,7 @@ class ProviderUnavailableError(BrStudioError):
 
 class FakeProviderError(BrStudioError):
     """A fake provider can't answer: no sample for the requested schema, or FFmpeg failed."""
+
+
+class LibraryError(BrStudioError):
+    """A library folder or file can't be created: a bad slug, a name taken, or a failed link."""

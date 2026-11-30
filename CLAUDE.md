@@ -30,6 +30,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
 | Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
 | Offline (fake providers, $0) | `uv run br --offline <command>` or `BR_OFFLINE=1` |
+| See what the fakes make | `uv run br demo` (writes `library/_demos/NNNN-offline-demo/`) |
 | Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |

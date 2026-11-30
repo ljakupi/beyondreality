@@ -51,10 +51,12 @@ class ResponseCache:
     def put_blob(self, data: bytes) -> str:
         """Store `data` and return its SHA-256, which is also its key.
 
-        An existing entry is replaced, so storing the bytes again repairs a damaged copy.
+        An intact existing entry is kept in place, so hard links to it stay shared; a damaged
+        one is replaced, so storing the bytes again repairs it.
         """
         digest = sha256_hex(data)
-        _atomic_write(self._blob_path(digest), lambda file: file.write(data))
+        if not self._intact(digest, len(data)):
+            _atomic_write(self._blob_path(digest), lambda file: file.write(data), read_only=True)
         return digest
 
     def put_blob_file(self, source: Path) -> str:
@@ -62,6 +64,7 @@ class ResponseCache:
 
         The file is hashed while it's copied, in one pass, so a source that changes during the
         copy (a download still being written) is still filed under the hash of the bytes kept.
+        As with `put_blob`, an intact existing entry is kept and a damaged one replaced.
         """
         staging = self.root / "blobs"
         digest = hashlib.sha256()
@@ -72,8 +75,11 @@ class ResponseCache:
                     digest.update(chunk)
                     file.write(chunk)
 
-        temp = _write_temp(staging, copy)
+        temp = _write_temp(staging, copy, read_only=True)
         try:
+            if self._intact(digest.hexdigest(), temp.stat().st_size):
+                temp.unlink()
+                return digest.hexdigest()
             path = self._blob_path(digest.hexdigest())
             path.parent.mkdir(parents=True, exist_ok=True)
             os.replace(temp, path)
@@ -81,6 +87,11 @@ class ResponseCache:
             temp.unlink(missing_ok=True)
             raise
         return digest.hexdigest()
+
+    def _intact(self, digest: str, size: int) -> bool:
+        """Whether the blob for `digest` exists, has `size` bytes and still hashes to it."""
+        path = self._blob_path(digest)
+        return path.is_file() and path.stat().st_size == size and sha256_file(path) == digest
 
     def blob_path(self, digest: str, *, verify: bool = False) -> Path | None:
         """Where the blob with this SHA-256 is, or None. `verify` re-hashes the file first.
@@ -110,8 +121,13 @@ def _check_key(key: str) -> str:
     return key
 
 
-def _write_temp(folder: Path, write: Callable[[BinaryIO], object]) -> Path:
-    """Write a new temp file in `folder` and flush it to disk; remove it if anything fails."""
+def _write_temp(
+    folder: Path, write: Callable[[BinaryIO], object], *, read_only: bool = False
+) -> Path:
+    """Write a new temp file in `folder` and flush it to disk; remove it if anything fails.
+
+    `read_only` makes it 0444, so a hard link to the stored blob can't change it in place.
+    """
     folder.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=folder, prefix=".tmp-")
     temp = Path(name)
@@ -120,15 +136,19 @@ def _write_temp(folder: Path, write: Callable[[BinaryIO], object]) -> Path:
             write(file)
             file.flush()
             os.fsync(file.fileno())
+        if read_only:
+            temp.chmod(0o444)
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
     return temp
 
 
-def _atomic_write(path: Path, write: Callable[[BinaryIO], object]) -> None:
+def _atomic_write(
+    path: Path, write: Callable[[BinaryIO], object], *, read_only: bool = False
+) -> None:
     """Write through a temp file next to `path`, then rename it into place."""
-    temp = _write_temp(path.parent, write)
+    temp = _write_temp(path.parent, write, read_only=read_only)
     try:
         os.replace(temp, path)
     except BaseException:
