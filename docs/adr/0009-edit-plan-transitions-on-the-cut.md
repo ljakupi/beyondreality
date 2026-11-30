@@ -38,15 +38,17 @@ Issue #12 asks for `v1` to be sorted and contiguous, with no overlaps.
 ## Decision
 
 We choose option 1. It keeps the timeline a simple sequence of cuts that narration timing, the review and every
-editor share. It is also what the issue's "contiguous, no overlaps" asks for. The user approved it in the #12 plan.
+editor share. It is also what the issue's "contiguous, no overlaps" asks for. The user approved option 1 in the
+#12 plan.
 
 The contract enforces what it can see:
-- Transitions are shorter than both neighbours.
-- The last clip can't crossfade.
-- A crossfade's incoming clip starts at least half the transition into its source (`in_s` ≥ duration ÷ 2).
+- Transitions are shorter than both neighbours (from the plan).
+- The last clip can't crossfade (from the plan).
+- A crossfade's incoming clip starts at least half the transition into its source (`in_s` ≥ duration ÷ 2). This
+  rule came out of writing this ADR during the #12 review, and the user confirmed it before merge.
 
 The frames needed after the outgoing clip's `out_s` depend on the source file's length, so gate 10 checks them
-against the asset.
+against the asset. That check is an acceptance criterion of #28.
 
 ## Consequences
 
