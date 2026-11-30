@@ -545,19 +545,44 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   - A refusal, an answer cut short at `max_tokens`, or one that fails validation raises `ModelOutputError`, as
     for OpenAI (ADR 0013). Refused requests aren't re-run on a fallback model (ADR 0014). A 529 "overloaded" is
     a 5xx, so the sender retries it.
-- **ElevenLabs** (`providers/elevenlabs/`, #18): `ElevenLabsSpeech` is the `SpeechSynthesizer` and
-  `ElevenLabsAligner` the `Aligner`, with the key in `xi-api-key`. The registry keys are `elevenlabs_tts`
-  (Eleven v4, at most 10,000 characters a request) and `elevenlabs_align` (forced alignment).
-  - Both are `billing: subscription`. Each call is recorded at a notional API list price ($0.08 per 1K
-    characters; $0.22 per hour of audio aligned), as an `estimate`, since ElevenLabs reports no usage. It counts
-    toward the production's budget ([ADR 0015](adr/0015-subscription-calls-cost-notionally-against-the-budget.md)).
+- **ElevenLabs** (`providers/elevenlabs/`, #18, #19), with the key in `xi-api-key`:
+  - **Adapters:**
+    - `ElevenLabsSpeech` is the `SpeechSynthesizer`, on `elevenlabs_tts` (Eleven v4, at most 10,000 characters a
+      request).
+    - `ElevenLabsAligner` is the `Aligner`, on `elevenlabs_align`.
+    - `ElevenLabsMusic` is the `MusicGenerator`, on `elevenlabs_music` (Eleven Music v2.5, 3–300 s).
+    - `ElevenLabsSfx` is the `SfxGenerator`, on `elevenlabs_sfx` (text to sound v3, 0.5–30 s).
+  - **Notional cost:** every model is `billing: subscription`. Each call is recorded at a notional API list price
+    as an `estimate`, since ElevenLabs reports no usage, and it counts toward the production's budget
+    ([ADR 0015](adr/0015-subscription-calls-cost-notionally-against-the-budget.md)). The prices:
+    - $0.08 per 1K characters spoken
+    - $0.22 per hour of audio aligned
+    - $0.15 per minute of music
+    - $0.12 per minute of sound effects
+  - **Audio path** (`media.py`, `AudioRunner`), shared by speech, music and SFX:
+    - one POST with a JSON body, answered with the audio file
+    - inside the call, the reply is turned into WAV, checked (48 kHz, not empty) and stored in the blob cache
+    - only `{sha256, duration_s, sample_rate_hz}` is cached, so a cached answer always names stored audio
+    - a reply that fails the check isn't cached; the call fails at its estimate
+    - the result carries the terms it was made under, for the stage to capture into `licences`
   - Speech: `POST /v1/text-to-speech/{voice_id}?output_format=wav_48000`, with `text`, `model_id` and the brand
     bible's `voice_settings`.
     - Before anything is reserved, it refuses a placeholder voice, unknown settings and text over `max_chars`.
-    - Inside the call, the audio is checked (RIFF/WAVE at 48 kHz, not empty) and stored in the blob cache. Only
-      `{sha256, duration_s, sample_rate_hz}` is cached, so a cached answer always names stored audio.
-    - The result carries ElevenLabs' terms (terms of use, last updated 2026-10-09, commercial use on paid plans)
-      for the stage to capture into `licences`.
+    - Its terms are the terms of use (last updated 2026-10-09, commercial use on paid plans).
+  - Music: `POST /v1/music?output_format=pcm_48000`, with `prompt`, `music_length_ms`, `model_id` and
+    `force_instrumental: true` (music cues carry no lyrics).
+    - The Music API has no WAV output, so the raw 16-bit PCM is wrapped as WAV.
+    - The channel count isn't documented. It's read from the byte count against the length asked for: mono
+      within 0.75–1.25×, stereo within 1.5–2.5×. Anything else is unusable.
+    - Its terms are the Music Terms (2026-10-09): online and offline commercial use, YouTube included, except
+      film, TV, radio and Studio Games, which need Enterprise. No attribution from Starter up. Self-serve plans
+      up to Pro are for individual use only.
+  - Sound effects: `POST /v1/sound-generation?output_format=wav_48000`, with `text`, `duration_seconds`,
+    `model_id`, `prompt_influence` (pinned at 0.3) and `loop: false`.
+    - Its terms are the ElevenCreative Terms (2026-10-09): commercial use in productions, but never resold or
+      distributed as standalone sound files.
+  - Music and SFX refuse a blank prompt, or a length outside the model's `min_clip_s`/`max_clip_s`, before
+    anything is reserved.
   - Alignment: `POST /v1/forced-alignment`, multipart with the audio `file` and its `text`.
     - The audio must be WAV. Its header gives the length that prices the call before it's made.
     - The hash covers the audio's SHA-256, and the multipart boundary is derived from it, so the request bytes
@@ -576,7 +601,8 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   - Request bodies are compared as JSON values, or byte for byte when they aren't JSON (multipart).
   - OpenAI and Anthropic cassettes are JSON. ElevenLabs cassettes are YAML, because they carry binary audio
     (`!!binary`), which JSON can't hold.
-  - All of them are hand-written from the documented shapes until #21 records real ones.
+  - All of them are hand-written from the documented shapes until #21 records real ones. To keep them small, the
+    music cassette asks for 0.1 s, which only the test registry allows; the real minimum is 3 s.
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
   tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
