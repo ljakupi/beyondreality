@@ -1,7 +1,7 @@
 """What goes over the wire to Anthropic's Messages API, and the `Reply` the cache keeps.
 
 Read 2026-11-30:
-- https://platform.claude.com/docs/en/api/messages (via the claude-api skill's reference)
+- the Messages request and response shape, from Anthropic's API reference (cURL examples)
 - https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 - https://platform.claude.com/docs/en/build-with-claude/vision
 - https://platform.claude.com/docs/en/api/errors
