@@ -436,7 +436,7 @@ async def test_a_request_the_cassette_does_not_hold_fails_instead_of_reaching_th
         await harness.adapter().generate(_request("A different question?"))
 
 
-# --- review follow-ups: timeouts and stale cache entries ------------------------------------
+# --- timeouts and stale cache entries ----------------------------------------------------
 
 
 async def test_each_request_carries_the_configured_read_timeout(harness: Harness) -> None:

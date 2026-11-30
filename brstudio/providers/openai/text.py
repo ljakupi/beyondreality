@@ -103,7 +103,7 @@ class OpenAIText:
         try:
             value = schema.model_validate_json(reply.text)
         except ValidationError as error:  # only a cache entry from older code can get here
-            raise _output_error(tuple(validation_problems(error)), None) from error  # cost $0
+            raise _output_error(tuple(validation_problems(error)), None) from error
         return StructuredResult(value, receipt, reply.citation_list())
 
     async def _respond(
@@ -135,9 +135,11 @@ class OpenAIText:
         try:
             reply = Reply.model_validate(result.response)
         except ValidationError as error:  # a cache entry written by an older adapter
+            entry = result.receipt.request_hash
             raise ProviderResponseError(
-                f"openai: cache entry {result.receipt.request_hash} isn't a reply this adapter "
-                "can read; remove it to ask again",
+                f"openai: cache entry {entry} isn't a reply this adapter can read; to ask again, "
+                f"delete responses/{entry[:2]}/{entry}.json under the provider cache "
+                "(library/_cache)",
                 provider=PROVIDER.value,
             ) from error
         return reply, result.receipt
