@@ -545,10 +545,35 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   - A refusal, an answer cut short at `max_tokens`, or one that fails validation raises `ModelOutputError`, as
     for OpenAI (ADR 0013). Refused requests aren't re-run on a fallback model (ADR 0014). A 529 "overloaded" is
     a 5xx, so the sender retries it.
-- **Cassettes** (`tests/cassettes/<vendor>/*.json`) replay through vcrpy (`tests/providers/cassettes.py`): replay
-  only, request bodies compared as JSON, `authorization`, `x-api-key` and `xi-api-key` headers filtered. A test
-  checks that no cassette holds one. The OpenAI and Anthropic cassettes are hand-written from the documented
-  response shape until #21 records real ones.
+- **ElevenLabs** (`providers/elevenlabs/`, #18): `ElevenLabsSpeech` is the `SpeechSynthesizer` and
+  `ElevenLabsAligner` the `Aligner`, with the key in `xi-api-key`. The registry keys are `elevenlabs_tts`
+  (Eleven v4, at most 10,000 characters a request) and `elevenlabs_align` (forced alignment).
+  - Both are `billing: subscription`. Each call is recorded at a notional API list price ($0.08 per 1K
+    characters; $0.22 per hour of audio aligned), as an `estimate`, since ElevenLabs reports no usage. It counts
+    toward the production's budget ([ADR 0015](adr/0015-subscription-calls-cost-notionally-against-the-budget.md)).
+  - Speech: `POST /v1/text-to-speech/{voice_id}?output_format=wav_48000`, with `text`, `model_id` and the brand
+    bible's `voice_settings`.
+    - Before anything is reserved, it refuses a placeholder voice, unknown settings and text over `max_chars`.
+    - Inside the call, the audio is checked (RIFF/WAVE at 48 kHz, not empty) and stored in the blob cache. Only
+      `{sha256, duration_s, sample_rate_hz}` is cached, so a cached answer always names stored audio.
+    - The result carries ElevenLabs' terms (terms of use, last updated 2026-10-09, commercial use on paid plans)
+      for the stage to capture into `licences`.
+  - Alignment: `POST /v1/forced-alignment`, multipart with the audio `file` and its `text`.
+    - The audio must be WAV. Its header gives the length that prices the call before it's made.
+    - The hash covers the audio's SHA-256, and the multipart boundary is derived from it, so the request bytes
+      are the same every time.
+    - `timing.py` drops the gaps between words, rounds to milliseconds, and trims slips of up to 50 ms (a word
+      starting before the previous one ends, or ending just past the audio). Anything larger is unusable: the
+      call fails at its estimate and isn't cached.
+    - The words carry no `line_id`: the narration stage assigns each word its script line to build the
+      `Alignment` contract.
+- **Cassettes** (`tests/cassettes/<vendor>/`) replay through vcrpy (`tests/providers/cassettes.py`):
+  - Replay only, with `authorization`, `x-api-key` and `xi-api-key` headers filtered. A test checks that no
+    cassette holds one.
+  - Request bodies are compared as JSON values, or byte for byte when they aren't JSON (multipart).
+  - OpenAI and Anthropic cassettes are JSON. ElevenLabs cassettes are YAML, because they carry binary audio
+    (`!!binary`), which JSON can't hold.
+  - All of them are hand-written from the documented shapes until #21 records real ones.
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
   tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
