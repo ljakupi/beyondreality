@@ -5,9 +5,20 @@ from types import MappingProxyType
 
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
+from brstudio.contracts.fact_check import FactCheckReport
 from brstudio.contracts.gate import GateResult
+from brstudio.contracts.packaging import Packaging
+from brstudio.contracts.research import Dossier
+from brstudio.contracts.script import Script
 
-_MODELS: tuple[type[Artifact], ...] = (BrandBible, GateResult)
+_MODELS: tuple[type[Artifact], ...] = (
+    BrandBible,
+    Dossier,
+    FactCheckReport,
+    GateResult,
+    Packaging,
+    Script,
+)
 
 ARTIFACTS: Mapping[str, type[Artifact]] = MappingProxyType({m.kind: m for m in _MODELS})
 

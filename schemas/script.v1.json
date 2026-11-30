@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Chapter": {
+      "additionalProperties": false,
+      "description": "A titled part of the video, shown as a chapter marker and a chapter title card.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the script, such as ch2.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "description": "The chapter title shown on screen.",
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "lines": {
+          "description": "The chapter's lines, in order.",
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "minItems": 1,
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "lines"
+      ],
+      "title": "Chapter",
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "description": "One narrated sentence or two, the unit that storyboard shots and captions refer to.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the script, such as ch2-l3. Keep it on rewrites.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "description": "The words the narrator reads, exactly as spoken.",
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "claim_ids": {
+          "description": "Ids of the dossier claims this line states. Empty when the line makes no factual claim.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "title": "Claim Ids",
+          "type": "array"
+        },
+        "estimated_s": {
+          "description": "How long the line takes to read, in seconds, at the brand's narration speed.",
+          "exclusiveMinimum": 0,
+          "title": "Estimated S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "claim_ids",
+        "estimated_s"
+      ],
+      "title": "Line",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The full narration of a production: an opening hook, then chapters.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "title": {
+      "description": "A working title for the video.",
+      "pattern": "\\S",
+      "title": "Title",
+      "type": "string"
+    },
+    "hook": {
+      "description": "The opening lines that make the viewer stay. They come before chapter one.",
+      "items": {
+        "$ref": "#/$defs/Line"
+      },
+      "minItems": 1,
+      "title": "Hook",
+      "type": "array"
+    },
+    "chapters": {
+      "description": "The chapters, in order.",
+      "items": {
+        "$ref": "#/$defs/Chapter"
+      },
+      "minItems": 1,
+      "title": "Chapters",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "title",
+    "hook",
+    "chapters"
+  ],
+  "title": "Script",
+  "type": "object"
+}

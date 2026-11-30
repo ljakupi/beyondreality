@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "title": "What if Earth had rings",
+  "hook": [
+    {
+      "id": "h1",
+      "text": "Look up. Imagine a bright arc of ice.",
+      "claim_ids": [],
+      "estimated_s": 4.0
+    }
+  ],
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "What rings are made of",
+      "lines": [
+        {
+          "id": "ch1-l1",
+          "text": "Saturn's rings are mostly water ice.",
+          "claim_ids": [
+            "c1"
+          ],
+          "estimated_s": 3.5
+        },
+        {
+          "id": "ch1-l2",
+          "text": "Some of it is rock, ground to dust.",
+          "claim_ids": [
+            "c1",
+            "c2"
+          ],
+          "estimated_s": 3.0
+        }
+      ]
+    },
+    {
+      "id": "ch2",
+      "title": "Our sky, changed",
+      "lines": [
+        {
+          "id": "ch1-l1",
+          "text": "Nights would never be dark.",
+          "claim_ids": [],
+          "estimated_s": 2.5
+        }
+      ]
+    }
+  ]
+}

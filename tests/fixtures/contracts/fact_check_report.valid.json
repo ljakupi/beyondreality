@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "checks": [
+    {
+      "claim_id": "c1",
+      "verdict": "supported",
+      "rationale": "Both excerpts say the rings are mostly water ice.",
+      "confidence": 0.95
+    },
+    {
+      "claim_id": "c2",
+      "verdict": "contested",
+      "rationale": "The excerpt mentions rock but not how much.",
+      "confidence": 0.6
+    },
+    {
+      "claim_id": "c3",
+      "verdict": "removed",
+      "rationale": "No excerpt supports it, so the line was cut.",
+      "confidence": 1
+    }
+  ]
+}
