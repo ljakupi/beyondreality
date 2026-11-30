@@ -35,6 +35,8 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 - Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
   stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
+- `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
+  The checks themselves may read `config`, `db` and `media`.
 
 ## Configuration and logging
 
@@ -64,6 +66,27 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
     key.
   - `log_context(production_id=, stage=, attempt=)` binds those keys to every line written inside it, through context
     variables, so they follow async tasks.
+
+## Environment check (`br doctor`)
+
+`brstudio/doctor/` answers one question: can this machine run the pipeline?
+
+- `base.py` defines the `Check` protocol (`name` and `async run() -> CheckResult`), an ordered `CheckRegistry` and
+  `run_checks()`.
+  - A result is `ok`, `warn` or `fail`, with a detail and a hint that says how to fix it.
+  - A check that crashes or runs past its timeout (10 s) becomes a `fail` row, so one broken check never hides the
+    rest of the report.
+- `builtin_checks(settings, store)` registers the default checks:
+  - Python 3.12+
+  - `ffmpeg` and `ffprobe` on `PATH`, with their versions
+  - an H.264 encoder (`h264_videotoolbox` or `libx264`)
+  - Postgres reachable, with the URL password masked
+  - the schema at Alembic's head
+  - each API key (missing is a `warn`)
+  - a writable `BR_LIBRARY_ROOT`
+  - free disk (below `BR_MIN_FREE_DISK_GB` is a `warn`)
+- M2 providers will add their auth checks to the registry (#21).
+- `br doctor` prints a table, or `--json`. It exits 1 only when a check fails.
 
 ## Components
 
@@ -122,6 +145,7 @@ brstudio/
   publish/          # youtube, tiktok, meta
   analytics/        # metrics pull + backlog re-ranking
   review/           # FastAPI + HTMX review app
+  doctor/           # `br doctor`: check registry and environment checks
   db/               # SQLAlchemy models, Alembic migrations
 prompts/            # versioned prompt and rubric templates
 brand/              # brand_bible.yaml, LUTs, fonts, title templates, style references

@@ -18,6 +18,7 @@ cd beyondreality
 uv sync                 # create .venv and install brstudio with its dev tools
 uv run br --help        # the CLI
 uv run br --version
+uv run br doctor        # can this machine run the pipeline? (FFmpeg, Postgres, keys, disk)
 make check              # lint, format check, mypy --strict, offline tests
 ```
 
