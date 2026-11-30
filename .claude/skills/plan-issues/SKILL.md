@@ -17,8 +17,7 @@ Existing labels:
 
 ## Procedure
 
-1. List the existing milestones (`gh` has no milestone command, and `gh api` asks for permission, so this is a
-   step rather than injected context):
+1. List the existing milestones (`gh` has no milestone command, so this goes through `gh api`):
    `gh api repos/{owner}/{repo}/milestones -X GET -f state=all --jq '.[] | "\(.number) \(.title)"'`
 2. Read `IMPLEMENTATION_PLAN.md`: the roadmap table, the architecture, data model, stage table and the
    working-method section. Scope is `$ARGUMENTS` (a milestone like `M0`, or `all`).
