@@ -14,3 +14,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0008](0008-strict-versioned-contracts.md) | Contracts are strict, immutable and state their version | Accepted |
 | [0009](0009-edit-plan-transitions-on-the-cut.md) | Edit plan transitions sit on the cut and use clip handles | Accepted |
 | [0010](0010-budget-reservations-under-a-production-lock.md) | Reserve each call's estimate in the ledger, under a lock on the production | Accepted |
+| [0011](0011-fake-providers-ship-in-the-package.md) | Fake providers ship inside the package | Accepted |

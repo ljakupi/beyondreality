@@ -485,6 +485,18 @@ request hash → cache lookup → reserve (budget check) → call with retries �
 - **Capabilities** (`base.py`) are the protocols stages call: `TextLLM` (free and structured text), `Critic`,
   `SpeechSynthesizer`, `Aligner`, `MusicGenerator`, `SfxGenerator`, `ImageGenerator` and `VideoGenerator`. Results
   carry a `CallReceipt`, and generated media carries the `LicenceTerms` it was made under.
+- **Offline mode and fakes** ([ADR 0011](adr/0011-fake-providers-ship-in-the-package.md)).
+  `factory.py:build_providers(settings)` gives a run one provider per capability (a `Providers` bundle).
+  - With `BR_OFFLINE=1` or `br --offline`, it returns the fakes in `providers/fakes/` and never calls a real factory.
+    Every real adapter also calls `require_online()` in its constructor.
+  - Online, it builds each adapter from `REAL_ADAPTERS`. Vendor issues #16–#20 fill those in. Until then, a missing
+    one raises `ProviderUnavailableError` naming what's missing.
+  - Fakes are deterministic, record their requests, cost $0, write no ledger row and never touch the response
+    cache.
+  - Text and critic fakes return the contract samples, and the critic passes gates by default.
+  - Media fakes make real files with FFmpeg lavfi into the blob store: 48 kHz WAV, PNG at the requested size, and
+    1920×1080 30 fps `mpeg4` video.
+  - Fake media has `licence=None`, so it can never be published.
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
   (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
   are refused.
