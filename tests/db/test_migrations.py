@@ -7,7 +7,7 @@ from sqlalchemy.pool import NullPool
 
 from brstudio.db.migrate import alembic_config
 from brstudio.db.models import Base
-from tests.db.conftest import ThrowawayDatabase
+from tests.db_fixtures import ThrowawayDatabase
 
 pytestmark = pytest.mark.integration
 

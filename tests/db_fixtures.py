@@ -1,5 +1,6 @@
 """Database fixtures: a throwaway, migrated database per session and a rolled-back session per test.
 
+Loaded as a pytest plugin by the root conftest, so any test package can use them.
 The configured server (BR_DATABASE_URL) is only used to create and drop `brstudio_test_*`
 databases; the database it names is never touched.
 """

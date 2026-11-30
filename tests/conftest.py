@@ -16,6 +16,9 @@ from _pytest.mark.expression import Expression
 from brstudio.logging import STDLIB_HANDLER_NAME
 from tests.fakes.keyring import InMemoryKeyring, require_fake_keyring
 
+# Database fixtures live in a plugin so every test package (db, providers, cli) can use them.
+pytest_plugins = ("tests.db_fixtures",)
+
 BUDGET_OPTION = "--budget-usd"
 _budget_key = pytest.StashKey[Decimal | None]()
 
