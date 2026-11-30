@@ -5,9 +5,20 @@ Read 2026-11-30:
 - https://elevenlabs.io/docs/api-reference/forced-alignment/create.md
 - https://elevenlabs.io/docs/capabilities/forced-alignment.md
 
-Text to speech: `POST /v1/text-to-speech/{voice_id}?output_format=wav_48000`, a JSON body with
-`text`, `model_id` and `voice_settings`, answered with the audio file itself. The hashed params
-hold the voice, the output format and the body, so a change to any of them is a new request.
+- https://elevenlabs.io/docs/api-reference/music/compose.md
+- https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert.md
+
+Speech, music and sound effects are each one POST with a JSON body, answered with the audio
+file itself (`AudioCall`). The hashed params hold the endpoint path, the query and the body, so
+a change to any of them (the voice, the format, a setting) is a new request.
+
+- Text to speech: `POST /v1/text-to-speech/{voice_id}?output_format=wav_48000`, with `text`,
+  `model_id` and `voice_settings`.
+- Music: `POST /v1/music?output_format=pcm_48000`, with `prompt`, `music_length_ms`, `model_id`
+  and `force_instrumental` (always true: music beds carry no lyrics). The API has no WAV output.
+- Sound effects: `POST /v1/sound-generation?output_format=wav_48000`, with `text`,
+  `duration_seconds`, `model_id`, `prompt_influence` (pinned at the API's default, 0.3, so a
+  changed default can't change the sound) and `loop` (false).
 
 Forced alignment: `POST /v1/forced-alignment`, multipart with the audio `file` and its `text`,
 answered with `words` (`text`, `start`, `end` in seconds, `loss`), `characters` and an overall
@@ -33,7 +44,9 @@ type Body = dict[str, object]
 API_BASE: Final = "https://api.elevenlabs.io/v1"
 KEY_HEADER: Final = "xi-api-key"
 OUTPUT_FORMAT: Final = "wav_48000"
+MUSIC_OUTPUT_FORMAT: Final = "pcm_48000"
 SAMPLE_RATE_HZ: Final = 48_000
+PROMPT_INFLUENCE: Final = 0.3
 AUDIO_ROLE: Final = "audio"
 AUDIO_FILENAME: Final = "narration.wav"
 INPUT_PREFIX: Final = "input:"
@@ -46,25 +59,21 @@ _VOICE_ID: Final = re.compile(r"[A-Za-z0-9]+")
 
 
 @dataclass(frozen=True, slots=True)
-class SpeechCall:
-    """One text-to-speech request: the voice and format in the URL, and the JSON body."""
+class AudioCall:
+    """One request answered with an audio file: the endpoint, its query and the JSON body."""
 
-    voice_id: str
-    output_format: str
+    path: str
+    query: Mapping[str, str]
     body: Body
 
     def params(self) -> Body:
         """What the request hash covers: everything that changes the audio."""
-        return {"voice_id": self.voice_id, "output_format": self.output_format, "body": self.body}
-
-    def path(self) -> str:
-        """The endpoint, relative to the API base."""
-        return f"/text-to-speech/{self.voice_id}"
+        return {"path": self.path, "query": dict(sorted(self.query.items())), "body": self.body}
 
 
 def speech_call(
     *, text: str, voice_id: str, settings: Mapping[str, float], model_id: str
-) -> SpeechCall:
+) -> AudioCall:
     """The request for `text` in `voice_id`. Raises UnusableInputError for a bad voice."""
     if voice_id.startswith(PLACEHOLDER_PREFIX):
         raise UnusableInputError(
@@ -79,7 +88,30 @@ def speech_call(
     body: Body = {"text": text, "model_id": model_id}
     if settings:
         body["voice_settings"] = dict(sorted(settings.items()))
-    return SpeechCall(voice_id, OUTPUT_FORMAT, body)
+    return AudioCall(f"/text-to-speech/{voice_id}", {"output_format": OUTPUT_FORMAT}, body)
+
+
+def music_call(*, prompt: str, length_ms: int, model_id: str) -> AudioCall:
+    """The request for an instrumental music bed `length_ms` long."""
+    body: Body = {
+        "prompt": prompt,
+        "music_length_ms": length_ms,
+        "model_id": model_id,
+        "force_instrumental": True,
+    }
+    return AudioCall("/music", {"output_format": MUSIC_OUTPUT_FORMAT}, body)
+
+
+def sfx_call(*, prompt: str, duration_s: float, model_id: str) -> AudioCall:
+    """The request for a sound effect `duration_s` long."""
+    body: Body = {
+        "text": prompt,
+        "duration_seconds": duration_s,
+        "model_id": model_id,
+        "prompt_influence": PROMPT_INFLUENCE,
+        "loop": False,
+    }
+    return AudioCall("/sound-generation", {"output_format": OUTPUT_FORMAT}, body)
 
 
 def alignment_params(text: str) -> Body:
@@ -120,8 +152,8 @@ class _Cached(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class CachedSpeech(_Cached):
-    """A synthesis, as cached: the audio's blob hash, length and sample rate."""
+class CachedAudio(_Cached):
+    """Generated audio, as cached: the WAV's blob hash, length and sample rate."""
 
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     duration_s: float = Field(gt=0, allow_inf_nan=False)

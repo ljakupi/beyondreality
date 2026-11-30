@@ -1,9 +1,17 @@
-"""What the ElevenLabs speech and alignment adapters share: config, terms and model lookup.
+"""What the ElevenLabs adapters share: config, the terms each kind of audio is under, lookups.
 
-Terms read 2026-11-30 at https://elevenlabs.io/terms-of-use ("Last Updated: 09 October 2026"):
-paid subscribers "may use the Services for commercial purposes" and "retain all rights in and
-to your Output"; free users may not use it commercially. No attribution is required. This app
-runs on a paid plan, so the terms are recorded with commercial use allowed.
+Terms read 2026-11-30, each "Last Updated: 09 October 2026". This app runs on a paid plan, so
+each is recorded with commercial use allowed.
+
+- Speech, https://elevenlabs.io/terms-of-use: paid subscribers "may use the Services for
+  commercial purposes" and "retain all rights in and to your Output". No attribution.
+- Music, https://elevenlabs.io/music-terms (Exhibit A, Media Rights, every paid self-serve
+  plan): "All online and offline commercial use permitted, except film, TV, radio, and Studio
+  Games". YouTube and social video are online use. No attribution from Starter up. Starter,
+  Creator and Pro are "For Individual Use Only".
+- Sound effects, https://elevenlabs.io/creative-terms (Exhibit 4): output may go into "films,
+  trailers, advertising, video, games" commercially where the plan permits it, but may not be
+  sold or distributed "on a standalone basis" (as isolated sound files or a library).
 """
 
 from dataclasses import dataclass
@@ -12,16 +20,28 @@ from typing import Final
 import httpx
 
 from brstudio.config.models import ModelRegistry, ModelSpec, PriceUnit, Provider
-from brstudio.errors import ProviderResponseError, UnusableModelError
+from brstudio.errors import ProviderResponseError, UnusableInputError, UnusableModelError
 from brstudio.providers.calls import CallReceipt
 from brstudio.providers.elevenlabs.costs import require_price
 from brstudio.providers.elevenlabs.wire import API_BASE
 from brstudio.providers.licences import LicenceTerms
 
 PROVIDER: Final = Provider.ELEVENLABS
-TERMS: Final = LicenceTerms(
+SPEECH_TERMS: Final = LicenceTerms(
     provider=PROVIDER,
     terms_url="https://elevenlabs.io/terms-of-use",
+    terms_version="2026-10-09",
+    commercial_ok=True,
+)
+MUSIC_TERMS: Final = LicenceTerms(
+    provider=PROVIDER,
+    terms_url="https://elevenlabs.io/music-terms",
+    terms_version="2026-10-09",
+    commercial_ok=True,
+)
+SFX_TERMS: Final = LicenceTerms(
+    provider=PROVIDER,
+    terms_url="https://elevenlabs.io/creative-terms",
     terms_version="2026-10-09",
     commercial_ok=True,
 )
@@ -33,11 +53,13 @@ CONNECT_TIMEOUT_S: Final = 10.0
 
 @dataclass(frozen=True, slots=True)
 class ElevenLabsConfig:
-    """Which models exist, where the API is, and the terms generated audio is made under."""
+    """Which models exist, where the API is, and the terms each kind of audio is made under."""
 
     registry: ModelRegistry
     base_url: str = API_BASE
-    terms: LicenceTerms = TERMS
+    speech_terms: LicenceTerms = SPEECH_TERMS
+    music_terms: LicenceTerms = MUSIC_TERMS
+    sfx_terms: LicenceTerms = SFX_TERMS
     timeout_s: float = DEFAULT_TIMEOUT_S
 
     def url(self, path: str) -> str:
@@ -55,6 +77,21 @@ class ElevenLabsConfig:
             raise UnusableModelError(f"models.yaml {key!r} is a {spec.provider.value} model")
         require_price(key, spec, unit)
         return spec
+
+
+def require_clip_length(key: str, spec: ModelSpec, duration_s: float) -> None:
+    """Refuse a length outside the model's `min_clip_s`/`max_clip_s`, before anything is paid."""
+    low, high = spec.limits.min_clip_s, spec.limits.max_clip_s
+    if low is not None and duration_s < low:
+        raise UnusableInputError(f"{duration_s} s is shorter than {key!r} makes ({low} s)")
+    if high is not None and duration_s > high:
+        raise UnusableInputError(f"{duration_s} s is longer than {key!r} makes ({high} s)")
+
+
+def require_prompt(prompt: str) -> None:
+    """Refuse a blank description of the sound to make."""
+    if not prompt.strip():
+        raise UnusableInputError("a sound needs a prompt describing it")
 
 
 def unexpected(problem: str) -> ProviderResponseError:

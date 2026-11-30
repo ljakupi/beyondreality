@@ -5,6 +5,8 @@ from brstudio.providers.elevenlabs.wire import (
     OUTPUT_FORMAT,
     alignment_params,
     multipart_boundary,
+    music_call,
+    sfx_call,
     speech_call,
 )
 from tests.providers.elevenlabs.samples import SPEECH_SETTINGS, VOICE_ID
@@ -17,8 +19,8 @@ def test_elevenlabs_speech_call_maps_text_model_and_sorted_settings() -> None:
         text="Ice.", voice_id=VOICE_ID, settings={"speed": 1.0, "stability": 0.5}, model_id=MODEL
     )
 
-    assert call.path() == f"/text-to-speech/{VOICE_ID}"
-    assert call.output_format == OUTPUT_FORMAT == "wav_48000"
+    assert call.path == f"/text-to-speech/{VOICE_ID}"
+    assert call.query == {"output_format": "wav_48000"}
     assert call.body == {
         "text": "Ice.",
         "model_id": MODEL,
@@ -37,8 +39,8 @@ def test_elevenlabs_speech_call_params_cover_voice_format_and_body() -> None:
     call = speech_call(text="Ice.", voice_id=VOICE_ID, settings=SPEECH_SETTINGS, model_id=MODEL)
 
     assert call.params() == {
-        "voice_id": VOICE_ID,
-        "output_format": OUTPUT_FORMAT,
+        "path": f"/text-to-speech/{VOICE_ID}",
+        "query": {"output_format": OUTPUT_FORMAT},
         "body": call.body,
     }
 
@@ -68,3 +70,36 @@ def test_elevenlabs_multipart_boundary_is_the_same_for_the_same_audio() -> None:
 
     assert multipart_boundary(digest) == multipart_boundary(digest)
     assert multipart_boundary(digest) != multipart_boundary("cd" * 32)
+
+
+def test_elevenlabs_music_call_asks_for_an_instrumental_as_48_khz_pcm() -> None:
+    call = music_call(prompt="Slow ambient pads.", length_ms=30_000, model_id=MODEL)
+
+    assert call.path == "/music"
+    assert call.query == {"output_format": "pcm_48000"}
+    assert call.body == {
+        "prompt": "Slow ambient pads.",
+        "music_length_ms": 30_000,
+        "model_id": MODEL,
+        "force_instrumental": True,
+    }
+
+
+def test_elevenlabs_sfx_call_asks_for_a_one_shot_as_48_khz_wav() -> None:
+    call = sfx_call(prompt="A heavy door slams.", duration_s=1.5, model_id=MODEL)
+
+    assert call.path == "/sound-generation"
+    assert call.query == {"output_format": "wav_48000"}
+    assert call.body == {
+        "text": "A heavy door slams.",
+        "duration_seconds": 1.5,
+        "model_id": MODEL,
+        "prompt_influence": 0.3,
+        "loop": False,
+    }
+
+
+def test_elevenlabs_audio_call_params_cover_path_query_and_body() -> None:
+    call = sfx_call(prompt="Rain.", duration_s=2.0, model_id=MODEL)
+
+    assert call.params() == {"path": call.path, "query": dict(call.query), "body": call.body}

@@ -4,8 +4,13 @@ import pytest
 
 from brstudio.errors import UnusableInputError
 from brstudio.hashing import sha256_hex
-from brstudio.providers.elevenlabs.audio import load_wav, read_wav_info
-from tests.providers.elevenlabs.samples import silent_wav, with_data_size
+from brstudio.providers.elevenlabs.audio import (
+    load_wav,
+    pcm_channels,
+    pcm_to_wav,
+    read_wav_info,
+)
+from tests.providers.elevenlabs.samples import silent_pcm, silent_wav, with_data_size
 
 
 def test_elevenlabs_read_wav_info_reads_rate_channels_and_length() -> None:
@@ -86,3 +91,40 @@ def test_elevenlabs_load_wav_refuses_empty_audio(tmp_path: Path) -> None:
 
     with pytest.raises(UnusableInputError, match="empty"):
         load_wav(path)
+
+
+@pytest.mark.parametrize(("channels", "actual_s"), [(1, 2.0), (2, 2.0), (1, 2.4), (2, 1.6)])
+def test_elevenlabs_pcm_channels_tells_mono_from_stereo_by_length(
+    channels: int, actual_s: float
+) -> None:
+    pcm = silent_pcm(actual_s, channels=channels)
+
+    assert pcm_channels(len(pcm), rate_hz=48_000, expected_s=2.0) == channels
+
+
+def test_elevenlabs_pcm_channels_refuses_a_length_that_fits_neither() -> None:
+    pcm = silent_pcm(2.8, channels=1)  # 1.4x: too long for mono, too short for stereo
+
+    with pytest.raises(ValueError, match="fits neither"):
+        pcm_channels(len(pcm), rate_hz=48_000, expected_s=2.0)
+
+
+def test_elevenlabs_pcm_channels_refuses_a_partial_frame() -> None:
+    with pytest.raises(ValueError, match="whole number"):
+        pcm_channels(96_001, rate_hz=48_000, expected_s=1.0)
+
+
+def test_elevenlabs_pcm_channels_refuses_empty_audio() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        pcm_channels(0, rate_hz=48_000, expected_s=1.0)
+
+
+def test_elevenlabs_pcm_to_wav_wraps_samples_in_a_readable_header() -> None:
+    pcm = silent_pcm(0.5, channels=2)
+
+    wav = pcm_to_wav(pcm, rate_hz=48_000, channels=2)
+
+    info = read_wav_info(wav)
+    assert (info.sample_rate_hz, info.channels, info.bits_per_sample) == (48_000, 2, 16)
+    assert info.duration_s == pytest.approx(0.5)
+    assert wav.endswith(pcm)

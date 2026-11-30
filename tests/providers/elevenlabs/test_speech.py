@@ -19,7 +19,7 @@ from brstudio.errors import (
 )
 from brstudio.hashing import sha256_file
 from brstudio.providers.base import SpeechRequest
-from brstudio.providers.elevenlabs.common import TERMS
+from brstudio.providers.elevenlabs.common import SPEECH_TERMS
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
 from tests.providers.elevenlabs.samples import (
@@ -64,7 +64,7 @@ async def test_elevenlabs_synthesize_carries_the_terms_it_was_made_under(
     with VCR.use_cassette("speech.yaml"):
         media = await harness.speech().synthesize(_request())
 
-    assert media.licence == TERMS
+    assert media.licence == SPEECH_TERMS
     assert media.licence.commercial_ok
     assert media.licence.terms_url == "https://elevenlabs.io/terms-of-use"
 

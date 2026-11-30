@@ -89,3 +89,30 @@ models:
       max_chars: 675000
     priced_at: "2026-11-30"
     source: "https://elevenlabs.io/docs/capabilities/forced-alignment"
+  # Music beds (Eleven Music v2.5; v1 is removed on 2027-01-31). $0.15 a minute through the API.
+  # The product docs cap a song at 5 minutes (the API schema allows 10) and floor it at 3 seconds.
+  # Paid for by the monthly plan: a notional cost that counts toward the budget (ADR 0015).
+  elevenlabs_music:
+    provider: elevenlabs
+    model_id: "music_v2_5"
+    billing: subscription
+    prices:
+      audio_second: 0.0025
+    limits:
+      min_clip_s: 3
+      max_clip_s: 300
+    priced_at: "2026-11-30"
+    source: "https://elevenlabs.io/pricing/api"
+  # Sound effects (text to sound v3; v2 is removed on 2027-03-01). $0.12 a minute through the API,
+  # 0.5 to 30 seconds each (the API's range; the product page says 0.1). Notional, as above.
+  elevenlabs_sfx:
+    provider: elevenlabs
+    model_id: "eleven_text_to_sound_v3"
+    billing: subscription
+    prices:
+      audio_second: 0.002
+    limits:
+      min_clip_s: 0.5
+      max_clip_s: 30
+    priced_at: "2026-11-30"
+    source: "https://elevenlabs.io/pricing/api"
