@@ -14,6 +14,7 @@ from brstudio.cli import app, main
 from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
 from brstudio.contracts.registry import ARTIFACTS
+from brstudio.contracts.samples import sample_path
 from brstudio.contracts.schemas import find_drift, render_schemas
 from brstudio.doctor.base import CheckRegistry, CheckResult, Status
 from brstudio.logging import get_logger
@@ -429,7 +430,7 @@ CONTRACT_FIXTURES = Path(__file__).parent / "fixtures" / "contracts"
 
 
 def test_cli_validate_accepts_the_valid_fixture() -> None:
-    path = CONTRACT_FIXTURES / "gate_result.valid.json"
+    path = sample_path("gate_result")
 
     result = runner.invoke(app, ["validate", "gate_result", str(path)])
 
@@ -473,7 +474,7 @@ def test_cli_validate_reports_malformed_json(tmp_path: Path) -> None:
 
 
 def test_cli_validate_unknown_kind_is_a_usage_error() -> None:
-    path = CONTRACT_FIXTURES / "gate_result.valid.json"
+    path = sample_path("gate_result")
 
     result = runner.invoke(app, ["validate", "dossier_v9", str(path)], env={"COLUMNS": "200"})
 
@@ -493,7 +494,7 @@ def test_cli_validate_missing_file_is_a_usage_error(tmp_path: Path) -> None:
 
 
 def test_cli_validate_does_not_need_settings() -> None:
-    path = CONTRACT_FIXTURES / "gate_result.valid.json"
+    path = sample_path("gate_result")
 
     result = runner.invoke(app, ["validate", "gate_result", str(path)], env={"BR_LOG_LEVEL": "X"})
 
@@ -520,3 +521,16 @@ def test_cli_export_schemas_is_hidden_from_help() -> None:
     result = runner.invoke(app, ["--help"])
 
     assert "export-schemas" not in result.stdout
+
+
+def test_cli_offline_flag_turns_offline_mode_on() -> None:
+    result = runner.invoke(app, ["--offline", "config", "show"])
+
+    assert result.exit_code == 0, result.output
+    assert "BR_OFFLINE=true" in result.stdout.splitlines()
+
+
+def test_cli_without_offline_flag_keeps_the_configured_mode() -> None:
+    result = runner.invoke(app, ["config", "show"])
+
+    assert "BR_OFFLINE=false" in result.stdout.splitlines()

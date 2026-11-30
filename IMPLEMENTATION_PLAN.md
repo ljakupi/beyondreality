@@ -299,7 +299,7 @@ Claude Code builds everything. Your job is to describe each milestone well and j
 
 ### Testing without burning money
 
-- **Fake providers** for unit tests. They return deterministic fixtures from `tests/fixtures/`.
+- **Fake providers** for unit tests and offline runs (`br --offline`). They ship in the package (`brstudio/providers/fakes/`, ADR 0011), return the packaged contract samples, and make real media with FFmpeg.
 - **Recorded cassettes** (`vcrpy`) for adapter tests, recorded once with live keys and replayed offline.
 - **`@pytest.mark.live`** tests run only on request, with a per-run budget enforced by the cost ledger.
 - **`--dry-run`** on every CLI command prints the planned provider calls and their estimated cost without making them.

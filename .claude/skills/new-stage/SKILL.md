@@ -14,8 +14,9 @@ structure rather than inventing a new one.
 1. **Find its row** in the stage table in `IMPLEMENTATION_PLAN.md`: what it produces, its gate, its failure action
    and its autonomy level. Those four things are the spec.
 2. **Contract** (`brstudio/contracts/<artifact>.py`): the output artifact as a frozen Pydantic model with
-   `schema_version`, field descriptions and validators. Add valid and invalid fixtures in
-   `tests/fixtures/contracts/`, then run `make schemas`. See `.claude/rules/contracts.md`.
+   `schema_version`, field descriptions and validators. Add a valid sample in
+   `brstudio/contracts/samples/<kind>.json` and an invalid fixture in `tests/fixtures/contracts/`, then run
+   `make schemas`. See `.claude/rules/contracts.md`.
 3. **Stage module** (`brstudio/stages/<name>.py`):
    - `async def run(ctx: StageContext, inputs: <Inputs>) -> <Artifact>`: does the work through injected
      providers only. Includes the previous gate's `feedback` in the prompt when `ctx.attempt > 1`.

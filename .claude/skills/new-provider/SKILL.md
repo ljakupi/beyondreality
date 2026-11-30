@@ -22,7 +22,12 @@ Follow `.claude/rules/providers.md`. Copy the structure of an existing adapter i
    - submit and poll for async jobs, with the job ID persisted before polling and a deadline
    - typed errors mapped from vendor errors: retryable or fatal, plus budget exceeded
    - the key from `config/secrets.py`, and a `licences` capture for generated media
-4. **Fake** (`tests/fakes/<vendor>.py`): deterministic responses from fixtures, recording requests for asserts.
+4. **Fake:** the capability's fake already lives in `brstudio/providers/fakes/` (ADR 0011) and is what offline mode
+   uses. Extend it only if the adapter adds a capability or a request field. Fakes record requests, cost $0, carry no
+   licence, and take structured output from `brstudio/contracts/samples/`. Register the real adapter's factory in
+   `REAL_ADAPTERS` (`providers/factory.py`), and call `require_online(settings, "<Adapter>")` from
+   `providers/offline.py` first thing in its constructor. Never import `factory` from an adapter: it imports the
+   adapters.
 5. **Tests** (`tests/providers/test_<vendor>.py`, offline):
    - request mapping and response parsing against cassettes or documented examples
    - cost estimation and actual cost for each priced unit

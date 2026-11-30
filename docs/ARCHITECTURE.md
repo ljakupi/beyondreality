@@ -222,8 +222,9 @@ and in this section together.
 - `br validate <kind> <file>` checks a JSON file against the model, which is the source of truth.
   - It exits 0 when the file is valid, and 1 with one `  - where: what` line per problem when it isn't.
   - An unknown kind or a missing file is a usage error (exit 2). It needs no settings.
-- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`, and may have more invalid
-  ones named `<kind>.invalid.<case>.json`.
+- Every kind has a valid sample, `brstudio/contracts/samples/<kind>.json`, which ships in the package for the fake
+  providers ([ADR 0011](adr/0011-fake-providers-ship-in-the-package.md)). It also has
+  `tests/fixtures/contracts/<kind>.invalid.json`, and may have more invalid ones named `<kind>.invalid.<case>.json`.
   - A test fails if a registered kind lacks either file.
   - `INVALID_BECAUSE` in `tests/contracts/test_fixtures.py` names, per fixture file, every problem it must report.
 - How versions change (minor for additive fields, major plus an ADR for breaking ones) is in `.claude/rules/contracts.md`.
@@ -484,6 +485,19 @@ request hash → cache lookup → reserve (budget check) → call with retries �
 - **Capabilities** (`base.py`) are the protocols stages call: `TextLLM` (free and structured text), `Critic`,
   `SpeechSynthesizer`, `Aligner`, `MusicGenerator`, `SfxGenerator`, `ImageGenerator` and `VideoGenerator`. Results
   carry a `CallReceipt`, and generated media carries the `LicenceTerms` it was made under.
+- **Offline mode and fakes** ([ADR 0011](adr/0011-fake-providers-ship-in-the-package.md)).
+  `factory.py:build_providers(settings)` gives a run one provider per capability (a `Providers` bundle).
+  - With `BR_OFFLINE=1` or `br --offline`, it returns the fakes in `providers/fakes/` and never calls a real factory.
+    Every real adapter also calls `offline.require_online()` in its constructor. That's a leaf module, because
+    `factory.py` imports the adapters.
+  - Online, it builds each adapter from `REAL_ADAPTERS`. Vendor issues #16–#20 fill those in. Until then, a missing
+    one raises `ProviderUnavailableError` naming what's missing.
+  - Fakes are deterministic, record their requests, cost $0, write no ledger row and never touch the response
+    cache.
+  - Text and critic fakes return the contract samples, and the critic passes gates by default.
+  - Media fakes make real files with FFmpeg lavfi into the blob store: 48 kHz WAV, PNG at the requested size, and
+    1920×1080 30 fps `mpeg4` video.
+  - Fake media has `licence=None`, so it can never be published.
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
   (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
   are refused.
@@ -520,7 +534,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 `edit_plan.json` is the single contract between the pipeline and any editor. It's generated *deterministically* by code from the storyboard, the narration timestamps and the selected assets. No LLM writes it directly, so it is always valid and reproducible. A JSON Schema (`schemas/edit_plan.v1.json`) is exported from the Pydantic model and checked at gate 10.
 
 The v1 contract (`brstudio/contracts/edit_plan.py`, abridged; the full example is
-`tests/fixtures/contracts/edit_plan.valid.json`):
+`brstudio/contracts/samples/edit_plan.json`):
 
 ```json
 {

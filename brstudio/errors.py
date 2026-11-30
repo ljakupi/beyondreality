@@ -182,3 +182,15 @@ class LedgerError(BrStudioError):
 
 class LicenceError(BrStudioError):
     """Provider terms contradict what `licences` already holds for the same version."""
+
+
+class OfflineModeError(BrStudioError):
+    """A real provider adapter was asked for while offline mode (BR_OFFLINE, --offline) is on."""
+
+
+class ProviderUnavailableError(BrStudioError):
+    """No real adapter exists for a capability yet; the message names what's missing."""
+
+
+class FakeProviderError(BrStudioError):
+    """A fake provider can't answer: no sample for the requested schema, or FFmpeg failed."""

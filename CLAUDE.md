@@ -29,13 +29,14 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` (a plain `pytest` deselects them; `-m live` without a budget refuses) |
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
 | Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
+| Offline (fake providers, $0) | `uv run br --offline <command>` or `BR_OFFLINE=1` |
 | Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
 
 ## Red lines (hooks and permission rules enforce most of these)
 
-1. **No paid API calls in tests.** Unit tests use fake providers and `tests/fixtures/`. Adapter tests replay
+1. **No paid API calls in tests.** Unit tests use the fake providers (`brstudio/providers/fakes/`) and fixtures. Adapter tests replay
    `vcrpy` cassettes. Anything live is marked `@pytest.mark.live` and runs only on request.
 2. **Secrets live only in the macOS Keychain**, reached through `brstudio/config/secrets.py` (`keyring`).
    `.env` holds non-secrets. The one exception: a database password may sit in `BR_DATABASE_URL` (ADR 0005).
