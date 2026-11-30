@@ -37,6 +37,12 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
   The checks themselves may read `config`, `db` and `media`.
+- Nothing imports `cli`.
+
+`make check` enforces these rules with import-linter (`lint-imports`), including indirect imports. The rules are in
+`pyproject.toml` under `[tool.importlinter]`. Wildcards (`brstudio.*`) cover packages added later, and the layer
+rule's `stages`, `orchestrator`, `media` and `editors` are optional until those packages exist. Change the rules there
+and in this section together.
 
 ## Configuration and logging
 
@@ -89,6 +95,38 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
   - free disk (below `BR_MIN_FREE_DISK_GB` is a `warn`)
 - M2 providers will add their auth checks to the registry (#21).
 - `br doctor` prints a table, or `--json`. It exits 1 only when a check fails.
+
+## Contracts
+
+`brstudio/contracts/` holds the artifacts that stages exchange. It imports nothing from `brstudio`.
+
+- `base.py`: `Artifact`, the Pydantic base every contract extends. It's frozen and rejects unknown fields
+  (ADR 0008).
+  - Each subclass sets `kind` (such as `gate_result`) and `schema_version: Literal["<major>.<minor>"]`.
+  - `schema_version` has **no default**. Every file and every LLM output states its version, so a file from an older
+    version can never be read as the current one. OpenAI's strict structured outputs need every field required anyway.
+    The cost is that code building an artifact passes `schema_version="1.0"`.
+  - Validation is **strict**: no `"true"` → `True` or `"0.5"` → `0.5` coercion. A model then accepts exactly what its
+    exported schema accepts. JSON input still takes whole numbers for floats and arrays for tuples. Parse files and LLM
+    output with `model_validate_json`; Python callers pass tuples for array fields.
+  - Containers are read-only too: tuples for arrays, and `FrozenMap` for mappings such as `GateResult.scores`. An
+    artifact can't change after validation, yet it still hashes, deep-copies and pickles.
+- `gate.py`: `GateResult` 1.0, the verdict every gate returns.
+  - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
+  - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to
+    act on.
+- `registry.py`: `ARTIFACTS`, a read-only map from kind to model. A test fails if a contract model isn't in it.
+- `schemas.py` renders each model's JSON Schema (draft 2020-12) to `schemas/<kind>.v<major>.json`.
+  - A minor bump rewrites the file. A major bump replaces it with `<kind>.v<major+1>.json`, because the registry
+    holds one version per kind; older schemas stay in git history.
+  - `make schemas` (the hidden `br export-schemas`) rewrites `schemas/` and removes stale schema files. Only files
+    named `<kind>.v<major>.json` count, so it never deletes anything else. Never edit those files by hand.
+  - A drift test fails, naming `make schemas`, when a model changes without a re-export.
+- `br validate <kind> <file>` checks a JSON file against the model, which is the source of truth.
+  - It exits 0 when the file is valid, and 1 with one `  - where: what` line per problem when it isn't.
+  - An unknown kind or a missing file is a usage error (exit 2). It needs no settings.
+- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`, and a test checks both.
+- How versions change (minor for additive fields, major plus an ADR for breaking ones) is in `.claude/rules/contracts.md`.
 
 ## Components
 
@@ -149,6 +187,7 @@ brstudio/
   review/           # FastAPI + HTMX review app
   doctor/           # `br doctor`: check registry and environment checks
   db/               # SQLAlchemy models, Alembic migrations
+schemas/            # JSON Schemas exported from contracts/ by `make schemas` (never hand-edited)
 prompts/            # versioned prompt and rubric templates
 brand/              # brand_bible.yaml, LUTs, fonts, title templates, style references
 library/            # generated media (git-ignored)

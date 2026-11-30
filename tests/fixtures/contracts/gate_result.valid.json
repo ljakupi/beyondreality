@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "passed": false,
+  "scores": {
+    "hook_strength": 0.62,
+    "pacing": 0.81,
+    "length_ratio": 1.14
+  },
+  "feedback": [
+    "The hook lands at 22 s; open with the ring shadow crossing the city instead.",
+    "The script runs 14% over the 10-minute target; trim chapter 3."
+  ],
+  "escalate": false
+}

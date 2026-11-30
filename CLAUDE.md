@@ -16,8 +16,11 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Task | Command |
 | --- | --- |
 | Install deps | `uv sync` |
-| All checks (must be green before a PR) | `make check` (ruff check, ruff format --check, mypy, pytest -m "not live") |
-| Fast gate (run by the Stop hook) | `make check-fast` (ruff check, ruff format --check, mypy, unit tests; stops at the first failure) |
+| All checks (must be green before a PR) | `make check` (ruff check, ruff format --check, lint-imports, mypy, pytest -m "not live") |
+| Fast gate (run by the Stop hook) | `make check-fast` (ruff check, ruff format --check, lint-imports, mypy, unit tests; stops at the first failure) |
+| Import rules | `uv run lint-imports` (the dependency rules, declared in `pyproject.toml` under `[tool.importlinter]`) |
+| Re-export JSON Schemas (after changing a contract) | `make schemas` (writes `schemas/<kind>.v<major>.json`; a test fails if you forget) |
+| Validate an artifact file | `uv run br validate <kind> <file>` (exit 0 valid, 1 invalid with the problems listed) |
 | Hook tests (after editing `.claude/hooks/`) | `bash .claude/hooks/tests/test_hooks.sh` |
 | One test | `uv run pytest tests/path/test_x.py::test_name -q` |
 | Lint / format | `uv run ruff check --fix .` / `uv run ruff format .` |
@@ -60,7 +63,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
   every call in `provider_calls`. Use `/new-provider`.
 - **Editors** implement `EditorAdapter` (`capabilities`, `build`, `render`) and never reach into stage internals.
 - **Dependency direction:** `cli` → `orchestrator` → `stages` → (`providers`, `media`, `editors`, `contracts`, `db`).
-  `contracts` imports nothing from the app. `providers` never import `stages`. No cycles.
+  `contracts` imports nothing from the app. `providers` never import `stages`. No cycles. `lint-imports` enforces these.
 - Database rows that point at files store the path **and** a SHA-256. Media goes under `library/` (git-ignored).
 - Every schema change ships with an Alembic migration in the same PR, with a working `downgrade()`.
 

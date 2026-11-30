@@ -12,6 +12,7 @@ from brstudio import __version__
 from brstudio.cli import app, main
 from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
+from brstudio.contracts.schemas import find_drift, render_schemas
 from brstudio.doctor.base import CheckRegistry, CheckResult, Status
 from brstudio.logging import get_logger
 from tests.db_fixtures import ThrowawayDatabase
@@ -60,6 +61,8 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
         ["secrets", "set", "--help"],
         ["cost", "--help"],
         ["doctor", "--help"],
+        ["validate", "--help"],
+        ["export-schemas", "--help"],
     ],
 )
 def test_cli_help_works_with_invalid_settings(args: list[str]) -> None:
@@ -414,3 +417,98 @@ def test_cli_doctor_without_ffmpeg_on_path_fails(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert (checks["ffmpeg"]["status"], checks["ffmpeg"]["detail"]) == ("fail", "not found on PATH")
     assert "hunter2" not in result.output
+
+
+# --- br validate, br export-schemas -------------------------------------------------
+
+CONTRACT_FIXTURES = Path(__file__).parent / "fixtures" / "contracts"
+
+
+def test_cli_validate_accepts_the_valid_fixture() -> None:
+    path = CONTRACT_FIXTURES / "gate_result.valid.json"
+
+    result = runner.invoke(app, ["validate", "gate_result", str(path)])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"{path} is a valid gate_result (schema 1.0).\n"
+
+
+def test_cli_validate_rejects_the_invalid_fixture_with_one_line_per_error() -> None:
+    path = CONTRACT_FIXTURES / "gate_result.invalid.json"
+
+    result = runner.invoke(app, ["validate", "gate_result", str(path)])
+
+    assert result.exit_code == 1
+    assert result.stderr.splitlines() == [
+        f"br: {path} is not a valid gate_result (schema 1.0):",
+        "  - scores.Hook Strength.[key]: String should match pattern '^[a-z][a-z0-9_]*$'",
+        "  - verdict: Extra inputs are not permitted",
+    ]
+
+
+def test_cli_validate_reports_a_cross_field_rule_without_the_value_error_prefix(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "gate.json"
+    fields = {"schema_version": "1.0", "passed": True, "scores": {}, "feedback": []}
+    path.write_text(json.dumps(fields | {"escalate": True}))
+
+    result = runner.invoke(app, ["validate", "gate_result", str(path)])
+
+    assert result.stderr.splitlines()[1:] == ["  - (whole file): a passed gate can't escalate"]
+
+
+def test_cli_validate_reports_malformed_json(tmp_path: Path) -> None:
+    path = tmp_path / "broken.json"
+    path.write_text('{"passed": ')
+
+    result = runner.invoke(app, ["validate", "gate_result", str(path)])
+
+    assert result.exit_code == 1
+    assert "Invalid JSON" in result.stderr
+
+
+def test_cli_validate_unknown_kind_is_a_usage_error() -> None:
+    path = CONTRACT_FIXTURES / "gate_result.valid.json"
+
+    # A wide terminal keeps Typer's error panel from wrapping the message.
+    result = runner.invoke(app, ["validate", "dossier_v9", str(path)], env={"COLUMNS": "200"})
+
+    assert result.exit_code == 2
+    assert "Unknown artifact kind 'dossier_v9'. Known: gate_result" in result.output
+
+
+def test_cli_validate_missing_file_is_a_usage_error(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["validate", "gate_result", str(tmp_path / "nope.json")])
+
+    assert result.exit_code == 2
+
+
+def test_cli_validate_does_not_need_settings() -> None:
+    path = CONTRACT_FIXTURES / "gate_result.valid.json"
+
+    result = runner.invoke(app, ["validate", "gate_result", str(path)], env={"BR_LOG_LEVEL": "X"})
+
+    assert result.exit_code == 0
+
+
+def test_cli_export_schemas_writes_every_schema(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["export-schemas", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert not find_drift(render_schemas(), tmp_path)
+    assert result.stdout == f"wrote {tmp_path / 'gate_result.v1.json'}\n"
+
+
+def test_cli_export_schemas_says_when_nothing_changed(tmp_path: Path) -> None:
+    runner.invoke(app, ["export-schemas", str(tmp_path)])
+
+    result = runner.invoke(app, ["export-schemas", str(tmp_path)])
+
+    assert result.stdout == f"{tmp_path} is up to date.\n"
+
+
+def test_cli_export_schemas_is_hidden_from_help() -> None:
+    result = runner.invoke(app, ["--help"])
+
+    assert "export-schemas" not in result.stdout

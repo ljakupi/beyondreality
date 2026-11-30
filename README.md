@@ -19,7 +19,7 @@ uv sync                 # create .venv and install brstudio with its dev tools
 uv run br --help        # the CLI
 uv run br --version
 uv run br doctor        # can this machine run the pipeline? (FFmpeg, Postgres, keys, disk)
-make check              # lint, format check, mypy --strict, offline tests
+make check              # lint, format check, import rules, mypy --strict, offline tests
 ```
 
 The database tests need a local PostgreSQL 17 (they're skipped without one). Install it and create the dev database
@@ -52,9 +52,11 @@ Use `br -v …` for debug logs and `br --log-json …` to force JSON.
 | Task | Command |
 | --- | --- |
 | All checks (must be green before a PR) | `make check` |
-| Fast gate (lint, types, quick offline tests) | `make check-fast` |
+| Fast gate (lint, import rules, types, quick offline tests) | `make check-fast` |
 | Tests only | `make test` |
 | Lint / format | `make lint` / `make format` |
+| Re-export JSON Schemas after a contract change | `make schemas` |
+| Check an artifact file against its contract | `uv run br validate gate_result path/to/file.json` |
 | Live tests (paid APIs, only on purpose) | `uv run pytest -m live --budget-usd 2` |
 
 A plain `uv run pytest` never runs live tests. Selecting them with `-m live` without `--budget-usd` refuses to start.
