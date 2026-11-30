@@ -16,10 +16,8 @@
       "description": "The brand settings the render applies to the whole film.",
       "properties": {
         "lut": {
-          "description": "The grading LUT (.cube), relative to the repository.",
-          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.cube$",
-          "title": "Lut",
-          "type": "string"
+          "$ref": "#/$defs/LutFile",
+          "description": "The grading LUT applied to the whole picture."
         },
         "loudness_lufs": {
           "description": "Integrated loudness target in LUFS.",
@@ -200,6 +198,30 @@
       "title": "FileRef",
       "type": "object"
     },
+    "LutFile": {
+      "additionalProperties": false,
+      "description": "The grading LUT, with the hash it must still have.",
+      "properties": {
+        "path": {
+          "description": "The .cube file, relative to the repository root, such as brand/look.cube.",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.cube$",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "The file's SHA-256 when the plan was compiled.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "LutFile",
+      "type": "object"
+    },
     "MusicClip": {
       "additionalProperties": false,
       "description": "A music bed on the timeline.",
@@ -284,6 +306,7 @@
       "properties": {
         "slug": {
           "description": "The production's slug, such as earth-rings.",
+          "maxLength": 120,
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
           "title": "Slug",
           "type": "string"
@@ -475,7 +498,7 @@
     },
     "Transition": {
       "additionalProperties": false,
-      "description": "A transition centred on the cut after a clip. Editors take the frames from the handles.",
+      "description": "A transition centred on the cut after a clip; clips don't move to make room for it.\n\nA crossfade shows half its length of each clip's source beyond the cut (the handles). A dip to\nblack fades each clip within its own frames. See ADR 0009.",
       "properties": {
         "type": {
           "$ref": "#/$defs/TransitionType",

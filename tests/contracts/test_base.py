@@ -18,6 +18,7 @@ from brstudio.contracts.base import (
     RelativePath,
     Seconds,
     Sha256,
+    Slug,
     SnakeName,
     Timestamp,
     duplicates,
@@ -229,3 +230,18 @@ def test_media_types_reject_bad_values(field: str, bad: object) -> None:
 def test_time_types_reject_non_finite_values(field: str) -> None:
     with pytest.raises(ValidationError, match=field):
         _Media.model_validate(_MEDIA | {field: math.inf}, strict=False)
+
+
+class _Named(ContractModel):
+    slug: Slug
+
+
+@pytest.mark.parametrize("good", ["earth-rings", "a", "x" * 120, "v2-launch-2026"])
+def test_slug_accepts_lowercase_words_joined_by_hyphens(good: str) -> None:
+    assert _Named.model_validate_json(json.dumps({"slug": good})).slug == good
+
+
+@pytest.mark.parametrize("bad", ["", "Earth", "earth_rings", "-earth", "earth--rings", "x" * 121])
+def test_slug_rejects_other_text(bad: str) -> None:
+    with pytest.raises(ValidationError, match="slug"):
+        _Named.model_validate_json(json.dumps({"slug": bad}))

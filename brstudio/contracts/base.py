@@ -25,6 +25,9 @@ SnakeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 # The id of an item that other items, or other artifacts, refer to, such as `c1` or `ch2-l3`.
 ItemId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
+# A production's slug, such as `earth-rings`: lowercase words joined by single hyphens. The cap
+# matches the `productions.slug` column.
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", max_length=120)]
 # A length of time in seconds: finite and above zero.
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 # A point on a timeline, in seconds from its start.

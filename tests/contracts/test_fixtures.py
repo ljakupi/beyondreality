@@ -12,7 +12,8 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "contracts"
 
 
 def _fixtures(suffix: str) -> list[Path]:
-    return sorted(FIXTURES.glob(f"*.{suffix}*.json"))
+    """`<kind>.<suffix>.json` and `<kind>.<suffix>.<case>.json`, and nothing else."""
+    return sorted({*FIXTURES.glob(f"*.{suffix}.json"), *FIXTURES.glob(f"*.{suffix}.*.json")})
 
 
 @pytest.mark.parametrize("kind", ARTIFACTS)

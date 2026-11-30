@@ -6,10 +6,12 @@ from pydantic import BaseModel, ValidationError
 
 from brstudio.contracts.base import schema_version_of
 from brstudio.contracts.edit_plan import (
+    BrandLook,
     Captions,
     EditPlan,
     Export,
     FileRef,
+    LutFile,
     MusicClip,
     NarrationClip,
     Production,
@@ -34,7 +36,7 @@ VALID: dict[str, Any] = {
         "fps": 30.0,
         "resolution": {"width": 1920, "height": 1080},
     },
-    "brand": {"lut": "brand/luts/br_cinematic.cube", "loudness_lufs": -14.0},
+    "brand": {"lut": _file("brand/br_cinematic.cube", "3"), "loudness_lufs": -14.0},
     "tracks": {
         "v1": [
             {
@@ -208,6 +210,26 @@ def test_edit_plan_rejects_a_transition_not_shorter_than_both_clips(
         _validate(_with(path, value))
 
 
+def test_edit_plan_rejects_a_crossfade_into_a_clip_without_a_lead_in_handle() -> None:
+    # The crossfade after sh1 lasts 0.5 s, centred on the cut, so sh2 needs 0.25 s before in_s.
+    data = _with("tracks.v1.1.in_s", 0.2)
+    data["tracks"]["v1"][1]["out_s"] = 5.2
+
+    with pytest.raises(
+        ValidationError,
+        match=r"crossfade into 'sh2' needs 0\.25 s of its source before in_s, which is 0\.2 s",
+    ):
+        _validate(data)
+
+
+def test_edit_plan_accepts_a_dip_to_black_into_a_clip_that_starts_at_zero() -> None:
+    data = _with("tracks.v1.0.transition_out.type", "dip_to_black")
+    data["tracks"]["v1"][1]["in_s"] = 0.0
+    data["tracks"]["v1"][1]["out_s"] = 5.0
+
+    assert _validate(data).tracks.v1[1].in_s == 0.0
+
+
 def test_edit_plan_rejects_a_transition_on_the_last_clip_not_shorter_than_it() -> None:
     with pytest.raises(ValidationError, match="transition after 'sh3' must be shorter than 'sh3'"):
         _validate(_with("tracks.v1.2.transition_out.duration_s", 4.8))
@@ -237,13 +259,20 @@ def test_edit_plan_rejects_anything_that_ends_after_the_film(
         _validate(_with(path, value))
 
 
-@pytest.mark.parametrize(("track", "label"), [("a1_narration", "narration"), ("a2_music", "music")])
-def test_edit_plan_rejects_overlapping_audio_on_one_track(track: str, label: str) -> None:
+@pytest.mark.parametrize(
+    ("track", "message"),
+    [
+        ("a1_narration", "narration clip 2 starts at 5 s, before clip 1 ends at 6.5 s"),
+        ("a2_music", "music clip 2 starts at 5 s, before clip 1 ends at 6 s"),
+        ("t1_titles", "title 2 starts at 5 s, before title 1 ends at 10.2 s"),
+    ],
+)
+def test_edit_plan_rejects_overlaps_on_a_track_that_forbids_them(track: str, message: str) -> None:
     data = _with(f"tracks.{track}.0.duration_s", 6.0)
     second = dict(data["tracks"][track][0]) | {"at_s": 5.0, "duration_s": 3.0}
     data["tracks"][track].append(second)
 
-    with pytest.raises(ValidationError, match=rf"{label} clip 2 starts at 5 s, before clip 1 ends"):
+    with pytest.raises(ValidationError, match=message.replace(".", r"\.")):
         _validate(data)
 
 
@@ -342,7 +371,9 @@ def test_edit_plan_rejects_an_export_name_used_twice() -> None:
     [
         ("production.slug", "Earth Rings"),
         ("production.fps", 0),
-        ("brand.lut", "luts/look.png"),
+        ("brand.lut.path", "luts/look.png"),
+        ("brand.lut.sha256", "abc"),
+        ("production.slug", "x" * 121),
         ("brand.loudness_lufs", 0.0),
         ("tracks.v1.0.asset.sha256", "abc"),
         ("tracks.v1.0.asset.path", "/abs/sh1.mp4"),
@@ -391,6 +422,8 @@ def test_edit_plan_reports_its_kind_and_version() -> None:
     [
         EditPlan,
         Production,
+        BrandLook,
+        LutFile,
         FileRef,
         Tracks,
         VideoClip,

@@ -7,9 +7,9 @@ editor adapter reads it without reaching into stage internals.
 from collections.abc import Sequence
 from enum import StrEnum
 from itertools import pairwise
-from typing import Annotated, ClassVar, Literal, Protocol, Self
+from typing import ClassVar, Literal, Protocol, Self
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, model_validator
 
 from brstudio.contracts.asset import Resolution
 from brstudio.contracts.base import (
@@ -21,6 +21,7 @@ from brstudio.contracts.base import (
     RelativePath,
     Seconds,
     Sha256,
+    Slug,
     SnakeName,
     Timestamp,
     duplicates,
@@ -28,8 +29,6 @@ from brstudio.contracts.base import (
 from brstudio.contracts.brand import LutPath
 from brstudio.contracts.packaging import ChapterMarker
 from brstudio.contracts.storyboard import CameraMove
-
-Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")]
 
 
 class FileRef(ContractModel):
@@ -48,10 +47,19 @@ class Production(ContractModel):
     resolution: Resolution = Field(description="Master frame size, such as 1920 by 1080.")
 
 
+class LutFile(ContractModel):
+    """The grading LUT, with the hash it must still have."""
+
+    path: LutPath = Field(
+        description="The .cube file, relative to the repository root, such as brand/look.cube."
+    )
+    sha256: Sha256 = Field(description="The file's SHA-256 when the plan was compiled.")
+
+
 class BrandLook(ContractModel):
     """The brand settings the render applies to the whole film."""
 
-    lut: LutPath = Field(description="The grading LUT (.cube), relative to the repository.")
+    lut: LutFile = Field(description="The grading LUT applied to the whole picture.")
     loudness_lufs: float = Field(ge=-30, le=-5, description="Integrated loudness target in LUFS.")
 
 
@@ -63,7 +71,11 @@ class TransitionType(StrEnum):
 
 
 class Transition(ContractModel):
-    """A transition centred on the cut after a clip. Editors take the frames from the handles."""
+    """A transition centred on the cut after a clip; clips don't move to make room for it.
+
+    A crossfade shows half its length of each clip's source beyond the cut (the handles). A dip to
+    black fades each clip within its own frames. See ADR 0009.
+    """
 
     type: TransitionType = Field(description="The kind of transition.")
     duration_s: Seconds = Field(description="How long the transition lasts, in seconds.")
@@ -230,8 +242,13 @@ class _Timed(Protocol):
     def duration_s(self) -> float: ...
 
 
-def _check_track(label: str, items: Sequence[_Timed], film_end: float, *, overlap: bool) -> None:
-    """Raise if an item ends after the film or, unless `overlap`, starts before the last ends."""
+def _check_track(
+    label: str, noun: str, items: Sequence[_Timed], film_end: float, *, overlap: bool
+) -> None:
+    """Raise if an item ends after the film or, unless `overlap`, starts before the last ends.
+
+    `label` names an item ("music clip") and `noun` refers back to the previous one ("clip").
+    """
     for n, item in enumerate(items, start=1):
         end = item.at_s + item.duration_s
         if end > film_end + TIME_TOLERANCE_S:
@@ -240,7 +257,6 @@ def _check_track(label: str, items: Sequence[_Timed], film_end: float, *, overla
             )
     if overlap:
         return
-    noun = label.rsplit(maxsplit=1)[-1]
     for n, (before, after) in enumerate(pairwise(items), start=2):
         before_end = before.at_s + before.duration_s
         if after.at_s < before_end - TIME_TOLERANCE_S:
@@ -304,16 +320,26 @@ class EditPlan(Artifact):
             if any(transition.duration_s >= c.duration_s for c in neighbours):
                 sizes = " and ".join(f"{c.id!r} ({c.duration_s:g} s)" for c in neighbours)
                 raise ValueError(f"transition after {clip.id!r} must be shorter than {sizes}")
+            if transition.type is TransitionType.CROSSFADE:
+                # Centred on the cut, a crossfade shows half its length of the next clip's
+                # source before in_s (ADR 0009). The frames after the outgoing clip's out_s
+                # depend on the file's length, which gate 10 checks.
+                incoming, lead_in = neighbours[1], transition.duration_s / 2
+                if incoming.in_s < lead_in - TIME_TOLERANCE_S:
+                    raise ValueError(
+                        f"crossfade into {incoming.id!r} needs {lead_in:g} s of its source "
+                        f"before in_s, which is {incoming.in_s:g} s"
+                    )
         return self
 
     @model_validator(mode="after")
     def _everything_within_the_film(self) -> Self:
         end = self.duration_s
         tracks = self.tracks
-        _check_track("narration clip", tracks.a1_narration, end, overlap=False)
-        _check_track("music clip", tracks.a2_music, end, overlap=False)
-        _check_track("sfx clip", tracks.a3_sfx, end, overlap=True)
-        _check_track("title", tracks.t1_titles, end, overlap=False)
+        _check_track("narration clip", "clip", tracks.a1_narration, end, overlap=False)
+        _check_track("music clip", "clip", tracks.a2_music, end, overlap=False)
+        _check_track("sfx clip", "clip", tracks.a3_sfx, end, overlap=True)
+        _check_track("title", "title", tracks.t1_titles, end, overlap=False)
         return self
 
     @model_validator(mode="after")
