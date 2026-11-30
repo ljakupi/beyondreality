@@ -1,13 +1,19 @@
 """The `br` command line: the only layer that talks to the terminal."""
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Annotated
 
+import psycopg
 import typer
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from brstudio import __version__
 from brstudio.config.secrets import Secret, SecretName, SecretStore
-from brstudio.config.settings import Settings, describe, load_settings
+from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
+from brstudio.db.engine import create_db_engine, session_factory
+from brstudio.db.models import Production
+from brstudio.db.productions import find_production
 from brstudio.errors import BrStudioError, SecretStoreError, SettingsError
 from brstudio.logging import (
     LogFormat,
@@ -16,6 +22,7 @@ from brstudio.logging import (
     get_logger,
     resolve_log_options,
 )
+from brstudio.providers.ledger import CostLedger, LedgerSummary
 
 # Crash output never shows local variables: a frame's locals can hold an API key.
 app = typer.Typer(
@@ -134,3 +141,70 @@ def secrets_set(
     except SecretStoreError as error:
         raise _keychain_failed(error) from error
     typer.echo(f"{'Replaced' if replaced else 'Stored'} the {name} key in the Keychain.")
+
+
+# --- br cost ------------------------------------------------------------------------
+
+
+async def _cost_summary(database_url: str, slug: str) -> tuple[Production, LedgerSummary] | None:
+    """The production and its ledger summary, or None if no production has this slug."""
+    engine = create_db_engine(database_url)
+    try:
+        async with session_factory(engine)() as session:
+            production = await find_production(session, slug)
+            if production is None:
+                return None
+            return production, await CostLedger(session).summary(production.id)
+    finally:
+        await engine.dispose()
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def _cost_lines(production: Production, summary: LedgerSummary) -> list[str]:
+    """The `br cost` report: a total line, then one line per provider and model."""
+    budget = production.budget_usd
+    share = f"{summary.total_usd / budget:.1%}" if budget else "no budget"
+    total = (
+        f"{production.slug}: ${summary.total_usd:.4f} of ${budget:.4f} spent ({share}), "
+        f"{_count(summary.calls, 'call')}"
+    )
+    lines = (
+        f"  {line.provider} {line.model}: {_count(line.calls, 'call')}, ${line.cost_usd:.4f}"
+        for line in summary.lines
+    )
+    return [total, *lines]
+
+
+def _database_failed(message: str) -> typer.Exit:
+    """Report a database problem on stderr; the caller raises the returned exit (code 1)."""
+    typer.echo(f"br: {message}", err=True)
+    return typer.Exit(code=1)
+
+
+@app.command("cost")
+def cost(
+    ctx: typer.Context,
+    slug: Annotated[str, typer.Argument(help="The production's slug, e.g. earth-rings.")],
+) -> None:
+    """Print what a production has spent against its budget, per provider and model."""
+    url = str(_settings(ctx).database_url)
+    try:
+        found = asyncio.run(_cost_summary(url, slug))
+    except OperationalError as error:
+        where = mask_url_password(url)
+        message = f"can't reach Postgres at {where} ({error.orig}). See docs/setup.md."
+        raise _database_failed(message) from error
+    except ProgrammingError as error:
+        if not isinstance(
+            error.orig, psycopg.errors.UndefinedTable | psycopg.errors.UndefinedColumn
+        ):
+            raise
+        message = "the database schema is out of date. Run: uv run alembic upgrade head"
+        raise _database_failed(message) from error
+    if found is None:
+        raise _database_failed(f"No production with slug {slug!r}.")
+    for line in _cost_lines(*found):
+        typer.echo(line)
