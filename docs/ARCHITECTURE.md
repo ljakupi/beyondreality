@@ -42,6 +42,14 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
   - An invalid value or an unknown `BR_*` name raises `SettingsError`, which the CLI turns into exit 2.
   - `br config show` prints the effective values, with any URL password masked.
   - Secrets are never settings: they come from the Keychain.
+- **Secrets** (`brstudio/config/secrets.py`) are the API keys named by `SecretName`, stored under the Keychain
+  service `brstudio` through `keyring`.
+  - `SecretStore` takes its keyring backend as a parameter. The CLI passes keyring's active backend; tests install an
+    in-memory one for every test and fail if any other backend is active.
+  - Values come back as `Secret`, which renders as `***` in `str`, `repr`, f-strings and logs, and can't be pickled
+    (so it never reaches the provider cache). Call `reveal()` only where a provider sends the key.
+  - `require()` raises `MissingSecretError`, which names the `br secrets set <name>` command that fixes it.
+  - `br secrets set <name>` prompts without echoing, and `br secrets status` prints present or missing only.
 - **The CLI**'s root callback only records the global flags. A command's first `_settings(ctx)` call loads settings
   and configures logging, so `--help` works even when the config is broken. Commands pass settings down as parameters,
   and nothing below the CLI loads them again.
