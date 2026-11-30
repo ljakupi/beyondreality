@@ -56,6 +56,8 @@ def test_anything():
 @pytest.fixture
 def suite(pytester: pytest.Pytester) -> pytest.Pytester:
     pytester.makeconftest(CONFTEST.read_text())
+    # Mirrors the markers and asyncio scope in pyproject's [tool.pytest.ini_options], as
+    # test_conftest_budget.py does. Keep it in step when those change.
     pytester.makeini(
         "[pytest]\nasyncio_default_fixture_loop_scope = function\n"
         "markers =\n    unit\n    integration\n    live\n"

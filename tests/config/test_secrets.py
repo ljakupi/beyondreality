@@ -201,3 +201,10 @@ def test_secret_store_from_keychain_uses_the_active_backend(
 
     assert secret is not None
     assert secret.reveal() == VALUE
+
+
+def test_secret_value_cannot_be_deleted() -> None:
+    secret = Secret(VALUE)
+
+    with pytest.raises(AttributeError, match="read-only"):
+        del secret._value

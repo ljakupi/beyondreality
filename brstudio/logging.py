@@ -41,7 +41,9 @@ def _renderers(as_json: bool, colors: bool) -> list[Processor]:
             structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
         )
         return [tracebacks, structlog.processors.JSONRenderer()]
-    formatter = structlog.dev.RichTracebackFormatter(show_locals=False)
+    formatter = structlog.dev.RichTracebackFormatter(
+        show_locals=False, color_system="truecolor" if colors else None
+    )
     return [structlog.dev.ConsoleRenderer(colors=colors, exception_formatter=formatter)]
 
 

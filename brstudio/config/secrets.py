@@ -40,6 +40,9 @@ class Secret:
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError("a Secret is read-only")
 
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("a Secret is read-only")
+
     def reveal(self) -> str:
         """The value itself, for the one call that sends it (an HTTP header). Never log it."""
         return self._value
