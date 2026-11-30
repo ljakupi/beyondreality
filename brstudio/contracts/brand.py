@@ -140,9 +140,10 @@ class Audio(ContractModel):
     )
 
 
+# How far the mix may drift is a gate-1 threshold, so it lives in config/gates.yaml with the other
+# thresholds (red line 8), not here. Docstrings become schema descriptions, so this stays a comment.
 class Pillars(ContractModel):
-    """The target content mix across pillars. How far it may drift is a gate threshold, kept in
-    config/gates.yaml with the other thresholds (red line 8)."""
+    """The target content mix across pillars."""
 
     mix: FrozenMapping[Pillar, UnitInterval] = Field(
         description="Target share of videos per pillar. Every pillar appears; shares add up to 1."
