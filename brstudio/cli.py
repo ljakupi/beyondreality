@@ -3,15 +3,20 @@
 import asyncio
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Annotated
 
 import psycopg
 import typer
+from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from brstudio import __version__
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
+from brstudio.contracts.base import schema_version_of
+from brstudio.contracts.registry import ARTIFACTS, artifact_model
+from brstudio.contracts.schemas import render_schemas, write_schemas
 from brstudio.db.engine import create_db_engine, session_factory
 from brstudio.db.models import Production
 from brstudio.db.productions import find_production
@@ -250,3 +255,56 @@ def doctor(
         typer.echo(line)
     if any_failed(results):
         raise typer.Exit(code=1)
+
+
+# --- br validate, br export-schemas -------------------------------------------------
+
+
+def _error_lines(error: ValidationError) -> list[str]:
+    """One `  - where: what` line per problem, in words a person can act on."""
+    lines = []
+    for problem in error.errors(include_url=False):
+        where = ".".join(str(part) for part in problem["loc"]) or "(whole file)"
+        lines.append(f"  - {where}: {problem['msg'].removeprefix('Value error, ')}")
+    return lines
+
+
+@app.command("validate")
+def validate(
+    kind: Annotated[
+        str, typer.Argument(help=f"The artifact kind: {', '.join(sorted(ARTIFACTS))}.")
+    ],
+    path: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, readable=True, help="The JSON file.")
+    ],
+) -> None:
+    """Check a JSON file against an artifact contract. Exits 1 and lists the problems if invalid."""
+    try:
+        model = artifact_model(kind)
+    except KeyError as error:
+        raise typer.BadParameter(error.args[0], param_hint="KIND") from error
+    contract = f"{kind} (schema {schema_version_of(model)})"
+    try:
+        model.model_validate_json(path.read_bytes())
+    except ValidationError as error:
+        typer.echo(f"br: {path} is not a valid {contract}:", err=True)
+        for line in _error_lines(error):
+            typer.echo(line, err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"{path} is a valid {contract}.")
+
+
+@app.command("export-schemas", hidden=True)
+def export_schemas(
+    directory: Annotated[
+        Path, typer.Argument(file_okay=False, help="Where the schema files go.")
+    ] = Path("schemas"),
+) -> None:
+    """Write `<kind>.v<major>.json` for every contract and remove stale files (`make schemas`)."""
+    changes = write_schemas(render_schemas(), directory)
+    for name in (*changes.missing, *changes.changed):
+        typer.echo(f"wrote {directory / name}")
+    for name in changes.stale:
+        typer.echo(f"removed {directory / name}")
+    if not changes:
+        typer.echo(f"{directory} is up to date.")
