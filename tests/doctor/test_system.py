@@ -1,3 +1,4 @@
+import asyncio
 import os
 import stat
 import sys
@@ -265,3 +266,21 @@ async def test_run_command_captures_output_and_exit_code() -> None:
     output = await run_command([sys.executable, "-c", script])
 
     assert output == CommandOutput(3, "out\nerr\n")
+
+
+async def test_encoder_check_fails_when_ffmpeg_exits_nonzero() -> None:
+    runner = FakeRunner(
+        {"-encoders": CommandOutput(returncode=1, stdout="dyld: Library not loaded")}
+    )
+    check = EncoderCheck(which=which_finds("ffmpeg"), run_command=runner)
+
+    result = await check.run()
+
+    assert (result.status, result.detail) == (Status.FAIL, "`ffmpeg -encoders` exited 1")
+
+
+async def test_run_command_kills_the_process_when_cancelled() -> None:
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(
+            run_command([sys.executable, "-c", "import time; time.sleep(30)"]), 0.2
+        )

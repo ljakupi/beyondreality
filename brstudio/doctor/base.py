@@ -74,7 +74,11 @@ async def _run_one(check: Check, timeout_s: float) -> CheckResult:
 async def run_checks(
     registry: CheckRegistry, *, timeout_s: float = DEFAULT_TIMEOUT_S
 ) -> list[CheckResult]:
-    """Run every check in order. A check that crashes or times out becomes a FAIL row."""
+    """Run every check in order. A check that crashes or times out becomes a FAIL row.
+
+    The timeout can only interrupt a check while it awaits (database, subprocess, network);
+    a blocking synchronous call inside `run()` runs to completion.
+    """
     return [await _run_one(check, timeout_s) for check in registry.checks]
 
 

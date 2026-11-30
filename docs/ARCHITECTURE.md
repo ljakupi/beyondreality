@@ -74,8 +74,10 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 - `base.py` defines the `Check` protocol (`name` and `async run() -> CheckResult`), an ordered `CheckRegistry` and
   `run_checks()`.
   - A result is `ok`, `warn` or `fail`, with a detail and a hint that says how to fix it.
-  - A check that crashes or runs past its timeout (10 s) becomes a `fail` row, so one broken check never hides the
-    rest of the report.
+  - A check that crashes becomes a `fail` row, so one broken check never hides the rest of the report.
+  - A 10 s timeout also turns a check into a `fail` row, but it only covers work the check awaits (the database,
+    subprocesses, and network auth checks later). The Keychain, file and disk checks are quick synchronous calls that
+    a timeout can't interrupt.
 - `builtin_checks(settings, store)` registers the default checks:
   - Python 3.12+
   - `ffmpeg` and `ffprobe` on `PATH`, with their versions

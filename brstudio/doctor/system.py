@@ -15,7 +15,8 @@ from brstudio.doctor.base import CheckResult, Status
 MIN_PYTHON = (3, 12)
 H264_ENCODERS = ("h264_videotoolbox", "libx264")
 _VERSION = re.compile(r"^\S+ version (\S+)")
-_ENCODER_LINE = re.compile(r"^\s*V\S*\s+(\S+)", re.MULTILINE)
+# A video encoder row: "V" plus five capability flags, then the encoder name.
+_ENCODER_LINE = re.compile(r"^\s*V[.A-Z]{5}\s+(\S+)", re.MULTILINE)
 _GB = 10**9
 
 type Which = Callable[[str], str | None]
@@ -41,10 +42,12 @@ async def run_command(args: Sequence[str]) -> CommandOutput:
     )
     try:
         stdout, _ = await process.communicate()
-        returncode = await process.wait()
     finally:
-        if process.returncode is None:
+        if process.returncode is None:  # cancelled mid-run: kill it and reap the child
             process.kill()
+            await process.wait()
+    # communicate() has already waited, so this returns the exit code at once (typed as int).
+    returncode = await process.wait()
     return CommandOutput(returncode, stdout.decode(errors="replace"))
 
 
@@ -112,6 +115,9 @@ class EncoderCheck:
         if path is None:
             return CheckResult(self.name, Status.FAIL, "ffmpeg not found on PATH", _INSTALL_FFMPEG)
         output = await self.run_command([path, "-hide_banner", "-encoders"])
+        if output.returncode != 0:
+            detail = f"`ffmpeg -encoders` exited {output.returncode}"
+            return CheckResult(self.name, Status.FAIL, detail, _INSTALL_FFMPEG)
         available = set(_ENCODER_LINE.findall(output.stdout))
         found = [encoder for encoder in H264_ENCODERS if encoder in available]
         missing = [encoder for encoder in H264_ENCODERS if encoder not in available]
