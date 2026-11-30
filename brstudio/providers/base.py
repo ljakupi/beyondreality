@@ -90,12 +90,14 @@ class GeneratedMedia:
     """A media file a provider made, stored in the cache by its SHA-256.
 
     `duration_s` is set for audio and video, `width`/`height` for images and video.
+    `licence` is the terms it was made under; None only for fake media, which has no
+    licence and so can never be published.
     """
 
     path: Path
     sha256: str
     receipt: CallReceipt
-    licence: LicenceTerms
+    licence: LicenceTerms | None
     duration_s: float | None = None
     width: int | None = None
     height: int | None = None
@@ -255,3 +257,17 @@ class VideoGenerator(Protocol):
     async def generate(self, request: VideoRequest) -> GeneratedMedia:
         """A video file."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class Providers:
+    """One provider per capability: what a run's stages are given (build_providers)."""
+
+    text: TextLLM
+    critic: Critic
+    speech: SpeechSynthesizer
+    aligner: Aligner
+    music: MusicGenerator
+    sfx: SfxGenerator
+    image: ImageGenerator
+    video: VideoGenerator
