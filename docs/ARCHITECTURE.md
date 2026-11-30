@@ -629,9 +629,11 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     throwaway URL, and a resumed job never uploads again. The length is rounded up to whole seconds and checked
     against 3–15 s. `sound: "off"` and `cfg_scale: 0.5` are pinned. The endpoint takes no seed, so a seed is
     ignored.
-  - **Cost:** $0.0032 an image and $0.112 a second, recorded as `estimate` because Higgsfield reports no cost.
-    These are published starting rates. The live smoke test checks them against Higgsfield's free `/estimate`
-    ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)).
+  - **Cost:** $0.004 an image and $0.112 a second, recorded as `estimate` because Higgsfield reports no cost.
+    They began as published starting rates. The live smoke test quotes every shape it checks against
+    Higgsfield's free `/estimate` before spending anything, and fails listing each registry price that's too low
+    ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)). Its first run raised the image
+    price from $0.0032 to $0.004.
   - **Terms:** the terms of use (last updated 2026-10-23). Outputs may be used commercially, and Higgsfield may
     train on them.
 - **Cassettes** (`tests/cassettes/<vendor>/`) replay through vcrpy (`tests/providers/cassettes.py`):

@@ -32,10 +32,13 @@ the budget would let more through than it should.
 
 ## Decision
 
-The user chose option 1. The registry entries `higgsfield_image` and `higgsfield_video` carry the starting
-rates. `tests/providers/higgsfield/test_live.py` compares them with `/estimate` before each paid call. It also
-asks for quotes, free and without generating anything, for a 1080p still (the production keyframe size) and
-a 15 s clip (the longest). Clips are requested with sound off, the cheaper setting.
+The user chose option 1. The registry entries `higgsfield_image` and `higgsfield_video` start from the
+published rates. Before it spends anything, `tests/providers/higgsfield/test_live.py` asks `/estimate`
+(free) about a 720p and a 1080p still (the production keyframe size) and a 3 s and a 15 s clip (the longest).
+It fails listing every registry price below its quote. Clips are requested with sound off, the cheaper setting.
+
+The first live run (2026-12-01) found Soul at $0.004 for a 720p still, not $0.0032, and the registry was
+corrected.
 
 ## Consequences
 

@@ -1,10 +1,11 @@
 """The Higgsfield live smoke test, capped at $0.50: one 720p still, then a 3 s clip from it.
 
-At the registry's starting rates that is $0.0032 + 3 x $0.112 = $0.34. Before each paid call it
-asks Higgsfield's free `/estimate` endpoint (https://docs.higgsfield.ai/docs/concepts/
-billing-and-retention.md, read 2026-12-01) what the request really costs, and also what a 1080p
-still and a 15 s clip would cost, without making them. It fails if a `models.yaml` price is lower
-(ADR 0016), so the ledger never under-counts. Run it only on request:
+At the registry's prices that is $0.004 + 3 x $0.112 = $0.34. Before any paid call it asks
+Higgsfield's free `/estimate` endpoint (https://docs.higgsfield.ai/docs/concepts/
+billing-and-retention.md, read 2026-12-01) what a 720p and a 1080p still and a 3 s and a 15 s clip
+cost (the clip quotes use an uploaded placeholder keyframe). If any `models.yaml` price is lower,
+it fails listing every quote that is higher (ADR 0016), having spent nothing. Run it only on
+request:
 
     uv run pytest -m live --budget-usd 0.5 tests/providers/higgsfield/test_live.py
 
@@ -25,6 +26,7 @@ from brstudio.config.settings import Settings
 from brstudio.providers.base import ImageRequest, VideoRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.clock import SystemClock
+from brstudio.providers.fakes.media import MediaMaker
 from brstudio.providers.higgsfield.client import HiggsfieldClient
 from brstudio.providers.higgsfield.common import HiggsfieldConfig, authorization
 from brstudio.providers.higgsfield.costs import image_usd, video_usd
@@ -96,21 +98,30 @@ async def test_live_higgsfield_makes_a_still_and_animates_it(
             config=config,
         )
 
-        for width, height in QUOTED_SIZES:  # free quotes, the production keyframe size too
+        # Every quote first, all free, so one run reports every price that is too low.
+        placeholder = await MediaMaker(cache).still(WIDTH, HEIGHT, "0x203040")
+        keyframe = load_keyframe(placeholder.path)
+        uploader = HiggsfieldClient(sender=sender, config=config, cache=cache, probe=FFprobe())
+        url = await uploader.upload(auth, keyframe.data, keyframe.content_type)
+        low: list[str] = []
+        for width, height in QUOTED_SIZES:
             body = image_body(prompt=IMAGE_PROMPT, width=width, height=height, seed=None)
             quote = await _estimate(sender, config, auth, image_spec, body)
-            assert image_usd(image_spec) >= quote, f"{width}x{height}: Higgsfield quotes ${quote}"
+            if image_usd(image_spec) < quote:
+                low.append(f"higgsfield_image {width}x{height}: Higgsfield quotes ${quote}")
+        for seconds in QUOTED_SECONDS:
+            body = video_body(prompt=VIDEO_PROMPT, image_url=url, duration_s=seconds)
+            quote = await _estimate(sender, config, auth, video_spec, body)
+            if video_usd(video_spec, seconds) < quote:
+                low.append(
+                    f"higgsfield_video {seconds} s: Higgsfield quotes ${quote} "
+                    f"(${quote / seconds:.4f} a second)"
+                )
+        assert not low, "models.yaml prices below Higgsfield's /estimate:\n" + "\n".join(low)
+
         still = await images.generate(
             ImageRequest("higgsfield_image", IMAGE_PROMPT, WIDTH, HEIGHT, None, PRODUCTION)
         )
-
-        uploader = HiggsfieldClient(sender=sender, config=config, cache=cache, probe=FFprobe())
-        keyframe = load_keyframe(still.path)
-        url = await uploader.upload(auth, keyframe.data, keyframe.content_type)
-        for seconds in QUOTED_SECONDS:  # free quotes, the longest clip too
-            body = video_body(prompt=VIDEO_PROMPT, image_url=url, duration_s=seconds)
-            quote = await _estimate(sender, config, auth, video_spec, body)
-            assert video_usd(video_spec, seconds) >= quote, f"{seconds} s: Higgsfield: ${quote}"
         clip = await videos.generate(
             VideoRequest(
                 "higgsfield_video", VIDEO_PROMPT, CLIP_SECONDS, still.path, None, PRODUCTION

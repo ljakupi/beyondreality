@@ -122,14 +122,15 @@ models:
   #
   # Keyframe stills: Soul V2, 720p or 1080p by the size asked for, one image per request.
   # https://docs.higgsfield.ai/docs/models/soul-2/generate.md
+  # The published starting rate is $0.0032; /estimate quoted $0.004 for a 720p still on 2026-12-01.
   higgsfield_image:
     provider: higgsfield
     model_id: "higgsfield-ai/soul/v2/standard"
     billing: metered
     prices:
-      image: 0.0032
+      image: 0.004
     priced_at: "2026-12-01"
-    source: "https://higgsfield.ai/blog/higgsfield-api"
+    source: "https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md"
   # Image-to-video clips: Kling 3.0 standard, whole seconds from 3 to 15, sound off. Prompts up
   # to 2,500 characters. https://docs.higgsfield.ai/docs/models/kling-3/standard-image-to-video.md
   higgsfield_video:
