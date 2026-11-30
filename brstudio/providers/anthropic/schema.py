@@ -156,7 +156,7 @@ class _Encoder:
         value = _mapping_value(node, where)
         assert value is not None  # checked by the caller
         key: Schema = {"type": "string", "description": "The entry's key."}
-        names = _mapping(node.get("propertyNames", {}), where)
+        names = _resolve(_mapping(node.get("propertyNames", {}), where), self._defs)
         if "enum" in names:
             key["enum"] = names["enum"]
         if (patterns := node.get("patternProperties")) is not None:

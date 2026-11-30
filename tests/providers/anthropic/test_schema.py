@@ -1,4 +1,5 @@
 import json
+from enum import StrEnum
 from typing import Annotated, Any, Literal
 
 import pytest
@@ -40,6 +41,35 @@ class Dog(_Closed):
 
 class Pet(_Closed):
     pet: Annotated[Cat | Dog, Field(discriminator="kind")]
+
+
+class Entry(_Closed):
+    key: str
+    value: int
+
+
+class Tally(_Closed):
+    kind: Literal["tally"]
+    m: dict[str, int]
+
+
+class Listing(_Closed):
+    kind: Literal["listing"]
+    m: list[Entry]
+
+
+class Box(_Closed):
+    # Same field names in both members; only the `kind` tag tells them apart.
+    item: Annotated[Tally | Listing, Field(discriminator="kind")]
+
+
+class Criterion(StrEnum):
+    ACCURACY = "accuracy"
+    CLARITY = "clarity"
+
+
+class EnumRubric(_Closed):
+    scores: dict[Criterion, float]
 
 
 class Rubric(_Closed):
@@ -137,6 +167,20 @@ def test_decode_reaches_a_mapping_inside_a_discriminated_union() -> None:
     pet = Pet.model_validate_json(output_schema(Pet).decode(json.dumps(wire)))
 
     assert pet.pet == Dog(kind="dog", scores={"loyalty": 1.0})
+
+
+def test_decode_picks_the_union_member_by_its_tag() -> None:
+    wire = {"item": {"kind": "listing", "m": [{"key": "a", "value": 1}]}}
+
+    box = Box.model_validate_json(output_schema(Box).decode(json.dumps(wire)))
+
+    assert box.item == Listing(kind="listing", m=[Entry(key="a", value=1)])
+
+
+def test_output_schema_limits_entry_keys_to_an_enum_s_members() -> None:
+    key = _schema(EnumRubric)["properties"]["scores"]["items"]["properties"]["key"]
+
+    assert key["enum"] == ["accuracy", "clarity"]
 
 
 def test_output_schema_limits_entry_keys_to_the_allowed_names() -> None:

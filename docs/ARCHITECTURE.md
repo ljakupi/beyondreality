@@ -534,9 +534,10 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     goes in the call's `inputs`. The base64 is filled in only when the request is sent.
   - `schema.py` turns a contract's schema into Anthropic's form: every object closed and fully required, checks
     Anthropic lacks (`minimum`, `maxLength`, `pattern`, ...) dropped and noted in the description, a
-    discriminated `oneOf` as `anyOf` (decoding picks the member whose `const` tags match). A free-form mapping such as `GateResult.scores` goes over the wire as a list of `{key, value}`
-    entries (allowed key names, such as `Literal` keys, as an `enum`), which `OutputSchema.decode` turns back
-    before validation; a key given twice is unusable output
+    discriminated `oneOf` as `anyOf` (decoding picks the member whose `const` tags match). A free-form mapping
+    such as `GateResult.scores` goes over the wire as a list of `{key, value}` entries (allowed key names, from
+    `Literal` or enum keys, as an `enum`), which `OutputSchema.decode` turns back before validation; a key given
+    twice is unusable output
     ([ADR 0014](adr/0014-anthropic-mappings-as-entries-and-no-refusal-fallbacks.md)).
   - `costs.py` reserves an upper bound (prompt bytes ÷ 3 as tokens, 1,000 tokens for structured output's own
     format prompt, each image at `max_image_tokens`, the whole output cap) and records the cost from reported

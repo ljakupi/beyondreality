@@ -64,6 +64,7 @@ NON_STREAMING_MAX_TOKENS: Final = 21_000
 DEFAULT_EFFORT: Final = "medium"
 
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
 # A shorter read timeout would make the sender retry a call Anthropic is still working on (and
 # may bill), so every request sets its own.
 DEFAULT_TIMEOUT_S: Final = 600.0
