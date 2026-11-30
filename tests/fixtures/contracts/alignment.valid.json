@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "duration_s": 3.0,
+  "words": [
+    {
+      "text": "Look",
+      "start_s": 0.1,
+      "end_s": 0.4,
+      "line_id": "h1"
+    },
+    {
+      "text": "up.",
+      "start_s": 0.4,
+      "end_s": 0.7,
+      "line_id": "h1"
+    },
+    {
+      "text": "Saturn's",
+      "start_s": 1.2,
+      "end_s": 1.6,
+      "line_id": "ch1-l1"
+    },
+    {
+      "text": "rings",
+      "start_s": 1.6,
+      "end_s": 1.6,
+      "line_id": "ch1-l1"
+    },
+    {
+      "text": "shine.",
+      "start_s": 1.7,
+      "end_s": 2.9,
+      "line_id": "ch1-l1"
+    }
+  ]
+}

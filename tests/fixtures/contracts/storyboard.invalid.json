@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0",
+  "scenes": [
+    {
+      "id": "sc1",
+      "description": "The hook: a ringed Earth from space.",
+      "shots": [
+        {
+          "id": "sh1",
+          "line_ids": [
+            "h1"
+          ],
+          "duration_s": 4.0,
+          "prompt": "Earth seen from orbit with a thin bright ring, golden hour",
+          "negative_prompt": "text, watermark",
+          "camera_move": "orbit",
+          "atmosphere": "Calm, awe, warm rim light",
+          "tier": "hero"
+        },
+        {
+          "id": "sh2",
+          "line_ids": [
+            "h1",
+            "ch1-l1"
+          ],
+          "duration_s": 4.0,
+          "prompt": "Earth seen from orbit with a thin bright ring, golden hour",
+          "negative_prompt": null,
+          "camera_move": "push_in",
+          "atmosphere": "Calm, awe, warm rim light",
+          "tier": "motion"
+        }
+      ]
+    },
+    {
+      "id": "sc2",
+      "description": "What the rings are made of.",
+      "shots": [
+        {
+          "id": "sh3",
+          "line_ids": [
+            "ch1-l1"
+          ],
+          "duration_s": 4.0,
+          "prompt": "Earth seen from orbit with a thin bright ring, golden hour",
+          "negative_prompt": "text, watermark",
+          "camera_move": "static",
+          "atmosphere": "Calm, awe, warm rim light",
+          "tier": "still"
+        },
+        {
+          "id": "sh4",
+          "line_ids": [
+            "h1"
+          ],
+          "duration_s": 4.0,
+          "prompt": "Earth seen from orbit with a thin bright ring, golden hour",
+          "negative_prompt": "text, watermark",
+          "camera_move": "push_in",
+          "atmosphere": "Calm, awe, warm rim light",
+          "tier": "motion"
+        }
+      ]
+    }
+  ]
+}

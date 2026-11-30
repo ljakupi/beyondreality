@@ -52,9 +52,6 @@ def test_artifact_model_finds_a_kind() -> None:
 
 
 def test_artifact_model_names_the_known_kinds_for_an_unknown_one() -> None:
-    known = (
-        r"Unknown artifact kind 'nope'\. Known: brand_bible, dossier, fact_check_report, "
-        r"gate_result, packaging, script"
-    )
+    known = r"Unknown artifact kind 'nope'\. Known: " + re.escape(", ".join(sorted(ARTIFACTS)))
     with pytest.raises(KeyError, match=known):
         artifact_model("nope")

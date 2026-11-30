@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CameraMove": {
+      "description": "How the camera moves during a shot.",
+      "enum": [
+        "static",
+        "push_in",
+        "pull_out",
+        "pan_left",
+        "pan_right",
+        "tilt_up",
+        "tilt_down",
+        "orbit",
+        "tracking"
+      ],
+      "title": "CameraMove",
+      "type": "string"
+    },
+    "Scene": {
+      "additionalProperties": false,
+      "description": "A run of shots in one place or on one idea.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the storyboard, such as sc3.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "description": "What the scene shows, in one sentence.",
+          "pattern": "\\S",
+          "title": "Description",
+          "type": "string"
+        },
+        "shots": {
+          "description": "The scene's shots, in order.",
+          "items": {
+            "$ref": "#/$defs/Shot"
+          },
+          "minItems": 1,
+          "title": "Shots",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "shots"
+      ],
+      "title": "Scene",
+      "type": "object"
+    },
+    "Shot": {
+      "additionalProperties": false,
+      "description": "One continuous clip on screen, illustrating one or more narration lines.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the storyboard, such as sh12.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "line_ids": {
+          "description": "Ids of the script lines heard during this shot, in order. A long line may span several consecutive shots.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Line Ids",
+          "type": "array"
+        },
+        "duration_s": {
+          "description": "How long the shot is on screen, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "What the image or clip shows: subject, setting, composition, lighting, style.",
+          "pattern": "\\S",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "negative_prompt": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the generator must avoid, such as text or watermarks, or null for none.",
+          "title": "Negative Prompt"
+        },
+        "camera_move": {
+          "$ref": "#/$defs/CameraMove",
+          "description": "How the camera moves."
+        },
+        "atmosphere": {
+          "description": "Mood, light and weather, in a few words.",
+          "pattern": "\\S",
+          "title": "Atmosphere",
+          "type": "string"
+        },
+        "tier": {
+          "$ref": "#/$defs/ShotTier",
+          "description": "How the shot is made. Use hero sparingly."
+        }
+      },
+      "required": [
+        "id",
+        "line_ids",
+        "duration_s",
+        "prompt",
+        "negative_prompt",
+        "camera_move",
+        "atmosphere",
+        "tier"
+      ],
+      "title": "Shot",
+      "type": "object"
+    },
+    "ShotTier": {
+      "description": "How a shot is made, which sets its cost.\n\nhero: a premium video model, for the few shots that carry the film.\nmotion: the budget video model.\nstill: a generated image with a programmatic camera move.",
+      "enum": [
+        "hero",
+        "motion",
+        "still"
+      ],
+      "title": "ShotTier",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The visual plan of a production: every narration line, shot by shot.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scenes": {
+      "description": "The scenes, in order.",
+      "items": {
+        "$ref": "#/$defs/Scene"
+      },
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "scenes"
+  ],
+  "title": "Storyboard",
+  "type": "object"
+}

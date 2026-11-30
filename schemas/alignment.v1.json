@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Word": {
+      "additionalProperties": false,
+      "description": "One spoken word and its timing in the audio.",
+      "properties": {
+        "text": {
+          "description": "The word as written in the script, with punctuation.",
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "start_s": {
+          "description": "When the word starts, in seconds from the audio start.",
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "description": "When the word ends, in seconds from the audio start.",
+          "minimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "line_id": {
+          "description": "The id of the script line the word belongs to.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Line Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "start_s",
+        "end_s",
+        "line_id"
+      ],
+      "title": "Word",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Word timings for one narration audio file, from forced alignment.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "duration_s": {
+      "description": "The length of the aligned audio, in seconds.",
+      "exclusiveMinimum": 0,
+      "title": "Duration S",
+      "type": "number"
+    },
+    "words": {
+      "description": "Every spoken word, in order, without overlaps.",
+      "items": {
+        "$ref": "#/$defs/Word"
+      },
+      "minItems": 1,
+      "title": "Words",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "duration_s",
+    "words"
+  ],
+  "title": "Alignment",
+  "type": "object"
+}

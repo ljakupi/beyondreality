@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "QCCheck": {
+      "additionalProperties": false,
+      "description": "The result of one check on the master.",
+      "properties": {
+        "name": {
+          "description": "The check, in snake_case, such as transcript_diff.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "passed": {
+          "description": "True when the master meets the check's threshold.",
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "details": {
+          "description": "What was measured and, for a failure, what is wrong and where.",
+          "pattern": "\\S",
+          "title": "Details",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "passed",
+        "details"
+      ],
+      "title": "QCCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Quality control of one master render: every check, the shots to redo, and disclosure.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "master_sha256": {
+      "description": "The SHA-256 of the render that was checked.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Master Sha256",
+      "type": "string"
+    },
+    "checks": {
+      "description": "Every check that ran.",
+      "items": {
+        "$ref": "#/$defs/QCCheck"
+      },
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    },
+    "flagged_shot_ids": {
+      "description": "Ids of the storyboard shots to regenerate; empty when none need it.",
+      "items": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+        "type": "string"
+      },
+      "title": "Flagged Shot Ids",
+      "type": "array"
+    },
+    "ai_disclosure": {
+      "description": "True when the upload's AI-disclosure flag and description text are set.",
+      "title": "Ai Disclosure",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "master_sha256",
+    "checks",
+    "flagged_shot_ids",
+    "ai_disclosure"
+  ],
+  "title": "QCReport",
+  "type": "object"
+}
