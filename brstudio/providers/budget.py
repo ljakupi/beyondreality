@@ -11,6 +11,13 @@ from brstudio.logging import get_logger
 PAUSE_FRACTION = Decimal("0.90")
 
 
+def check_pause_fraction(pause_fraction: Decimal) -> Decimal:
+    """`pause_fraction` if it's a share of the budget in (0, 1], else ValueError."""
+    if not (pause_fraction.is_finite() and 0 < pause_fraction <= 1):
+        raise ValueError(f"pause_fraction must be in (0, 1], got {pause_fraction}")
+    return pause_fraction
+
+
 class SpentSource(Protocol):
     """Anything that knows what a production has spent so far (the cost ledger, or a fake)."""
 
@@ -21,10 +28,8 @@ class BudgetGuard:
     """Checks a paid call against its production's budget before the call starts."""
 
     def __init__(self, ledger: SpentSource, *, pause_fraction: Decimal = PAUSE_FRACTION) -> None:
-        if not (pause_fraction.is_finite() and 0 < pause_fraction <= 1):
-            raise ValueError(f"pause_fraction must be in (0, 1], got {pause_fraction}")
         self._ledger = ledger
-        self._pause_fraction = pause_fraction
+        self._pause_fraction = check_pause_fraction(pause_fraction)
 
     async def check(self, production: Production, estimate_usd: Decimal) -> None:
         """Allow the call, or raise BudgetPausedError (spent ≥ 90%) or BudgetExceededError.
