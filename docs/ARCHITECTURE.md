@@ -493,8 +493,9 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     `factory.py` imports the adapters.
   - Online, it builds each adapter from `REAL_ADAPTERS`, handing each factory a `ProviderContext`: the settings,
     the cache, the model registry and the run's `Services` (call ledger, shared `httpx.AsyncClient`, `SecretStore`,
-    clock). The caller owns the services and closes the client. Vendor issues #16–#20 fill `REAL_ADAPTERS` in; until
-    every capability has one, an online run raises `ProviderUnavailableError` naming what's missing.
+    clock). The caller owns the services and closes the client. Vendor issues #16–#20 filled `REAL_ADAPTERS` in, so
+    every capability has one. A test can leave one out, and an online run then raises `ProviderUnavailableError`
+    naming what's missing.
   - Fakes are deterministic, record their requests, cost $0, write no ledger row and never touch the response
     cache.
   - Text and critic fakes return the contract samples, and the critic passes gates by default.
@@ -595,12 +596,44 @@ request hash → cache lookup → reserve (budget check) → call with retries �
       `alignment_loss`. The fake aligner reports `None`.
     - The words carry no `line_id`: the narration stage assigns each word its script line to build the
       `Alignment` contract.
+- **Higgsfield** (`providers/higgsfield/`, #20): `HiggsfieldImage` is the `ImageGenerator` (`higgsfield_image`,
+  Soul V2) and `HiggsfieldVideo` the `VideoGenerator` (`higgsfield_video`, Kling 3.0 standard image-to-video).
+  - **Key:** one Keychain entry, stored as `<key id>:<key secret>` and sent as `Authorization: Key <id>:<secret>`.
+    A key in any other form raises `MalformedSecretError` (which never shows the value) before anything is
+    reserved.
+  - **Jobs:** every generation is async, through `CallPipeline.run_job`. `POST /<model_id>` (the registry's
+    `model_id` is the endpoint path) answers a `request_id`, then `GET /requests/{id}/status` is polled every 2 s
+    rising to 10 s (images give up after 10 minutes, clips after 30).
+    - Each submission carries a fresh UUID `Idempotency-Key`, so the sender's retries of a lost submit never start
+      a second generation.
+    - `failed`, `nsfw` and `canceled` end the job at $0, since Higgsfield charges only completed requests.
+    - An unknown status or a failed download leaves the job open, so a rerun polls it again instead of
+      resubmitting.
+  - **Media path** (`client.py`): when a request completes, the output is downloaded without the key, stored in
+    the blob cache and read by FFprobe (`providers/probe.py`, injected as a `MediaProbe` so tests need no FFmpeg),
+    all inside the last poll. Only `{sha256, width, height[, duration_s]}` is cached, so a cached answer always
+    names stored media. Results report the size and length FFprobe read, not the ones asked for.
+  - **Images:** the requested size becomes Soul's `aspect_ratio` (1:1, 16:9, 9:16, 4:3, 3:4, 3:2 or 2:3, exactly)
+    and `resolution`: a short edge up to 720 px asks for `720p`, up to 1080 px for `1080p`, and anything larger is
+    refused. `enhance_prompt: false`, the default style id and `batch_size: 1` are pinned. The seed must be within
+    1–1,000,000.
+  - **Clips:** the keyframe (PNG, JPEG or WebP) is required. Inside `submit()`, after the reservation, it's
+    uploaded through a presigned slot (`POST /files/generate-upload-url`, then a `PUT` with only the slot's own
+    headers), and its `public_url` is sent as `image_url`. The request hash covers the keyframe's SHA-256, not the
+    throwaway URL, and a resumed job never uploads again. The length is rounded up to whole seconds and checked
+    against 3–15 s. `sound: "off"` and `cfg_scale: 0.5` are pinned. The endpoint takes no seed, so a seed is
+    ignored.
+  - **Cost:** $0.0032 an image and $0.112 a second, recorded as `estimate` because Higgsfield reports no cost.
+    These are published starting rates. The live smoke test checks them against Higgsfield's free `/estimate`
+    ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)).
+  - **Terms:** the terms of use (last updated 2026-10-23). Outputs may be used commercially, and Higgsfield may
+    train on them.
 - **Cassettes** (`tests/cassettes/<vendor>/`) replay through vcrpy (`tests/providers/cassettes.py`):
-  - Replay only, with `authorization`, `x-api-key` and `xi-api-key` headers filtered. A test checks that no
-    cassette holds one.
+  - Replay only, with `authorization`, `x-api-key`, `xi-api-key` and Higgsfield's legacy `hf-api-key` and
+    `hf-secret` headers filtered. A test checks that no cassette holds one.
   - Request bodies are compared as JSON values, or byte for byte when they aren't JSON (multipart).
-  - OpenAI and Anthropic cassettes are JSON. ElevenLabs cassettes are YAML, because they carry binary audio
-    (`!!binary`), which JSON can't hold.
+  - OpenAI and Anthropic cassettes are JSON. ElevenLabs and Higgsfield cassettes are YAML, because they carry
+    binary media (`!!binary`), which JSON can't hold.
   - All of them are hand-written from the documented shapes until #21 records real ones. To keep them small, the
     music cassette asks for 0.1 s, which only the test registry allows; the real minimum is 3 s.
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
