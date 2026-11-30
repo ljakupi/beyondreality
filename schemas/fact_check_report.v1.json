@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ClaimCheck": {
+      "additionalProperties": false,
+      "description": "The verdict on one claim, and why.",
+      "properties": {
+        "claim_id": {
+          "description": "The id of the dossier claim that was checked.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict",
+          "description": "Whether the claim stands."
+        },
+        "rationale": {
+          "description": "Why, in one or two sentences that point at the evidence in the excerpts.",
+          "pattern": "\\S",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "confidence": {
+          "description": "How sure the verdict is, from 0 (a guess) to 1 (certain).",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        }
+      },
+      "required": [
+        "claim_id",
+        "verdict",
+        "rationale",
+        "confidence"
+      ],
+      "title": "ClaimCheck",
+      "type": "object"
+    },
+    "Verdict": {
+      "description": "What the fact-check decided about a claim.\n\nsupported: the source excerpts back the claim as written.\ncontested: the excerpts don't back it, or other evidence disputes it.\nremoved: the claim was cut from the narration.",
+      "enum": [
+        "supported",
+        "contested",
+        "removed"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The fact-check of a script: one verdict for each claim it cites.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "checks": {
+      "description": "One check per claim, each claim checked once.",
+      "items": {
+        "$ref": "#/$defs/ClaimCheck"
+      },
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "checks"
+  ],
+  "title": "FactCheckReport",
+  "type": "object"
+}

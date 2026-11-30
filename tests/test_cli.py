@@ -12,6 +12,7 @@ from brstudio import __version__
 from brstudio.cli import app, main
 from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
+from brstudio.contracts.registry import ARTIFACTS
 from brstudio.contracts.schemas import find_drift, render_schemas
 from brstudio.doctor.base import CheckRegistry, CheckResult, Status
 from brstudio.logging import get_logger
@@ -477,7 +478,8 @@ def test_cli_validate_unknown_kind_is_a_usage_error() -> None:
     result = runner.invoke(app, ["validate", "dossier_v9", str(path)], env={"COLUMNS": "200"})
 
     assert result.exit_code == 2
-    assert "Unknown artifact kind 'dossier_v9'. Known: brand_bible, gate_result" in result.output
+    known = ", ".join(sorted(ARTIFACTS))
+    assert f"Unknown artifact kind 'dossier_v9'. Known: {known}" in result.output
 
 
 def test_cli_validate_missing_file_is_a_usage_error(tmp_path: Path) -> None:

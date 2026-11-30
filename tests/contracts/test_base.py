@@ -12,8 +12,10 @@ from brstudio.contracts.base import (
     ContractModel,
     FrozenMap,
     FrozenMapping,
+    ItemId,
     NonBlank,
     SnakeName,
+    duplicates,
     schema_major,
     schema_version_of,
     validation_problems,
@@ -160,3 +162,26 @@ def test_schema_version_of_rejects_a_version_that_is_not_one_literal() -> None:
 def test_schema_version_of_rejects_a_version_not_shaped_major_minor() -> None:
     with pytest.raises(TypeError, match=r"'v1' is not <major>\.<minor>"):
         schema_version_of(_BadFormat)
+
+
+class _WithId(ContractModel):
+    id: ItemId
+
+
+@pytest.mark.parametrize("good", ["c1", "ch2-l3", "s_10", "7"])
+def test_item_id_accepts_short_slugs(good: str) -> None:
+    assert _WithId.model_validate_json(json.dumps({"id": good})).id == good
+
+
+@pytest.mark.parametrize("bad", ["", "C1", "-c1", "c 1", "c.1", "x" * 65])
+def test_item_id_rejects_other_text(bad: str) -> None:
+    with pytest.raises(ValidationError, match="id"):
+        _WithId.model_validate_json(json.dumps({"id": bad}))
+
+
+def test_duplicates_names_each_repeated_value_once_in_order() -> None:
+    assert duplicates(["a", "b", "a", "c", "b", "a"]) == ("a", "b")
+
+
+def test_duplicates_is_empty_for_unique_values() -> None:
+    assert duplicates(["a", "b"]) == ()

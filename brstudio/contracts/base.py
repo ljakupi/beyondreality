@@ -1,7 +1,7 @@
 """The base every artifact builds on: immutable, closed to unknown fields, and versioned."""
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Hashable, Iterable, Iterator, Mapping
 from typing import Annotated, Any, ClassVar, Literal, TypeVar, get_args, get_origin
 
 from pydantic import (
@@ -22,6 +22,19 @@ SnakeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 # Text with at least one non-space character. A pattern (rather than strip + min_length) keeps
 # the exported schema as strict as the model.
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
+# The id of an item that other items, or other artifacts, refer to, such as `c1` or `ch2-l3`.
+ItemId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
+
+
+def duplicates[T: Hashable](values: Iterable[T]) -> tuple[T, ...]:
+    """Each value that appears more than once, named once, in the order it first repeats."""
+    seen: set[T] = set()
+    repeated: dict[T, None] = {}
+    for value in values:
+        if value in seen:
+            repeated[value] = None
+        seen.add(value)
+    return tuple(repeated)
 
 
 class FrozenMap[K, V](Mapping[K, V]):

@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "topic": "What if Earth had rings",
+  "sources": [
+    {
+      "id": "s1",
+      "url": "https://science.nasa.gov/saturn/rings/",
+      "domain": "nasa.gov",
+      "tier": "primary",
+      "title": "Saturn's Rings",
+      "retrieved_at": "2026-11-30T09:00:00Z",
+      "excerpt": "Saturn's rings are made of billions of pieces of ice and rock."
+    },
+    {
+      "id": "s2",
+      "url": "https://www.britannica.com/place/Saturn-planet/The-ring-system",
+      "domain": "britannica.com",
+      "tier": "secondary",
+      "title": "Saturn: The ring system",
+      "retrieved_at": "2026-11-30T09:01:00+00:00",
+      "excerpt": "The rings consist mostly of water ice."
+    }
+  ],
+  "claims": [
+    {
+      "id": "c1",
+      "text": "Saturn's rings are made mostly of water ice.",
+      "source_ids": [
+        "s1",
+        "s2"
+      ],
+      "key": true
+    },
+    {
+      "id": "c2",
+      "text": "Saturn's rings contain rock.",
+      "source_ids": [
+        "s9"
+      ],
+      "key": false
+    }
+  ]
+}

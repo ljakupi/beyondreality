@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "titles": [
+    "What if Earth had rings? Take 1",
+    "What if Earth had rings? Take 2",
+    "What if Earth had rings? Take 3",
+    "What if Earth had rings? Take 4",
+    "What if Earth had rings? Take 5",
+    "What if Earth had rings? Take 6",
+    "What if Earth had rings? Take 7",
+    "What if Earth had rings? Take 8",
+    "What if Earth had rings? Take 9",
+    "What if Earth had rings? Take 10"
+  ],
+  "description": "Sources:\n- Saturn's Rings, nasa.gov",
+  "tags": [
+    "space",
+    "saturn",
+    "planetary rings"
+  ],
+  "chapters": [
+    {
+      "at_s": 0.0,
+      "title": "Intro"
+    },
+    {
+      "at_s": 15.0,
+      "title": "What rings are made of"
+    },
+    {
+      "at_s": 10.0,
+      "title": "Our sky, changed"
+    }
+  ],
+  "thumbnail_concepts": [
+    {
+      "idea": "Earth with a bright ring",
+      "overlay_text": "RINGS?",
+      "palette": [
+        "accent"
+      ]
+    },
+    {
+      "idea": "A city skyline under a ring arc",
+      "overlay_text": null,
+      "palette": [
+        "text"
+      ]
+    },
+    {
+      "idea": "Saturn and Earth side by side",
+      "overlay_text": "EARTH 2.0",
+      "palette": [
+        "background",
+        "accent"
+      ]
+    }
+  ]
+}

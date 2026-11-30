@@ -115,6 +115,37 @@ and in this section together.
   - Nested parts extend `ContractModel`, which has the same strict, closed and frozen config. `SnakeName` and
     `NonBlank` are the shared text types, and `validation_problems()` turns a `ValidationError` into `where: what`
     lines.
+  - `ItemId` is the id of an item that other items or artifacts refer to (`c1`, `ch2-l3`): lowercase letters, digits,
+    `_` and `-`, up to 64 characters. `duplicates()` finds repeated ids for the unique-id validators.
+- The text artifacts (#10). Each checks only its own consistency. Checks between artifacts (a script's claim ids exist
+  in the dossier, banned words, title length, YouTube's chapter rules, thumbnail colours in the brand palette) belong
+  to the gates.
+  - `research.py`: `Dossier` 1.0 (stage 2) holds `topic`, then `sources` and `claims`, with at least one of each.
+    - A `Source` has an `id`, an http(s) `url`, its registrable `domain` (the URL's host must be on it), a `tier`, a
+      `title`, an aware `retrieved_at` and the verbatim `excerpt` the fact-check reads.
+    - `SourceTier` is `primary` (journals, agencies, official records), `secondary` (established press, reference
+      works) or `tertiary` (anything else). Which tiers count is gate 2's decision (#39).
+    - A `Claim` has an `id`, `text`, at least one `source_ids` and a `key` flag.
+    - Source ids, claim ids and URLs are unique, and every cited source exists.
+    - The exported schema gives `url` an http(s) pattern in place of Pydantic's `format: uri`, which also admits
+      `ftp:` and `mailto:` and which not every structured-output API supports.
+    - The contract checks that the URL is on `domain`, not that `domain` is the registrable one. Gate 2 works out
+      independence from the URL itself (#39).
+  - `script.py`: `Script` 1.0 (stage 3) holds a `title`, the `hook` lines, then `chapters` (each an `id`, a `title`
+    and lines).
+    - A `Line` has an `id` that stays stable across rewrites (storyboard shots refer to it), `text`, `claim_ids` and
+      a positive `estimated_s`.
+    - `claim_ids` may be empty, because not every line states a fact, and the M3 script has no dossier yet.
+    - Line and chapter ids are unique, and a line cites each claim once.
+    - The read-only properties `lines`, `estimated_s` and `claim_ids` serve the gates. They aren't in the schema.
+  - `fact_check.py`: `FactCheckReport` 1.0 (stage 4) holds one `ClaimCheck` per claim: `claim_id`, a `verdict`
+    (`supported`, `contested` or `removed`), a `rationale` and a `confidence` from 0 to 1. `contested` lists the
+    claims gate 4 must clear from the narration.
+  - `packaging.py`: `Packaging` 1.0 (stage 5) holds exactly 10 distinct `titles`, a `description`, distinct `tags`,
+    and `chapters` that start at 0 s and only move forward.
+    - It also holds exactly 3 `thumbnail_concepts` with distinct ideas, each an `idea`, an `overlay_text` (or null)
+      and the brand `palette` roles it uses.
+    - Titles, tags and thumbnail ideas count as the same when they differ only in case or spacing.
 - `gate.py`: `GateResult` 1.0, the verdict every gate returns.
   - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
   - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to

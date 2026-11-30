@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Claim": {
+      "additionalProperties": false,
+      "description": "One factual statement the narration may make, and the sources that support it.",
+      "properties": {
+        "id": {
+          "description": "A short id that script lines cite, such as c1.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "description": "The claim as one plain, checkable sentence.",
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "source_ids": {
+          "description": "Ids of the sources that support the claim.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "key": {
+          "description": "True when the story depends on the claim. Key claims need two or more independent sources.",
+          "title": "Key",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "source_ids",
+        "key"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "description": "One web page the research cites, with the passage that supports its claims.",
+      "properties": {
+        "id": {
+          "description": "A short id that claims cite, such as s1.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "url": {
+          "description": "The page's full http or https URL.",
+          "maxLength": 2083,
+          "pattern": "^https?://[^\\s/?#]+\\S*$",
+          "title": "Url",
+          "type": "string"
+        },
+        "domain": {
+          "description": "The page's registrable domain in lowercase, such as nasa.gov for https://science.nasa.gov/…. Two sources count as independent only on different domains.",
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+          "title": "Domain",
+          "type": "string"
+        },
+        "tier": {
+          "$ref": "#/$defs/SourceTier",
+          "description": "How trustworthy the domain is."
+        },
+        "title": {
+          "description": "The page's title, used when the video cites it.",
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "retrieved_at": {
+          "description": "When the page was read, as an ISO 8601 timestamp with a timezone.",
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "excerpt": {
+          "description": "The passage from the page, quoted word for word, that supports the claims citing it. The fact-check reads only this, so it must contain the evidence.",
+          "pattern": "\\S",
+          "title": "Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "url",
+        "domain",
+        "tier",
+        "title",
+        "retrieved_at",
+        "excerpt"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "SourceTier": {
+      "description": "How trustworthy a source's domain is.\n\nprimary: peer-reviewed journals, science and space agencies, official records.\nsecondary: established newspapers, broadcasters and reference works.\ntertiary: everything else, such as blogs and forums.",
+      "enum": [
+        "primary",
+        "secondary",
+        "tertiary"
+      ],
+      "title": "SourceTier",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The research behind a production: sources, and the claims each one supports.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "topic": {
+      "description": "The production's topic, as given.",
+      "pattern": "\\S",
+      "title": "Topic",
+      "type": "string"
+    },
+    "sources": {
+      "description": "Every page the claims cite.",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "claims": {
+      "description": "The factual claims the script may use.",
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "minItems": 1,
+      "title": "Claims",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "topic",
+    "sources",
+    "claims"
+  ],
+  "title": "Dossier",
+  "type": "object"
+}
