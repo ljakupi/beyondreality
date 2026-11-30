@@ -279,8 +279,16 @@ async def test_encoder_check_fails_when_ffmpeg_exits_nonzero() -> None:
     assert (result.status, result.detail) == (Status.FAIL, "`ffmpeg -encoders` exited 1")
 
 
-async def test_run_command_kills_the_process_when_cancelled() -> None:
+async def test_run_command_kills_and_reaps_the_process_when_cancelled(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    script = (
+        "import os, pathlib, sys, time; "
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
+
     with pytest.raises(TimeoutError):
-        await asyncio.wait_for(
-            run_command([sys.executable, "-c", "import time; time.sleep(30)"]), 0.2
-        )
+        await asyncio.wait_for(run_command([sys.executable, "-c", script, str(pid_file)]), 1.0)
+
+    # A killed but unreaped child is a zombie, which still answers signal 0.
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text()), 0)
