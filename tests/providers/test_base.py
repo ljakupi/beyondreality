@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, fields
 from decimal import Decimal
 from pathlib import Path
 
@@ -72,6 +72,9 @@ async def test_critic_protocol_grades_into_the_requested_schema() -> None:
         (lambda: SoundRequest("m", "rain", duration_s=0), "positive duration"),
         (lambda: ImageRequest("m", "rings", width=0, height=1080), "positive size"),
         (lambda: VideoRequest("m", "rings", duration_s=-1, keyframe=Path("k.png")), "duration"),
+        (lambda: CriticRequest("m", rubric=" ", subject="text"), "a rubric"),
+        (lambda: CriticRequest("m", rubric="Is it true?", subject=" "), "something to grade"),
+        (lambda: CriticRequest("m", "Is it true?", "t", max_output_tokens=0), "output cap"),
     ],
 )
 def test_capability_requests_reject_impossible_values(
@@ -92,3 +95,23 @@ def test_call_result_carries_its_receipt() -> None:
     result = CallResult({"big": "payload"}, RECEIPT)
 
     assert (result.response, result.receipt.cached) == ({"big": "payload"}, True)
+
+
+def test_critic_request_carries_only_the_rubric_and_the_artifact() -> None:
+    # Red line 6: a critic sees the rubric and the work, never the generator's reasoning.
+    names = {f.name for f in fields(CriticRequest)}
+
+    assert names == {
+        "model_key",
+        "rubric",
+        "subject",
+        "images",
+        "production_id",
+        "max_output_tokens",
+    }
+
+
+def test_critic_request_may_grade_images_alone() -> None:
+    request = CriticRequest("m", rubric="Is the frame sharp?", subject="", images=(Path("f.png"),))
+
+    assert request.images == (Path("f.png"),)

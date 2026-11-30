@@ -57,7 +57,8 @@ class PriceUnit(StrEnum):
     """What one price is per, in USD."""
 
     INPUT_MTOK = "input_mtok"  # a million input tokens
-    CACHED_INPUT_MTOK = "cached_input_mtok"  # a million cached input tokens
+    CACHED_INPUT_MTOK = "cached_input_mtok"  # a million cached input tokens (cache reads)
+    CACHE_WRITE_MTOK = "cache_write_mtok"  # a million input tokens written to a prompt cache
     OUTPUT_MTOK = "output_mtok"  # a million output tokens
     VIDEO_SECOND = "video_second"  # a second of generated video
     AUDIO_SECOND = "audio_second"  # a second of generated or transcribed audio
@@ -80,6 +81,8 @@ class Limits(_Config):
     max_clip_s: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     max_output_tokens: int | None = Field(default=None, gt=0)
     max_chars: int | None = Field(default=None, gt=0)
+    max_images: int | None = Field(default=None, gt=0)  # images one request may carry
+    max_image_tokens: int | None = Field(default=None, gt=0)  # the most tokens one image costs
 
     @model_validator(mode="after")
     def _min_below_max(self) -> Self:

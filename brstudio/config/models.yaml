@@ -5,9 +5,11 @@
 #     provider: higgsfield       # openai | anthropic | elevenlabs | higgsfield
 #     model_id: "<vendor id>"    # exactly what the vendor's API expects
 #     billing: metered           # metered | subscription (a monthly plan; recorded as notional cost)
-#     prices:                    # USD per unit: input_mtok, cached_input_mtok, output_mtok,
-#       video_second: 0.042      #   video_second, audio_second, image, kchar, request, web_search_call
-#     limits:                    # optional: min_clip_s, max_clip_s, max_output_tokens, max_chars
+#     prices:                    # USD per unit: input_mtok, cached_input_mtok, cache_write_mtok,
+#       video_second: 0.042      #   output_mtok, video_second, audio_second, image, kchar, request,
+#                                #   web_search_call
+#     limits:                    # optional: min_clip_s, max_clip_s, max_output_tokens, max_chars,
+#                                #   max_images, max_image_tokens
 #       max_clip_s: 10
 #     priced_at: "2026-11-29"    # when the price was read (quoted)
 #     source: "https://…"        # the vendor's pricing page
@@ -41,3 +43,22 @@ models:
       max_output_tokens: 128000
     priced_at: "2026-11-30"
     source: "https://developers.openai.com/api/docs/pricing"
+  # Anthropic's current Opus, the critic and vision scorer (red line 6: it never grades its own
+  # work, since generation runs on OpenAI and Higgsfield). Cache reads are 0.05x input; a
+  # 5-minute cache write is 1.25x. Thinking is always on and billed as output. Each image costs
+  # ceil(w/28) x ceil(h/28) tokens, capped at 4,784 on the high-resolution tier (long edge 2,576).
+  anthropic_critic:
+    provider: anthropic
+    model_id: "claude-opus-5-5"
+    billing: metered
+    prices:
+      input_mtok: 4.00
+      cached_input_mtok: 0.20
+      cache_write_mtok: 5.00
+      output_mtok: 20.00
+    limits:
+      max_output_tokens: 128000
+      max_images: 600
+      max_image_tokens: 4784
+    priced_at: "2026-11-30"
+    source: "https://platform.claude.com/docs/en/about-claude/pricing"

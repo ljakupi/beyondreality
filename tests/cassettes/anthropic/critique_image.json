@@ -1,0 +1,43 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "body": "{\"model\": \"claude-opus-5-5\", \"max_tokens\": 2000, \"system\": \"You grade a documentary keyframe against its shot description. Score match and sharpness from 0 to 1. Pass only if both are at least 0.7.\", \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"image\", \"source\": {\"type\": \"base64\", \"media_type\": \"image/png\", \"data\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\"}}, {\"type\": \"text\", \"text\": \"Shot sh04: Saturn's rings seen edge-on from Cassini, sharp, no on-screen text.\"}]}], \"output_config\": {\"effort\": \"medium\", \"format\": {\"type\": \"json_schema\", \"schema\": {\"description\": \"The outcome of one gate check on one stage attempt.\", \"type\": \"object\", \"properties\": {\"schema_version\": {\"const\": \"1.0\", \"description\": \"Version of this contract. Always \\\"1.0\\\".\", \"type\": \"string\"}, \"passed\": {\"description\": \"True when the output meets every threshold of the gate.\", \"type\": \"boolean\"}, \"scores\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"properties\": {\"key\": {\"type\": \"string\", \"description\": \"The entry's key. {pattern: ^[a-z][a-z0-9_]*$}\"}, \"value\": {\"type\": \"number\"}}, \"required\": [\"key\", \"value\"], \"additionalProperties\": false}, \"description\": \"The measured value of each criterion, keyed by a snake_case name such as hook_strength or alignment_loss. The gate's thresholds decide what passes. Each entry is one key and its value; give each key once.\"}, \"feedback\": {\"description\": \"Specific, actionable notes on what to change. A retry puts them in the prompt, so each item names the problem and the fix.\", \"type\": \"array\", \"items\": {\"type\": \"string\", \"description\": \"{pattern: \\\\S}\"}}, \"escalate\": {\"description\": \"True when retrying can't fix the output and a human has to decide. Only a failed gate escalates.\", \"type\": \"boolean\"}}, \"required\": [\"schema_version\", \"passed\", \"scores\", \"feedback\", \"escalate\"], \"additionalProperties\": false}}}}",
+        "headers": {
+          "Accept": [
+            "*/*"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "anthropic-version": [
+            "2026-10-21"
+          ],
+          "User-Agent": [
+            "python-httpx/0.28.1"
+          ]
+        },
+        "method": "POST",
+        "uri": "https://api.anthropic.com/v1/messages"
+      },
+      "response": {
+        "status": {
+          "code": 200,
+          "message": "OK"
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "request-id": [
+            "req_011CVa3c4d5e6f7g8h9i0j1k"
+          ]
+        },
+        "body": {
+          "string": "{\n  \"id\": \"msg_01StUvWxYzAbCdEfGhIjKlMn\",\n  \"type\": \"message\",\n  \"role\": \"assistant\",\n  \"model\": \"claude-opus-5-5\",\n  \"content\": [\n    {\n      \"type\": \"thinking\",\n      \"thinking\": \"\",\n      \"signature\": \"EqQBCkYIBxgCKkDfakeSignature\"\n    },\n    {\n      \"type\": \"text\",\n      \"text\": \"{\\\"schema_version\\\": \\\"1.0\\\", \\\"passed\\\": true, \\\"scores\\\": [{\\\"key\\\": \\\"match\\\", \\\"value\\\": 0.92}, {\\\"key\\\": \\\"sharpness\\\", \\\"value\\\": 0.88}], \\\"feedback\\\": [], \\\"escalate\\\": false}\"\n    }\n  ],\n  \"stop_reason\": \"end_turn\",\n  \"stop_sequence\": null,\n  \"stop_details\": null,\n  \"usage\": {\n    \"input_tokens\": 1240,\n    \"cache_creation_input_tokens\": 0,\n    \"cache_read_input_tokens\": 0,\n    \"output_tokens\": 198,\n    \"service_tier\": \"standard\",\n    \"inference_geo\": \"global\"\n  }\n}"
+        }
+      }
+    }
+  ],
+  "version": 1
+}

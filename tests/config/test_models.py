@@ -73,6 +73,24 @@ def test_load_models_reads_prices_as_exact_decimals(tmp_path: Path) -> None:
     assert _load(tmp_path).get("motion_video").prices[PriceUnit.VIDEO_SECOND] == Decimal("0.042")
 
 
+def test_load_models_reads_vision_limits_and_cache_write_prices(tmp_path: Path) -> None:
+    text = REGISTRY + (
+        "  critic:\n"
+        "    provider: anthropic\n"
+        "    model_id: vendor-critic-1\n"
+        "    billing: metered\n"
+        "    prices: {input_mtok: 4, cache_write_mtok: 5, output_mtok: 20}\n"
+        "    limits: {max_images: 600, max_image_tokens: 4784}\n"
+        '    priced_at: "2026-11-30"\n'
+        "    source: https://example.com/critic-pricing\n"
+    )
+
+    spec = _load(tmp_path, text).get("critic")
+
+    assert (spec.limits.max_images, spec.limits.max_image_tokens) == (600, 4784)
+    assert spec.prices[PriceUnit.CACHE_WRITE_MTOK] == Decimal("5")
+
+
 def test_model_without_limits_has_none(tmp_path: Path) -> None:
     assert _load(tmp_path).get("script_llm").limits.max_clip_s is None
 

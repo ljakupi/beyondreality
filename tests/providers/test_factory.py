@@ -8,12 +8,14 @@ from brstudio.config.models import ModelRegistry
 from brstudio.config.secrets import SecretStore
 from brstudio.config.settings import Settings
 from brstudio.errors import OfflineModeError, ProviderUnavailableError
+from brstudio.providers.anthropic.critic import AnthropicCritic
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.factory import (
     REAL_ADAPTERS,
     ProviderContext,
     RealAdapters,
     Services,
+    anthropic_critic,
     build_providers,
     openai_text,
 )
@@ -139,6 +141,30 @@ def test_openai_text_refuses_to_build_offline(tmp_path: Path) -> None:
 
     with pytest.raises(OfflineModeError, match="OpenAIText"):
         openai_text(context)
+
+
+def test_real_adapters_build_anthropic_for_the_critic(tmp_path: Path) -> None:
+    context = ProviderContext(
+        _settings(offline=False, tmp_path=tmp_path),
+        cache=_services_cache(tmp_path),
+        services=_services(),
+        registry=_registry(),
+    )
+
+    assert REAL_ADAPTERS.critic is anthropic_critic
+    assert isinstance(anthropic_critic(context), AnthropicCritic)
+
+
+def test_anthropic_critic_refuses_to_build_offline(tmp_path: Path) -> None:
+    context = ProviderContext(
+        _settings(offline=True, tmp_path=tmp_path),
+        cache=_services_cache(tmp_path),
+        services=_services(),
+        registry=_registry(),
+    )
+
+    with pytest.raises(OfflineModeError, match="AnthropicCritic"):
+        anthropic_critic(context)
 
 
 def _services_cache(tmp_path: Path) -> ResponseCache:

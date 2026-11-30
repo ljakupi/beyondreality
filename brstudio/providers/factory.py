@@ -15,6 +15,7 @@ from brstudio.config.secrets import SecretStore
 from brstudio.config.settings import Settings
 from brstudio.errors import ProviderUnavailableError
 from brstudio.logging import get_logger
+from brstudio.providers.anthropic.critic import AnthropicConfig, AnthropicCritic
 from brstudio.providers.base import (
     Aligner,
     Critic,
@@ -95,9 +96,20 @@ def openai_text(context: ProviderContext) -> OpenAIText:
     )
 
 
-# The adapters that exist today. Online runs need every capability, so until #17-#20 land
+def anthropic_critic(context: ProviderContext) -> AnthropicCritic:
+    """The Anthropic Critic (#17)."""
+    return AnthropicCritic(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.ANTHROPIC),
+        config=AnthropicConfig(registry=context.registry),
+    )
+
+
+# The adapters that exist today. Online runs need every capability, so until #18-#20 land
 # only offline runs work.
-REAL_ADAPTERS = RealAdapters(text=openai_text)
+REAL_ADAPTERS = RealAdapters(text=openai_text, critic=anthropic_critic)
 
 
 def build_providers(
@@ -119,7 +131,7 @@ def build_providers(
     if missing:
         raise ProviderUnavailableError(
             f"no real adapter yet for: {', '.join(missing)}. "
-            "They arrive with issues #17-#20; until then run with --offline."
+            "They arrive with issues #18-#20; until then run with --offline."
         )
     if services is None:
         raise ProviderUnavailableError(

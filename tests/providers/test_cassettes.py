@@ -21,8 +21,9 @@ def _id(path: Path) -> str:
     return path.relative_to(CASSETTES).as_posix()
 
 
-def test_cassettes_exist_for_openai() -> None:
-    assert [p for p in _FILES if p.parent.name == "openai"]
+@pytest.mark.parametrize("vendor", ["openai", "anthropic"])
+def test_cassettes_exist_for(vendor: str) -> None:
+    assert [p for p in _FILES if p.parent.name == vendor]
 
 
 @pytest.mark.parametrize("path", _FILES, ids=_id)

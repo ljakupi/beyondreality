@@ -76,13 +76,26 @@ class StructuredResult[T: BaseModel]:
 
 @dataclass(frozen=True, slots=True)
 class CriticRequest:
-    """Something to grade against a rubric: text, and images (keyframes, thumbnails) to look at."""
+    """Something to grade against a rubric: text, and images (keyframes, thumbnails) to look at.
+
+    It holds the rubric and the work only. There is deliberately no field for the generator's
+    prompt or reasoning (red line 6): a critic judges what was made, not how.
+    """
 
     model_key: str
     rubric: str
     subject: str
     images: tuple[Path, ...] = ()
     production_id: int | None = None
+    max_output_tokens: int | None = None
+
+    def __post_init__(self) -> None:
+        _require(bool(self.rubric.strip()), "a critique needs a rubric")
+        _require(bool(self.subject.strip() or self.images), "a critique needs something to grade")
+        _require(
+            self.max_output_tokens is None or self.max_output_tokens > 0,
+            "a critique's output cap must be positive",
+        )
 
 
 @dataclass(frozen=True, slots=True)
