@@ -6,6 +6,7 @@ bytes, and each file is stored in the cache's blob store under its SHA-256.
 """
 
 import asyncio
+import math
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -55,6 +56,11 @@ async def run_tool(args: Sequence[str]) -> bytes:
     return stdout
 
 
+def clip_frames(duration_s: float) -> int:
+    """Whole frames covering `duration_s` at 30 fps (at least one): a clip's real length."""
+    return max(1, math.ceil(round(duration_s * VIDEO_FPS, 6)))
+
+
 class MediaMaker:
     """Makes test-pattern clips, tones and stills, and files them in the blob store."""
 
@@ -63,15 +69,18 @@ class MediaMaker:
         self._tools = tools or FFmpegTools()
 
     async def clip(self, duration_s: float) -> StoredMedia:
-        """A 1920x1080, 30 fps test-pattern video of `duration_s` seconds, with no audio."""
+        """A 1920x1080, 30 fps test-pattern video with no audio, `clip_frames(duration_s)` long."""
         width, height = VIDEO_SIZE
-        source = f"testsrc2=size={width}x{height}:rate={VIDEO_FPS}:duration={duration_s:g}"
+        source = f"testsrc2=size={width}x{height}:rate={VIDEO_FPS}"
+        frames = ("-frames:v", str(clip_frames(duration_s)))
         codec = ("-c:v", "mpeg4", "-q:v", "5", "-pix_fmt", "yuv420p", "-threads", "1")
-        return await self._make("clip.mp4", ("-f", "lavfi", "-i", source, *codec))
+        return await self._make("clip.mp4", ("-f", "lavfi", "-i", source, *frames, *codec))
 
     async def tone(self, duration_s: float, frequency_hz: int) -> StoredMedia:
         """A mono 48 kHz sine tone of `duration_s` seconds, as 16-bit PCM WAV."""
-        source = f"sine=frequency={frequency_hz}:sample_rate={SAMPLE_RATE}:duration={duration_s:g}"
+        source = (
+            f"sine=frequency={frequency_hz}:sample_rate={SAMPLE_RATE}:duration={duration_s:.6f}"
+        )
         return await self._make("tone.wav", ("-f", "lavfi", "-i", source, "-c:a", "pcm_s16le"))
 
     async def still(self, width: int, height: int, color: str) -> StoredMedia:

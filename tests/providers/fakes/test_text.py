@@ -4,6 +4,7 @@ import pytest
 from pydantic import BaseModel
 
 from brstudio.contracts.base import Artifact
+from brstudio.contracts.fact_check import FactCheckReport
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.registry import ARTIFACTS
 from brstudio.contracts.samples import load_sample
@@ -28,8 +29,10 @@ async def test_fake_text_llm_answers_deterministically_at_no_cost() -> None:
 
     assert first.text == again.text
     assert first.text != (await llm.generate(_request("Something else"))).text
-    assert (first.receipt.cost_usd, first.receipt.call_id, first.receipt.cached) == (
+    receipt = first.receipt
+    assert (receipt.cost_usd, receipt.cost_source, receipt.call_id, receipt.cached) == (
         Decimal(0),
+        None,
         None,
         False,
     )
@@ -81,7 +84,14 @@ async def test_fake_critic_passes_gates_by_default() -> None:
     result = await critic.critique(CriticRequest("critic", "Is it good?", "text"), GateResult)
 
     assert (result.value.passed, result.value.feedback, result.value.escalate) == (True, (), False)
+    assert set(result.value.scores.values()) == {1.0}
     assert critic.requests[0].rubric == "Is it good?"
+
+
+async def test_fake_critic_answers_other_schemas_from_the_samples() -> None:
+    result = await FakeCritic().critique(CriticRequest("critic", "Check", "text"), FactCheckReport)
+
+    assert result.value == load_sample(FactCheckReport)
 
 
 async def test_fake_critic_returns_a_verdict_it_was_given() -> None:

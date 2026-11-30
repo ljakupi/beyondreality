@@ -124,3 +124,11 @@ async def test_fake_media_is_deterministic(fakes: FakeProviders) -> None:
 
     assert first.sha256 == again.sha256
     assert len(fakes.video.requests) == 2
+
+
+async def test_fake_video_reports_its_real_length_in_whole_frames(fakes: FakeProviders) -> None:
+    media = await fakes.video.generate(VideoRequest("motion_video", "rings", 0.01))
+
+    _, duration = _probe(media.path)
+    assert media.duration_s == pytest.approx(1 / 30, abs=1e-6)
+    assert duration == pytest.approx(1 / 30, abs=1e-3)

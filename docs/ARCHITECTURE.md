@@ -488,7 +488,8 @@ request hash → cache lookup → reserve (budget check) → call with retries �
 - **Offline mode and fakes** ([ADR 0011](adr/0011-fake-providers-ship-in-the-package.md)).
   `factory.py:build_providers(settings)` gives a run one provider per capability (a `Providers` bundle).
   - With `BR_OFFLINE=1` or `br --offline`, it returns the fakes in `providers/fakes/` and never calls a real factory.
-    Every real adapter also calls `require_online()` in its constructor.
+    Every real adapter also calls `offline.require_online()` in its constructor. That's a leaf module, because
+    `factory.py` imports the adapters.
   - Online, it builds each adapter from `REAL_ADAPTERS`. Vendor issues #16–#20 fill those in. Until then, a missing
     one raises `ProviderUnavailableError` naming what's missing.
   - Fakes are deterministic, record their requests, cost $0, write no ledger row and never touch the response

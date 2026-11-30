@@ -7,7 +7,7 @@ import pytest
 
 from brstudio.errors import FakeProviderError
 from brstudio.providers.cache import ResponseCache
-from brstudio.providers.fakes.media import FFmpegTools, MediaMaker
+from brstudio.providers.fakes.media import FFmpegTools, MediaMaker, clip_frames
 
 pytestmark = [
     pytest.mark.integration,
@@ -109,3 +109,8 @@ async def test_media_maker_reports_a_missing_ffmpeg(tmp_path: Path) -> None:
 
     with pytest.raises(FakeProviderError, match="not found"):
         await missing.tone(1.0, frequency_hz=220)
+
+
+@pytest.mark.parametrize(("duration", "frames"), [(0.01, 1), (1.0, 30), (1.02, 31), (4.0, 120)])
+def test_clip_frames_rounds_up_to_whole_frames(duration: float, frames: int) -> None:
+    assert clip_frames(duration) == frames

@@ -5,13 +5,9 @@ import pytest
 
 from brstudio.config.settings import Settings
 from brstudio.errors import OfflineModeError, ProviderUnavailableError
-from brstudio.providers.factory import (
-    ProviderContext,
-    RealAdapters,
-    build_providers,
-    require_online,
-)
+from brstudio.providers.factory import ProviderContext, RealAdapters, build_providers
 from brstudio.providers.fakes import FakeTextLLM, FakeVideo
+from brstudio.providers.offline import require_online
 
 pytestmark = pytest.mark.usefixtures("isolated_config")
 

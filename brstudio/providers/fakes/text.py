@@ -82,6 +82,9 @@ class FakeCritic:
 
 
 def _passing_gate() -> str:
-    """The sample gate result turned into a pass, as JSON (contracts are strict about types)."""
+    """The sample gate result turned into a clean pass (every score 1.0), as JSON."""
     sample = load_sample(GateResult).model_dump(mode="json")
-    return json.dumps({**sample, "passed": True, "feedback": [], "escalate": False})
+    scores = dict.fromkeys(sample["scores"], 1.0)
+    return json.dumps(
+        {**sample, "passed": True, "scores": scores, "feedback": [], "escalate": False}
+    )

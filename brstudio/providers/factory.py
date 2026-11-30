@@ -1,14 +1,15 @@
 """Which providers a run gets: the fakes in offline mode, the real adapters otherwise.
 
 Offline mode (BR_OFFLINE=1 or `br --offline`) never constructs a real adapter, and every real
-adapter calls `require_online()` in its constructor, so one can't be built by accident either.
+adapter calls `offline.require_online()` in its constructor, so one can't be built by accident
+either. Adapters never import this module; it imports them.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, fields
 
 from brstudio.config.settings import Settings
-from brstudio.errors import OfflineModeError, ProviderUnavailableError
+from brstudio.errors import ProviderUnavailableError
 from brstudio.logging import get_logger
 from brstudio.providers.base import (
     Aligner,
@@ -54,14 +55,6 @@ class RealAdapters:
 
 # The adapters that exist today: none yet, so only offline runs work until #16-#20 land.
 REAL_ADAPTERS = RealAdapters()
-
-
-def require_online(settings: Settings, adapter: str) -> None:
-    """Refuse to build a real adapter while offline mode is on. Real adapters call this first."""
-    if settings.offline:
-        raise OfflineModeError(
-            f"{adapter} calls a paid API, and offline mode is on (BR_OFFLINE or --offline)"
-        )
 
 
 def build_providers(settings: Settings, *, real: RealAdapters = REAL_ADAPTERS) -> Providers:

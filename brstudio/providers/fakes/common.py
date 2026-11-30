@@ -5,7 +5,6 @@ from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 
-from brstudio.db.models import CostSource
 from brstudio.hashing import canonical_json, sha256_hex
 from brstudio.providers.calls import CallReceipt
 
@@ -22,7 +21,7 @@ def free_receipt(request: object) -> CallReceipt:
         request_hash=fake_request_hash(request),
         cached=False,
         cost_usd=Decimal(0),
-        cost_source=CostSource.REPORTED,
+        cost_source=None,
         call_id=None,
     )
 
