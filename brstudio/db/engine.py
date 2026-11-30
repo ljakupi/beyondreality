@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 
-def create_engine(database_url: str | URL, *, echo: bool = False) -> AsyncEngine:
+def create_db_engine(database_url: str | URL, *, echo: bool = False) -> AsyncEngine:
     """An async engine (psycopg 3). Pre-ping lets it survive a restarted Postgres."""
     return create_async_engine(database_url, pool_pre_ping=True, echo=echo)
 

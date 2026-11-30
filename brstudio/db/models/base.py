@@ -42,7 +42,7 @@ class IdMixin:
 
 
 class TimestampMixin:
-    """`created_at` and `updated_at` as timestamptz, set by the database."""
+    """Timestamptz `created_at` and `updated_at`. The ORM, not the database, bumps `updated_at`."""
 
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), sort_order=10)
     updated_at: Mapped[datetime] = mapped_column(
