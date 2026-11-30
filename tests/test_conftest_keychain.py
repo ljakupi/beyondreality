@@ -81,3 +81,18 @@ def test_guard_fails_when_a_real_backend_is_active_before_a_test(suite: pytest.P
 
     result.assert_outcomes(errors=1)
     result.stdout.fnmatch_lines(["*must never touch the real Keychain*"])
+
+
+TEST_ASKS_FOR_LIVE_SECRETS = """
+def test_not_live(live_secrets):
+    pass
+"""
+
+
+def test_live_secrets_refuses_a_test_not_marked_live(suite: pytest.Pytester) -> None:
+    suite.makepyfile(test_suite=TEST_ASKS_FOR_LIVE_SECRETS)
+
+    result = suite.runpytest()
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(["*only tests marked live may use it*"])
