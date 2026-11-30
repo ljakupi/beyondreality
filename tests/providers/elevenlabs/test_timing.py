@@ -70,3 +70,12 @@ def test_elevenlabs_clean_words_refuses_a_word_ending_before_it_starts() -> None
 def test_elevenlabs_clean_words_refuses_an_alignment_without_words() -> None:
     with pytest.raises(ValueError, match="no words"):
         clean_words(_words((" ", 0.0, 0.1)), 1.0)
+
+
+@pytest.mark.parametrize("duration", [1.0004, 12.3456, 0.0005, 1.001])
+def test_elevenlabs_clean_words_never_rounds_a_word_past_the_audio(duration: float) -> None:
+    words = _words(("ice", 0.0, duration))
+
+    [word] = clean_words(words, duration)
+
+    assert word.end_s <= duration

@@ -91,7 +91,7 @@ class ElevenLabsAligner:
         result = await self._pipeline.run(call, send)
         cached = _cached_alignment(result.response, result.receipt)
         words = tuple(WordTiming(w.text, w.start_s, w.end_s) for w in cached.words)
-        return AlignResult(words, result.receipt)
+        return AlignResult(words, result.receipt, loss=cached.loss)
 
     async def _send(self, audio: WavFile, text: str, key: Secret) -> CallOutcome:
         """POST the audio and text; clean the timings up before the pipeline caches them."""

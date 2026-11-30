@@ -151,10 +151,15 @@ class AlignRequest:
 
 @dataclass(frozen=True, slots=True)
 class AlignResult:
-    """Word timings for the whole text, in order."""
+    """Word timings for the whole text, in order.
+
+    `loss` is the aligner's own confidence measure for the whole text (lower is better), for a
+    gate's `alignment_loss`; None when the aligner reports none (the fake).
+    """
 
     words: tuple[WordTiming, ...]
     receipt: CallReceipt
+    loss: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

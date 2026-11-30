@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -6,6 +7,7 @@ import httpx
 import pytest
 
 from brstudio.config.secrets import SecretStore
+from brstudio.contracts.alignment import Alignment
 from brstudio.db.models import CostSource, ProviderCallStatus
 from brstudio.errors import (
     BudgetExceededError,
@@ -15,10 +17,10 @@ from brstudio.errors import (
     UnusableInputError,
     UnusableModelError,
 )
-from brstudio.providers.base import AlignRequest
+from brstudio.providers.base import AlignRequest, AlignResult
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
-from tests.providers.elevenlabs.samples import ALIGN_TEXT, align_wav, silent_wav
+from tests.providers.elevenlabs.samples import ALIGN_SECONDS, ALIGN_TEXT, align_wav, silent_wav
 
 SPOKEN = [
     ("Saturn's", 0.08, 0.52),
@@ -61,6 +63,47 @@ async def test_elevenlabs_align_returns_each_spoken_word_without_the_gaps(
         result = await harness.aligner().align(_request(audio))
 
     assert [(w.text, w.start_s, w.end_s) for w in result.words] == SPOKEN
+
+
+async def test_elevenlabs_align_carries_the_alignment_loss(harness: Harness, audio: Path) -> None:
+    with VCR.use_cassette("align.yaml"):
+        result = await harness.aligner().align(_request(audio))
+
+    assert result.loss == pytest.approx(0.12)
+
+
+def _as_contract(result: AlignResult, duration_s: float) -> Alignment:
+    """What the narration stage builds: every word on one script line."""
+    words = [
+        {"text": w.text, "start_s": w.start_s, "end_s": w.end_s, "line_id": "l01"}
+        for w in result.words
+    ]
+    document = {"schema_version": "1.0", "duration_s": duration_s, "words": words}
+    return Alignment.model_validate_json(json.dumps(document))
+
+
+async def test_elevenlabs_align_result_becomes_an_alignment_contract(
+    harness: Harness, audio: Path
+) -> None:
+    with VCR.use_cassette("align.yaml"):
+        result = await harness.aligner().align(_request(audio))
+
+    alignment = _as_contract(result, ALIGN_SECONDS)
+
+    assert [w.text for w in alignment.words] == ALIGN_TEXT.split()
+
+
+async def test_elevenlabs_align_fits_audio_that_isnt_a_whole_millisecond_long(
+    harness: Harness, tmp_path: Path
+) -> None:
+    path = tmp_path / "odd.wav"
+    path.write_bytes(silent_wav(1.0006, rate_hz=10_000, sample_bytes=1))  # 10,006 samples
+    duration = 1.0006  # rounding to milliseconds would give 1.001, past the audio
+    vendor = Vendor(_aligned(("water", 0.1, 0.6), ("ice.", 0.6, duration)))
+
+    result = await harness.aligner(vendor.transport()).align(_request(path, "water ice."))
+
+    assert _as_contract(result, duration).words[-1].end_s <= duration
 
 
 async def test_elevenlabs_align_records_the_notional_cost_per_audio_second(

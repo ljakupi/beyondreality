@@ -7,6 +7,7 @@ Slips of up to SLIP_TOLERANCE_S are trimmed; anything larger means the alignment
 and raises. Assigning each word to its script line (`line_id`) is the narration stage's job.
 """
 
+import math
 from collections.abc import Sequence
 from typing import Final
 
@@ -47,9 +48,20 @@ def _not_before(start: float, floor: float, name: str, what: str) -> float:
     return floor
 
 
-def _not_after(end: float, ceiling: float, name: str) -> float:
+def _not_after(end: float, duration_s: float, name: str) -> float:
+    """`end`, or the audio's last whole millisecond if `end` slipped just past it.
+
+    The ceiling is floored, never rounded: rounding could put a word up to half a millisecond
+    after the audio, which the Alignment contract refuses.
+    """
+    ceiling = _floor_ms(duration_s)
     if end <= ceiling:
         return end
-    if end - ceiling > SLIP_TOLERANCE_S:
-        raise ValueError(f"{name} ends at {end} s, after the audio ends at {ceiling:.3f} s")
-    return round(ceiling, _DECIMALS)
+    if end - duration_s > SLIP_TOLERANCE_S:
+        raise ValueError(f"{name} ends at {end} s, after the audio ends at {duration_s:.3f} s")
+    return ceiling
+
+
+def _floor_ms(seconds: float) -> float:
+    """`seconds` rounded down to a whole millisecond (1.001 stays 1.001, not 1.000)."""
+    return math.floor(round(seconds * 1000, 6)) / 1000

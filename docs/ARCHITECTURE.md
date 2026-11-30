@@ -563,8 +563,11 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     - The hash covers the audio's SHA-256, and the multipart boundary is derived from it, so the request bytes
       are the same every time.
     - `timing.py` drops the gaps between words, rounds to milliseconds, and trims slips of up to 50 ms (a word
-      starting before the previous one ends, or ending just past the audio). Anything larger is unusable: the
-      call fails at its estimate and isn't cached.
+      starting before the previous one ends, or ending just past the audio). The audio's end is floored to a
+      whole millisecond, so rounding never puts a word past it. Anything larger is unusable: the call fails at
+      its estimate and isn't cached.
+    - `AlignResult.loss` carries ElevenLabs' overall alignment loss (lower is better), for a gate's
+      `alignment_loss`. The fake aligner reports `None`.
     - The words carry no `line_id`: the narration stage assigns each word its script line to build the
       `Alignment` contract.
 - **Cassettes** (`tests/cassettes/<vendor>/`) replay through vcrpy (`tests/providers/cassettes.py`):
