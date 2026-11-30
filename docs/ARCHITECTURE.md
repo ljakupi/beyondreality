@@ -392,15 +392,16 @@ hash, cache lookup, budget check, call, ledger, cache write.
   - Code asks for a model by registry key (snake_case). Each entry gives:
     - `provider` and the vendor's `model_id`
     - `billing`: `metered`, or `subscription`, which the ledger records as a notional cost
-    - `prices` in USD per unit: `input_mtok`, `cached_input_mtok`, `output_mtok`, `video_second`, `audio_second`,
-      `image`, `kchar` and `request`
-    - optional `limits`: clip seconds, output tokens and characters
+    - `prices` in USD per unit: `input_mtok`, `cached_input_mtok` (cache reads), `cache_write_mtok`,
+      `output_mtok`, `video_second`, `audio_second`, `image`, `kchar`, `request` and `web_search_call`
+    - optional `limits`: clip seconds, output tokens, characters, images per request (`max_images`) and the
+      most tokens one image costs (`max_image_tokens`)
     - `priced_at` and the pricing page's `source`
   - Prices are exact `Decimal`s, and the file is strict: unknown fields, bad units and negative prices fail with
     `where: what` problems.
   - `registry.get(key)` raises `UnknownModelError`, naming the keys that exist.
-  - The file ships inside the package and starts empty. Each adapter (#16–#20) adds its own entries from the
-    vendor's current docs.
+  - The file ships inside the package. Each adapter (#16–#20) adds its own entries from the vendor's current
+    docs.
   - `tests/test_no_vendor_model_ids.py` fails if a registered id, or anything shaped like a vendor model id
     (`gpt-…`, `claude-…`, `eleven_…`, `kling…`), appears in `brstudio/**/*.py`.
 - **Shared YAML reader** (`config/yaml_file.py`). Both hand-edited files, the brand bible and the registry, are
@@ -518,10 +519,32 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     ([ADR 0013](adr/0013-unusable-llm-output-and-live-keychain-access.md)). It's `retryable`, and carries the
     `problems` a stage feeds back to the model.
   - The key is read from the Keychain before the reservation, so a missing key leaves no ledger row.
+- **Anthropic** (`providers/anthropic/`, #17): `AnthropicCritic` is the `Critic`, on the Messages API
+  (`POST /v1/messages`, `anthropic-version: 2026-10-21`, the key in `x-api-key`). The registry key is
+  `anthropic_critic` (Claude Opus 5.5).
+  - A `CriticRequest` holds the rubric and the work only (text, images), never the generator's prompt or
+    reasoning (red line 6). The rubric is the system prompt; the user turn holds the images, then the text. The
+    adapter adds no prompt text of its own. `effort` is set explicitly (`medium` by default); thinking is always
+    on for this model and billed as output.
+  - `wire.py` checks each image before anything is reserved (PNG, JPEG, GIF or WebP by its leading bytes, at most
+    10 MB once base64-encoded, at most `max_images` per request) and raises `UnusableInputError` otherwise. In
+    the request body the hash covers, an image is a placeholder naming its role (`input:image_1`); its SHA-256
+    goes in the call's `inputs`. The base64 is filled in only when the request is sent.
+  - `schema.py` turns a contract's schema into Anthropic's form: every object closed and fully required, checks
+    Anthropic lacks (`minimum`, `maxLength`, `pattern`, ...) dropped and noted in the description, `oneOf` as
+    `anyOf`. A free-form mapping such as `GateResult.scores` goes over the wire as a list of `{key, value}`
+    entries, which `OutputSchema.decode` turns back before validation; a key given twice is unusable output
+    ([ADR 0014](adr/0014-anthropic-mappings-as-entries-and-no-refusal-fallbacks.md)).
+  - `costs.py` reserves an upper bound (prompt bytes ÷ 3 as tokens, 1,000 tokens for structured output's own
+    format prompt, each image at `max_image_tokens`, the whole output cap) and records the cost from reported
+    usage: uncached input, cache reads, cache writes and output.
+  - A refusal, an answer cut short at `max_tokens`, or one that fails validation raises `ModelOutputError`, as
+    for OpenAI (ADR 0013). Refused requests aren't re-run on a fallback model (ADR 0014). A 529 "overloaded" is
+    a 5xx, so the sender retries it.
 - **Cassettes** (`tests/cassettes/<vendor>/*.json`) replay through vcrpy (`tests/providers/cassettes.py`): replay
   only, request bodies compared as JSON, `authorization`, `x-api-key` and `xi-api-key` headers filtered. A test
-  checks that no cassette holds one. The OpenAI cassettes are hand-written from the documented response shape until
-  #21 records real ones.
+  checks that no cassette holds one. The OpenAI and Anthropic cassettes are hand-written from the documented
+  response shape until #21 records real ones.
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
   tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
