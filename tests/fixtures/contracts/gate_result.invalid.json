@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "passed": false,
+  "scores": {
+    "Hook Strength": 0.62
+  },
+  "feedback": [],
+  "escalate": false,
+  "verdict": "fail"
+}

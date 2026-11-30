@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The outcome of one gate check on one stage attempt.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "passed": {
+      "description": "True when the output meets every threshold of the gate.",
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "scores": {
+      "additionalProperties": false,
+      "description": "The measured value of each criterion, keyed by a snake_case name such as hook_strength or alignment_loss. The gate's thresholds decide what passes.",
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "type": "number"
+        }
+      },
+      "title": "Scores",
+      "type": "object"
+    },
+    "feedback": {
+      "description": "Specific, actionable notes on what to change. A retry puts them in the prompt, so each item names the problem and the fix.",
+      "items": {
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Feedback",
+      "type": "array"
+    },
+    "escalate": {
+      "description": "True when retrying can't fix the output and a human has to decide. Only a failed gate escalates.",
+      "title": "Escalate",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "passed",
+    "scores",
+    "feedback",
+    "escalate"
+  ],
+  "title": "GateResult",
+  "type": "object"
+}
