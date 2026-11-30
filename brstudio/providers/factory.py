@@ -6,8 +6,12 @@ either. Adapters never import this module; it imports them.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 
+import httpx
+
+from brstudio.config.models import ModelRegistry, Provider, load_models
+from brstudio.config.secrets import SecretStore
 from brstudio.config.settings import Settings
 from brstudio.errors import ProviderUnavailableError
 from brstudio.logging import get_logger
@@ -23,9 +27,24 @@ from brstudio.providers.base import (
     VideoGenerator,
 )
 from brstudio.providers.cache import ResponseCache
+from brstudio.providers.call_ledger import CallLedger
+from brstudio.providers.clock import Clock, SystemClock
 from brstudio.providers.fakes import fake_providers
+from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
+from brstudio.providers.pipeline import CallPipeline
+from brstudio.providers.retry import RetryingSender
 
 CACHE_DIR = "_cache"
+
+
+@dataclass(frozen=True, slots=True)
+class Services:
+    """What the real adapters of one run share. The caller owns them and closes `http`."""
+
+    ledger: CallLedger
+    http: httpx.AsyncClient
+    secrets: SecretStore
+    clock: Clock = field(default_factory=SystemClock)
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +53,18 @@ class ProviderContext:
 
     settings: Settings
     cache: ResponseCache
+    services: Services
+    registry: ModelRegistry
+
+    def pipeline(self) -> CallPipeline:
+        """A call pipeline on this run's cache, ledger and clock."""
+        return CallPipeline(
+            cache=self.cache, ledger=self.services.ledger, clock=self.services.clock
+        )
+
+    def sender(self, provider: Provider) -> RetryingSender:
+        """A retrying sender for `provider` on the shared HTTP client."""
+        return RetryingSender(self.services.http, provider=provider, clock=self.services.clock)
 
 
 type Factory[T] = Callable[[ProviderContext], T]
@@ -53,22 +84,48 @@ class RealAdapters:
     video: Factory[VideoGenerator] | None = None
 
 
-# The adapters that exist today: none yet, so only offline runs work until #16-#20 land.
-REAL_ADAPTERS = RealAdapters()
+def openai_text(context: ProviderContext) -> OpenAIText:
+    """The OpenAI TextLLM (#16)."""
+    return OpenAIText(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.OPENAI),
+        config=OpenAIConfig(registry=context.registry),
+    )
 
 
-def build_providers(settings: Settings, *, real: RealAdapters = REAL_ADAPTERS) -> Providers:
-    """The providers for a run, with media cached under `<library_root>/_cache`."""
-    context = ProviderContext(settings, ResponseCache(settings.library_root / CACHE_DIR))
+# The adapters that exist today. Online runs need every capability, so until #17-#20 land
+# only offline runs work.
+REAL_ADAPTERS = RealAdapters(text=openai_text)
+
+
+def build_providers(
+    settings: Settings,
+    *,
+    services: Services | None = None,
+    registry: ModelRegistry | None = None,
+    real: RealAdapters = REAL_ADAPTERS,
+) -> Providers:
+    """The providers for a run, with media cached under `<library_root>/_cache`.
+
+    Online, the real adapters need `services`; `registry` defaults to the shipped models.yaml.
+    """
+    cache = ResponseCache(settings.library_root / CACHE_DIR)
     if settings.offline:
-        get_logger().info("providers.offline", cache=str(context.cache.root))
-        return fake_providers(context.cache).providers()
+        get_logger().info("providers.offline", cache=str(cache.root))
+        return fake_providers(cache).providers()
     missing = [f.name for f in fields(real) if getattr(real, f.name) is None]
     if missing:
         raise ProviderUnavailableError(
             f"no real adapter yet for: {', '.join(missing)}. "
-            "They arrive with issues #16-#20; until then run with --offline."
+            "They arrive with issues #17-#20; until then run with --offline."
         )
+    if services is None:
+        raise ProviderUnavailableError(
+            "real providers need the run's services (call ledger, HTTP client, Keychain)"
+        )
+    context = ProviderContext(settings, cache, services, registry or load_models())
     return Providers(
         text=_build(real.text, context),
         critic=_build(real.critic, context),
