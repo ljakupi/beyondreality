@@ -16,3 +16,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0010](0010-budget-reservations-under-a-production-lock.md) | Reserve each call's estimate in the ledger, under a lock on the production | Accepted |
 | [0011](0011-fake-providers-ship-in-the-package.md) | Fake providers ship inside the package | Accepted |
 | [0012](0012-numbered-library-folders-linking-into-the-cache.md) | Numbered library folders that link into the shared cache | Accepted |
+| [0013](0013-unusable-llm-output-and-live-keychain-access.md) | Unusable LLM output is a failed, uncached call; live tests read the Keychain explicitly | Accepted |
