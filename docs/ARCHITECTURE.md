@@ -152,6 +152,8 @@ and in this section together.
   - Shared types in `base.py`:
     - `Seconds` (finite, > 0) and `Timestamp` (finite, ≥ 0)
     - `Sha256` (64 lowercase hex characters)
+    - `Slug` (lowercase words joined by single hyphens, at most 120 characters, like the `productions.slug`
+      column)
     - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
     - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
   - `storyboard.py`: `Storyboard` 1.0 (stage 6) holds `scenes`, each made of `shots`.
@@ -184,6 +186,28 @@ and in this section together.
     `name`, `passed` and `details`), `flagged_shot_ids` and `ai_disclosure`.
     - Check names and flagged ids are unique, and flagged shots need at least one failed check.
     - `failed` lists the failed checks. `passed` is true only when none failed and the disclosure is set.
+- `edit_plan.py`: `EditPlan` 1.0 (stage 10, #12) is the timeline every editor renders.
+  - It's compiled by code, never written by an LLM (red line 7). The example is under
+    [Edit plan contract](#edit-plan-contract-and-editing-adapters).
+  - It holds `production` (slug, title, fps, resolution), `brand` (LUT, loudness), `tracks`, `captions`,
+    `chapters` and `exports`. The tracks are `v1` for picture, `a1_narration`, `a2_music`, `a3_sfx` and `t1_titles`.
+    Every file carries its SHA-256, so gate 10 can check that it still matches. Media paths are relative to the
+    production's library folder, and the LUT path is relative to the repository root.
+  - Picture: `v1` starts at 0 s and is contiguous. Each clip starts where the last ends (give or take
+    `TIME_TOLERANCE_S`), so a gap or an overlap is an error, and each clip's `out_s` comes after its `in_s`. The film
+    lasts until the last clip ends (`duration_s`).
+  - Transitions sit on the cut and don't move clips ([ADR 0009](adr/0009-edit-plan-transitions-on-the-cut.md)).
+    - A transition must be shorter than both neighbouring clips, and the last clip can't crossfade.
+    - A crossfade is centred on the cut and shows half its length of each clip's source beyond it, so the incoming
+      clip's `in_s` is at least half the crossfade.
+    - The FFmpeg adapter (#29) extends clips into those handles for `xfade` instead of shortening the film.
+  - Everything else ends within the film. Narration, music and titles don't overlap within their own track, but
+    sound effects may.
+  - Chapters start at 0, move forward, and start before the film ends. Captions are burned in, written as a
+    sidecar, or both.
+  - Exports: names are unique, and at least one is the full film at 16:9 (the master). A range has both ends, runs
+    forward, and ends within the film. A 9:16 or 1:1 export needs a `reframe`, and a 16:9 export has none.
+  - It has four invalid fixtures: overlap, gap, negative duration and export range.
 - `gate.py`: `GateResult` 1.0, the verdict every gate returns.
   - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
   - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to
@@ -198,8 +222,10 @@ and in this section together.
 - `br validate <kind> <file>` checks a JSON file against the model, which is the source of truth.
   - It exits 0 when the file is valid, and 1 with one `  - where: what` line per problem when it isn't.
   - An unknown kind or a missing file is a usage error (exit 2). It needs no settings.
-- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`. A test checks both, and
-  `INVALID_BECAUSE` in `tests/contracts/test_fixtures.py` names every problem the invalid fixture must report.
+- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`, and may have more invalid
+  ones named `<kind>.invalid.<case>.json`.
+  - A test fails if a registered kind lacks either file.
+  - `INVALID_BECAUSE` in `tests/contracts/test_fixtures.py` names, per fixture file, every problem it must report.
 - How versions change (minor for additive fields, major plus an ADR for breaking ones) is in `.claude/rules/contracts.md`.
 
 ## Brand bible
@@ -404,25 +430,38 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 
 `edit_plan.json` is the single contract between the pipeline and any editor. It's generated *deterministically* by code from the storyboard, the narration timestamps and the selected assets. No LLM writes it directly, so it is always valid and reproducible. A JSON Schema (`schemas/edit_plan.v1.json`) is exported from the Pydantic model and checked at gate 10.
 
+The v1 contract (`brstudio/contracts/edit_plan.py`, abridged; the full example is
+`tests/fixtures/contracts/edit_plan.valid.json`):
+
 ```json
 {
   "schema_version": "1.0",
-  "production": {"slug": "earth-rings", "title": "What If Earth Had Rings Like Saturn?", "fps": 30, "resolution": [1920, 1080]},
-  "brand": {"lut": "brand/br_cinematic.cube", "title_style": "br_title_v1", "loudness_lufs": -14},
+  "production": {"slug": "earth-rings", "title": "What If Earth Had Rings Like Saturn?", "fps": 30.0,
+                 "resolution": {"width": 1920, "height": 1080}},
+  "brand": {"lut": {"path": "brand/br_cinematic.cube", "sha256": "…"}, "loudness_lufs": -14.0},
   "tracks": {
-    "V1": [{"id": "sh_0001", "asset": "video/sh_0001_v2.mp4", "sha256": "…", "in": 0.0, "out": 4.2, "at": 0.0,
-            "motion": "slow_push_in", "transition_out": {"type": "crossfade", "dur": 0.5}}],
-    "A1_narration": [{"asset": "audio/ch01.wav", "at": 0.0, "words": "audio/ch01.align.json"}],
-    "A2_music": [{"asset": "audio/music_ch01.wav", "at": 0.0, "duck_under": "A1_narration", "duck_db": -12}],
-    "A3_sfx": [],
-    "T1_titles": [{"text": "Chapter 1 — The Day the Sky Changed", "at": 12.0, "dur": 3.0, "style": "chapter"}]
+    "v1": [{"id": "sh1", "asset": {"path": "video/sh1_v2.mp4", "sha256": "…"}, "in_s": 0.0, "out_s": 4.2,
+            "at_s": 0.0, "motion": "push_in", "transition_out": {"type": "crossfade", "duration_s": 0.5}}],
+    "a1_narration": [{"asset": {"path": "audio/ch01.wav", "sha256": "…"}, "at_s": 0.5, "duration_s": 13.0,
+                      "alignment": {"path": "audio/ch01.align.json", "sha256": "…"}}],
+    "a2_music": [{"asset": {"path": "audio/music_m1.wav", "sha256": "…"}, "at_s": 0.0, "duration_s": 14.0,
+                  "duck_db": -12.0}],
+    "a3_sfx": [],
+    "t1_titles": [{"text": "Chapter 1 — The Day the Sky Changed", "at_s": 4.2, "duration_s": 3.0,
+                   "style": "chapter"}]
   },
-  "captions": {"source": "audio/full.align.json", "burn_in": false, "sidecar": "srt"},
-  "chapters": [{"title": "The Day the Sky Changed", "at": 0.0}],
-  "exports": [{"name": "master", "codec": "h264", "container": "mp4", "aspect": "16:9"},
-              {"name": "short_01", "from": 132.0, "to": 181.0, "aspect": "9:16", "reframe": "subject_track"}]
+  "captions": {"source": {"path": "audio/full.align.json", "sha256": "…"}, "burn_in": false, "sidecar": "srt"},
+  "chapters": [{"at_s": 0.0, "title": "Intro"}, {"at_s": 4.2, "title": "The Day the Sky Changed"}],
+  "exports": [{"name": "master", "aspect": "16:9", "from_s": null, "to_s": null, "reframe": null},
+              {"name": "short_01", "aspect": "9:16", "from_s": 2.0, "to_s": 12.0, "reframe": "subject_track"}]
 }
 ```
+
+Compared with the first sketch in the plan:
+- Names are snake_case with `_s` units, like every other contract.
+- Every file reference carries its hash.
+- Music always ducks under narration (`duck_db`, or null for none).
+- Codec and container are the adapter's choice, not the plan's.
 
 Every editor implements the same small interface:
 

@@ -1,0 +1,142 @@
+{
+  "schema_version": "1.0",
+  "production": {
+    "slug": "earth-rings",
+    "title": "What If Earth Had Rings Like Saturn?",
+    "fps": 30.0,
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "brand": {
+    "lut": {
+      "path": "brand/br_cinematic.cube",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "loudness_lufs": -14.0
+  },
+  "tracks": {
+    "v1": [
+      {
+        "id": "sh1",
+        "asset": {
+          "path": "video/sh1_v2.mp4",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "in_s": 0.0,
+        "out_s": 4.2,
+        "at_s": 0.0,
+        "motion": "push_in",
+        "transition_out": {
+          "type": "crossfade",
+          "duration_s": 0.5
+        }
+      },
+      {
+        "id": "sh2",
+        "asset": {
+          "path": "video/sh2_v1.mp4",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "in_s": 6.0,
+        "out_s": 1.0,
+        "at_s": 4.2,
+        "motion": "static",
+        "transition_out": null
+      },
+      {
+        "id": "sh3",
+        "asset": {
+          "path": "video/sh3_v1.mp4",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "in_s": 0.0,
+        "out_s": 4.8,
+        "at_s": 9.2,
+        "motion": "pan_left",
+        "transition_out": {
+          "type": "dip_to_black",
+          "duration_s": 1.0
+        }
+      }
+    ],
+    "a1_narration": [
+      {
+        "asset": {
+          "path": "audio/ch01.wav",
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "at_s": 0.5,
+        "duration_s": 13.0,
+        "alignment": {
+          "path": "audio/ch01.align.json",
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      }
+    ],
+    "a2_music": [
+      {
+        "asset": {
+          "path": "audio/music_m1.wav",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "at_s": 0.0,
+        "duration_s": 14.0,
+        "duck_db": -12.0
+      }
+    ],
+    "a3_sfx": [
+      {
+        "asset": {
+          "path": "audio/sfx_x1.wav",
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "at_s": 9.5,
+        "duration_s": 2.0
+      }
+    ],
+    "t1_titles": [
+      {
+        "text": "Chapter 1 — The Day the Sky Changed",
+        "at_s": 4.2,
+        "duration_s": 3.0,
+        "style": "chapter"
+      }
+    ]
+  },
+  "captions": {
+    "source": {
+      "path": "audio/full.align.json",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "burn_in": false,
+    "sidecar": "srt"
+  },
+  "chapters": [
+    {
+      "at_s": 0.0,
+      "title": "Intro"
+    },
+    {
+      "at_s": 4.2,
+      "title": "The Day the Sky Changed"
+    }
+  ],
+  "exports": [
+    {
+      "name": "master",
+      "aspect": "16:9",
+      "from_s": null,
+      "to_s": null,
+      "reframe": null
+    },
+    {
+      "name": "short_01",
+      "aspect": "9:16",
+      "from_s": 2.0,
+      "to_s": 12.0,
+      "reframe": "subject_track"
+    }
+  ]
+}
