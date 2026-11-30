@@ -14,7 +14,8 @@ Score = Annotated[float, Field(allow_inf_nan=False)]
 Scores = Annotated[
     Mapping[ScoreName, Score],
     AfterValidator(FrozenMap),
-    PlainSerializer(dict, return_type=dict[str, float]),
+    # The return type keeps the key pattern in the serialization-mode schema (FastAPI uses it).
+    PlainSerializer(dict, return_type=dict[ScoreName, Score]),
 ]
 # Not blank. A pattern (rather than strip + min_length) keeps the exported schema as strict.
 FeedbackItem = Annotated[str, StringConstraints(pattern=r"\S")]

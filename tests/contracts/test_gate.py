@@ -158,6 +158,12 @@ def test_gate_result_schema_is_as_strict_as_the_model() -> None:
     assert properties["feedback"]["items"]["pattern"] == r"\S"
 
 
+def test_gate_result_serialization_schema_keeps_the_score_names() -> None:
+    scores = GateResult.model_json_schema(mode="serialization")["properties"]["scores"]
+
+    assert scores["patternProperties"] == {"^[a-z][a-z0-9_]*$": {"type": "number"}}
+
+
 def test_gate_result_documents_every_field() -> None:
     undocumented = [
         name for name, field in GateResult.model_fields.items() if not field.description
