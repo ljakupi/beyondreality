@@ -1,6 +1,6 @@
 """The Higgsfield live smoke test, capped at $0.50: one 720p still, then a 3 s clip from it.
 
-At the registry's prices that is $0.004 + 3 x $0.112 = $0.34. Before any paid call it asks
+At the registry's prices that is $0.006 + 3 x $0.0714 = $0.22. Before any paid call it asks
 Higgsfield's free `/estimate` endpoint (https://docs.higgsfield.ai/docs/concepts/
 billing-and-retention.md, read 2026-12-01) what a 720p and a 1080p still and a 3 s and a 15 s clip
 cost (the clip quotes use an uploaded placeholder keyframe). If any `models.yaml` price is lower,
@@ -14,6 +14,7 @@ higgsfield`), a funded balance, and FFmpeg on PATH (FFprobe reads the outputs). 
 is held to the lower of --budget-usd and SMOKE_CAP_USD by an in-memory ledger.
 """
 
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -48,6 +49,8 @@ WIDTH, HEIGHT = 1280, 720
 CLIP_SECONDS = 3
 QUOTED_SIZES = ((WIDTH, HEIGHT), (1920, 1080))  # 720p and 1080p
 QUOTED_SECONDS = (CLIP_SECONDS, 15)
+# A per-second rate described in words, for clips requested with sound off.
+_SOUND_OFF_RATE = re.compile(r"per second.*?sound=off\):\s*\$([0-9]+(?:\.[0-9]+)?)", re.DOTALL)
 
 
 async def _estimate(
@@ -62,7 +65,16 @@ async def _estimate(
             headers={AUTH_HEADER: auth.reveal()},
         )
     )
-    return Decimal(str(response.json()["usd"]))
+    answer = response.json()
+    if isinstance(answer, dict) and answer.get("usd") is not None:
+        return Decimal(str(answer["usd"]))
+    # Some endpoints describe their rate in words instead, e.g. Kling's (seen 2026-12-01):
+    # "... per second of output video at 720p: audio off (sound=off): $0.0714; audio on ...".
+    if isinstance(answer, dict) and answer.get("type") == "description" and isinstance(body, dict):
+        text = str(answer.get("pricing_description", ""))
+        if match := _SOUND_OFF_RATE.search(text):
+            return Decimal(match.group(1)) * int(body["duration"])
+    pytest.fail(f"/estimate/{spec.model_id} gave no usable price: {response.text[:800]}")
 
 
 async def test_live_higgsfield_makes_a_still_and_animates_it(

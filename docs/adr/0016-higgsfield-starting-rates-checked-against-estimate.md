@@ -37,8 +37,13 @@ published rates. Before it spends anything, `tests/providers/higgsfield/test_liv
 (free) about a 720p and a 1080p still (the production keyframe size) and a 3 s and a 15 s clip (the longest).
 It fails listing every registry price below its quote. Clips are requested with sound off, the cheaper setting.
 
-The first live run (2026-12-01) found Soul at $0.004 for a 720p still, not $0.0032, and the registry was
-corrected.
+The first live runs (2026-12-01) corrected the registry:
+- Soul is $0.004 a still at 720p and $0.006 at 1080p, not $0.0032. The registry holds $0.006, so a 720p
+  still is over-counted by $0.002.
+- Kling 3.0 standard is $0.0714 a second at 720p with sound off ($0.1071 with sound on), not $0.112.
+
+For Kling, `/estimate` answers with a `pricing_description` in words instead of a `usd` figure. The test reads
+the sound-off rate from that text, and fails showing the text if the wording changes.
 
 ## Consequences
 
