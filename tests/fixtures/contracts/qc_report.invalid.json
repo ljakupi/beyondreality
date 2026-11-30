@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "master_sha256": "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c",
+  "checks": [
+    {
+      "name": "transcript_diff",
+      "passed": true,
+      "details": "Word error rate 1.2%."
+    },
+    {
+      "name": "frame_review",
+      "passed": true,
+      "details": "sh4 shows a watermark in the lower right corner."
+    }
+  ],
+  "flagged_shot_ids": [
+    "sh4"
+  ],
+  "ai_disclosure": true
+}

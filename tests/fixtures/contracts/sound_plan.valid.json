@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "music": [
+    {
+      "id": "m1",
+      "at_s": 0,
+      "duration_s": 45.0,
+      "prompt": "Slow ambient synth, awe, no drums"
+    },
+    {
+      "id": "m2",
+      "at_s": 45.0,
+      "duration_s": 45.0,
+      "prompt": "Warm strings, rising"
+    }
+  ],
+  "sfx": [
+    {
+      "id": "x1",
+      "shot_id": "sh3",
+      "offset_s": 0.5,
+      "duration_s": 2.0,
+      "prompt": "Ice cracking in vacuum"
+    }
+  ]
+}

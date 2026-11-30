@@ -7,6 +7,7 @@ from typing import Annotated, Any, ClassVar, Literal, TypeVar, get_args, get_ori
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     GetCoreSchemaHandler,
     GetJsonSchemaHandler,
     StringConstraints,
@@ -24,6 +25,19 @@ SnakeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 # The id of an item that other items, or other artifacts, refer to, such as `c1` or `ch2-l3`.
 ItemId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")]
+# A length of time in seconds: finite and above zero.
+Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+# A point on a timeline, in seconds from its start.
+Timestamp = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+# How far apart two computed times may be and still count as the same instant. Sums of floats
+# drift (0.1 + 0.2 > 0.3), so checks that compare a computed end with a start allow this much.
+TIME_TOLERANCE_S = 1e-6
+# A SHA-256 digest as 64 lowercase hex characters.
+Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+# A relative path with `/` separators. Every segment starts with a letter, digit or underscore,
+# which rules out absolute paths, `..`, empty segments and hidden files.
+PATH_SEGMENT = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
+RelativePath = Annotated[str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}$")]
 
 
 def duplicates[T: Hashable](values: Iterable[T]) -> tuple[T, ...]:

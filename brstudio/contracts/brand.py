@@ -6,13 +6,20 @@ from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from brstudio.contracts.base import Artifact, ContractModel, FrozenMapping, NonBlank, SnakeName
+from brstudio.contracts.base import (
+    PATH_SEGMENT,
+    Artifact,
+    ContractModel,
+    FrozenMapping,
+    NonBlank,
+    SnakeName,
+)
 
-# Relative paths, resolved against the bible's own folder. Every segment starts with a letter,
-# digit or underscore, which rules out absolute paths, `..` and hidden files.
-_SEGMENT = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
-LutPath = Annotated[str, StringConstraints(pattern=rf"^({_SEGMENT}/)*{_SEGMENT}\.cube$")]
-FontPath = Annotated[str, StringConstraints(pattern=rf"^({_SEGMENT}/)*{_SEGMENT}\.(ttf|otf)$")]
+# Relative paths, resolved against the bible's own folder (see PATH_SEGMENT for the rules).
+LutPath = Annotated[str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}\.cube$")]
+FontPath = Annotated[
+    str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}\.(ttf|otf)$")
+]
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 # A 20-character ElevenLabs voice id, or `placeholder-…` until the voice is chosen.
 VoiceId = Annotated[str, StringConstraints(pattern=r"^(placeholder-[a-z0-9-]+|[A-Za-z0-9]{20})$")]

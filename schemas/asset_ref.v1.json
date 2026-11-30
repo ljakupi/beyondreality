@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MediaKind": {
+      "description": "What a media file holds.",
+      "enum": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "title": "MediaKind",
+      "type": "string"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "A frame size in pixels.",
+      "properties": {
+        "width": {
+          "description": "Width in pixels.",
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "description": "Height in pixels.",
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One generated or derived media file in a production's library.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "media": {
+      "$ref": "#/$defs/MediaKind",
+      "description": "Whether the file is an image, a video or audio."
+    },
+    "path": {
+      "description": "Where the file is, relative to the production's library folder.",
+      "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$",
+      "title": "Path",
+      "type": "string"
+    },
+    "sha256": {
+      "description": "The file's SHA-256, as 64 lowercase hex characters.",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "duration_s": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Length in seconds for video and audio; null for an image.",
+      "title": "Duration S"
+    },
+    "resolution": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Resolution"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Frame size for an image or a video; null for audio."
+    },
+    "fps": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 240,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Frames per second for a video; else null.",
+      "title": "Fps"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The provider that generated the file, or null when our own code made it.",
+      "title": "Provider"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The provider's model that generated the file, or null when provider is null.",
+      "title": "Model"
+    }
+  },
+  "required": [
+    "schema_version",
+    "media",
+    "path",
+    "sha256",
+    "duration_s",
+    "resolution",
+    "fps",
+    "provider",
+    "model"
+  ],
+  "title": "AssetRef",
+  "type": "object"
+}

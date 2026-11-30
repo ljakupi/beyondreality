@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "MusicCue": {
+      "additionalProperties": false,
+      "description": "A music bed under part of the film.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the plan, such as m1.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "at_s": {
+          "description": "Where the bed starts on the film's timeline, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long the bed plays, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "The music to generate: genre, mood, instruments and tempo. No lyrics.",
+          "pattern": "\\S",
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "at_s",
+        "duration_s",
+        "prompt"
+      ],
+      "title": "MusicCue",
+      "type": "object"
+    },
+    "SfxCue": {
+      "additionalProperties": false,
+      "description": "A short sound effect tied to a shot.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the plan, such as x4.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "shot_id": {
+          "description": "The id of the storyboard shot the effect plays in.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Shot Id",
+          "type": "string"
+        },
+        "offset_s": {
+          "description": "Where the effect starts, in seconds into the shot.",
+          "minimum": 0,
+          "title": "Offset S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long the effect lasts, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "The sound to generate, in a few concrete words.",
+          "pattern": "\\S",
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "shot_id",
+        "offset_s",
+        "duration_s",
+        "prompt"
+      ],
+      "title": "SfxCue",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Every music and sound-effect cue of a production.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "music": {
+      "description": "Music beds in timeline order, without overlaps.",
+      "items": {
+        "$ref": "#/$defs/MusicCue"
+      },
+      "minItems": 1,
+      "title": "Music",
+      "type": "array"
+    },
+    "sfx": {
+      "description": "Sound effects; empty when the film needs none.",
+      "items": {
+        "$ref": "#/$defs/SfxCue"
+      },
+      "title": "Sfx",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "music",
+    "sfx"
+  ],
+  "title": "SoundPlan",
+  "type": "object"
+}

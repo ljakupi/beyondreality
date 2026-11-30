@@ -3,21 +3,31 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from brstudio.contracts.alignment import Alignment
+from brstudio.contracts.asset import AssetRef
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.fact_check import FactCheckReport
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.packaging import Packaging
+from brstudio.contracts.qc import QCReport
 from brstudio.contracts.research import Dossier
 from brstudio.contracts.script import Script
+from brstudio.contracts.sound import SoundPlan
+from brstudio.contracts.storyboard import Storyboard
 
 _MODELS: tuple[type[Artifact], ...] = (
+    Alignment,
+    AssetRef,
     BrandBible,
     Dossier,
     FactCheckReport,
     GateResult,
     Packaging,
+    QCReport,
     Script,
+    SoundPlan,
+    Storyboard,
 )
 
 ARTIFACTS: Mapping[str, type[Artifact]] = MappingProxyType({m.kind: m for m in _MODELS})

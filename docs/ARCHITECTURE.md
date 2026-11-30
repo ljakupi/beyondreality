@@ -146,6 +146,44 @@ and in this section together.
     - It also holds exactly 3 `thumbnail_concepts` with distinct ideas, each an `idea`, an `overlay_text` (or null)
       and the brand `palette` roles it uses.
     - Titles, tags and thumbnail ideas count as the same when they differ only in case or spacing.
+- The media artifacts (#11). As with the text artifacts, each checks only itself. These checks belong to the gates:
+  provider clip limits (#24), the 10% hero cap (#45), narration within ±5% of the storyboard (#25), shot line ids
+  that exist in the script, and assets that exist with matching hashes (#28).
+  - Shared types in `base.py`:
+    - `Seconds` (finite, > 0) and `Timestamp` (finite, ≥ 0)
+    - `Sha256` (64 lowercase hex characters)
+    - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
+    - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
+  - `storyboard.py`: `Storyboard` 1.0 (stage 6) holds `scenes`, each made of `shots`.
+    - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt`, `negative_prompt` (or null), a
+      `camera_move` (a `CameraMove` enum), `atmosphere` and a `tier` (`ShotTier`: hero, motion, still).
+    - Scene and shot ids are unique.
+    - Reading every shot's `line_ids` in screen order, a line repeats only while it's still being heard: narration
+      is heard once and in order, so nothing returns to a line once the next one has started, within a shot or
+      across shots. A line may span several shots, across a scene boundary.
+    - The read-only properties are `shots` and `duration_s`.
+  - `alignment.py`: `Alignment` 1.0 (stage 7) covers one narration audio file: its `duration_s` and its `words`.
+    - Each word has `text`, `start_s`, `end_s` and the `line_id` it belongs to. The narration stage assigns line ids
+      once, so retiming (#25), captions (#49) and the transcript diff (#54) don't have to match text again.
+    - Words run in order without overlapping, and the last one ends within the audio (give or take
+      `TIME_TOLERANCE_S`, since the audio's duration is measured separately). A line's words are consecutive.
+    - Provider adapters tidy raw alignments to meet these rules.
+    - `line_spans` maps each line to its (start, end).
+  - `asset.py`: `AssetRef` 1.0 records one media file. It holds `media` (a `MediaKind`: image, video or audio; it
+    isn't called `kind`, because `kind` is the artifact's registry key), a library-relative `path`, `sha256`,
+    `duration_s`, `resolution` {width, height}, `fps`, `provider` and `model`.
+    - Each kind of media sets exactly its own fields: an image has a resolution, a video has a duration, a
+      resolution and an fps, and audio has a duration. The other fields are null.
+    - `provider` and `model` are both null for files our own code makes.
+  - `sound.py`: `SoundPlan` 1.0 (stage 9) holds the production's `music` cues (at least 1) and `sfx` cues.
+    - A `MusicCue` has an `id`, `at_s`, `duration_s` and a `prompt`. An `SfxCue` has an `id`, `shot_id`, `offset_s`,
+      `duration_s` and a `prompt`.
+    - Cue ids are unique across both lists, and music beds run in order without overlapping.
+    - It's one artifact rather than one per cue, so a production has a single sound plan.
+  - `qc.py`: `QCReport` 1.0 (stage 12) holds `master_sha256` (the render that was checked), `checks` (a snake_case
+    `name`, `passed` and `details`), `flagged_shot_ids` and `ai_disclosure`.
+    - Check names and flagged ids are unique, and flagged shots need at least one failed check.
+    - `failed` lists the failed checks. `passed` is true only when none failed and the disclosure is set.
 - `gate.py`: `GateResult` 1.0, the verdict every gate returns.
   - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
   - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to
@@ -160,7 +198,8 @@ and in this section together.
 - `br validate <kind> <file>` checks a JSON file against the model, which is the source of truth.
   - It exits 0 when the file is valid, and 1 with one `  - where: what` line per problem when it isn't.
   - An unknown kind or a missing file is a usage error (exit 2). It needs no settings.
-- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`, and a test checks both.
+- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`. A test checks both, and
+  `INVALID_BECAUSE` in `tests/contracts/test_fixtures.py` names every problem the invalid fixture must report.
 - How versions change (minor for additive fields, major plus an ADR for breaking ones) is in `.claude/rules/contracts.md`.
 
 ## Brand bible
