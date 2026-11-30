@@ -35,6 +35,9 @@ from brstudio.providers.elevenlabs.common import ElevenLabsConfig
 from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.fakes import fake_providers
+from brstudio.providers.higgsfield.common import HiggsfieldConfig
+from brstudio.providers.higgsfield.image import HiggsfieldImage
+from brstudio.providers.higgsfield.video import HiggsfieldVideo
 from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender
@@ -77,7 +80,7 @@ type Factory[T] = Callable[[ProviderContext], T]
 
 @dataclass(frozen=True, slots=True)
 class RealAdapters:
-    """A factory per capability for the real adapters. Each vendor issue (#16-#20) adds its own."""
+    """A factory per capability for the real adapters (#16-#20). A test can leave one out."""
 
     text: Factory[TextLLM] | None = None
     critic: Factory[Critic] | None = None
@@ -158,8 +161,31 @@ def elevenlabs_sfx(context: ProviderContext) -> ElevenLabsSfx:
     )
 
 
-# The adapters that exist today. Online runs need every capability, so until #20 lands only
-# offline runs work.
+def higgsfield_image(context: ProviderContext) -> HiggsfieldImage:
+    """The Higgsfield ImageGenerator (#20). Its stills go into the run's blob cache."""
+    return HiggsfieldImage(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.HIGGSFIELD),
+        cache=context.cache,
+        config=HiggsfieldConfig(registry=context.registry),
+    )
+
+
+def higgsfield_video(context: ProviderContext) -> HiggsfieldVideo:
+    """The Higgsfield VideoGenerator (#20). Its clips go into the run's blob cache."""
+    return HiggsfieldVideo(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.HIGGSFIELD),
+        cache=context.cache,
+        config=HiggsfieldConfig(registry=context.registry),
+    )
+
+
+# A real adapter for every capability, so online runs can build all of them.
 REAL_ADAPTERS = RealAdapters(
     text=openai_text,
     critic=anthropic_critic,
@@ -167,6 +193,8 @@ REAL_ADAPTERS = RealAdapters(
     aligner=elevenlabs_aligner,
     music=elevenlabs_music,
     sfx=elevenlabs_sfx,
+    image=higgsfield_image,
+    video=higgsfield_video,
 )
 
 
@@ -188,8 +216,7 @@ def build_providers(
     missing = [f.name for f in fields(real) if getattr(real, f.name) is None]
     if missing:
         raise ProviderUnavailableError(
-            f"no real adapter yet for: {', '.join(missing)}. "
-            "They arrive with issue #20; until then run with --offline."
+            f"no real adapter for: {', '.join(missing)}; run with --offline instead"
         )
     if services is None:
         raise ProviderUnavailableError(
