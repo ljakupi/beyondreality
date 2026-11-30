@@ -234,3 +234,29 @@ def test_cache_files_a_changing_source_under_the_hash_of_what_it_stored(
 
     monkeypatch.undo()
     assert cache.blob_path(digest, verify=True) is not None
+
+
+def test_cache_storing_a_file_again_keeps_the_intact_blob_in_place(
+    cache: ResponseCache, tmp_path: Path
+) -> None:
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"clip bytes")
+    digest = cache.put_blob_file(source)
+    path = cache.blob_path(digest)
+    assert path is not None
+    inode = path.stat().st_ino
+
+    cache.put_blob_file(source)
+
+    assert path.stat().st_ino == inode  # hard links to the blob stay shared
+
+
+def test_cache_storing_bytes_again_keeps_the_intact_blob_in_place(cache: ResponseCache) -> None:
+    digest = cache.put_blob(b"same")
+    path = cache.blob_path(digest)
+    assert path is not None
+    inode = path.stat().st_ino
+
+    cache.put_blob(b"same")
+
+    assert path.stat().st_ino == inode

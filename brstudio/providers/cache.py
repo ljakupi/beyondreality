@@ -51,10 +51,12 @@ class ResponseCache:
     def put_blob(self, data: bytes) -> str:
         """Store `data` and return its SHA-256, which is also its key.
 
-        An existing entry is replaced, so storing the bytes again repairs a damaged copy.
+        An intact existing entry is kept in place, so hard links to it stay shared; a damaged
+        one is replaced, so storing the bytes again repairs it.
         """
         digest = sha256_hex(data)
-        _atomic_write(self._blob_path(digest), lambda file: file.write(data))
+        if not self._intact(digest):
+            _atomic_write(self._blob_path(digest), lambda file: file.write(data))
         return digest
 
     def put_blob_file(self, source: Path) -> str:
@@ -62,6 +64,7 @@ class ResponseCache:
 
         The file is hashed while it's copied, in one pass, so a source that changes during the
         copy (a download still being written) is still filed under the hash of the bytes kept.
+        As with `put_blob`, an intact existing entry is kept and a damaged one replaced.
         """
         staging = self.root / "blobs"
         digest = hashlib.sha256()
@@ -74,6 +77,9 @@ class ResponseCache:
 
         temp = _write_temp(staging, copy)
         try:
+            if self._intact(digest.hexdigest()):
+                temp.unlink()
+                return digest.hexdigest()
             path = self._blob_path(digest.hexdigest())
             path.parent.mkdir(parents=True, exist_ok=True)
             os.replace(temp, path)
@@ -81,6 +87,11 @@ class ResponseCache:
             temp.unlink(missing_ok=True)
             raise
         return digest.hexdigest()
+
+    def _intact(self, digest: str) -> bool:
+        """Whether the blob for `digest` exists and still hashes to it."""
+        path = self._blob_path(digest)
+        return path.is_file() and sha256_file(path) == digest
 
     def blob_path(self, digest: str, *, verify: bool = False) -> Path | None:
         """Where the blob with this SHA-256 is, or None. `verify` re-hashes the file first.
