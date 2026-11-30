@@ -2,10 +2,12 @@
 
 import json
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from vcr.request import Request
+from vcr.serializers import yamlserializer
 
 from tests.providers.cassettes import (
     CASSETTES,
@@ -14,21 +16,26 @@ from tests.providers.cassettes import (
     cassette_vcr,
 )
 
-_FILES = sorted(CASSETTES.rglob("*.json"))
+_FILES = sorted([*CASSETTES.rglob("*.json"), *CASSETTES.rglob("*.yaml")])
 
 
 def _id(path: Path) -> str:
     return path.relative_to(CASSETTES).as_posix()
 
 
-@pytest.mark.parametrize("vendor", ["openai", "anthropic"])
+def _load(path: Path) -> Any:  # a cassette is free-form JSON or YAML
+    text = path.read_text(encoding="utf-8")
+    return json.loads(text) if path.suffix == ".json" else yamlserializer.deserialize(text)
+
+
+@pytest.mark.parametrize("vendor", ["openai", "anthropic", "elevenlabs"])
 def test_cassettes_exist_for(vendor: str) -> None:
     assert [p for p in _FILES if p.parent.name == vendor]
 
 
 @pytest.mark.parametrize("path", _FILES, ids=_id)
 def test_cassette_has_no_key_headers(path: Path) -> None:
-    cassette = json.loads(path.read_text(encoding="utf-8"))
+    cassette = _load(path)
 
     for interaction in cassette["interactions"]:
         for side in ("request", "response"):
@@ -38,7 +45,7 @@ def test_cassette_has_no_key_headers(path: Path) -> None:
 
 @pytest.mark.parametrize("path", _FILES, ids=_id)
 def test_cassette_has_no_key_in_a_query_string(path: Path) -> None:
-    cassette = json.loads(path.read_text(encoding="utf-8"))
+    cassette = _load(path)
 
     for interaction in cassette["interactions"]:
         query = dict(parse_qsl(urlsplit(interaction["request"]["uri"]).query))
@@ -58,6 +65,22 @@ def test_cassette_vcr_strips_keys_from_a_request_before_recording_openai() -> No
 
     assert {name.lower() for name in kept.headers} == {"accept"}
     assert kept.query == [("model", "x")]
+
+
+def test_cassette_vcr_strips_keys_from_a_request_before_recording_elevenlabs() -> None:
+    before_record = cassette_vcr("elevenlabs", serializer="yaml").get_merged_config()[
+        "before_record_request"
+    ]
+    request = Request(
+        "POST",
+        "https://api.elevenlabs.io/v1/forced-alignment",
+        b"--b--",
+        {"xi-api-key": "k1", "Content-Type": "multipart/form-data; boundary=b"},
+    )
+
+    kept = before_record(request)
+
+    assert {name.lower() for name in kept.headers} == {"content-type"}
 
 
 def test_cassette_vcr_never_records() -> None:
