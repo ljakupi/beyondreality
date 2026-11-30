@@ -2,7 +2,9 @@ import asyncio
 import json
 import shutil
 import subprocess
+from dataclasses import fields
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -10,7 +12,9 @@ from typer.testing import CliRunner
 from brstudio.cli import app
 from brstudio.config.settings import Settings
 from brstudio.demo import DEMO_FILES, DemoResult, run_offline_demo
+from brstudio.errors import FakeProviderError
 from brstudio.hashing import sha256_file
+from brstudio.providers.factory import ProviderContext, RealAdapters
 
 pytestmark = [
     pytest.mark.integration,
@@ -85,3 +89,26 @@ def test_cli_demo_prints_the_folder_and_its_files(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert str(tmp_path / "_demos" / "0001-offline-demo") in result.stdout
     assert "video/clip.mp4" in result.stdout
+
+
+def _never(context: ProviderContext) -> Any:  # Any: stands in for every capability's adapter
+    raise AssertionError("br demo built a real adapter")
+
+
+async def test_run_offline_demo_never_builds_a_real_adapter(tmp_path: Path) -> None:
+    every_adapter = RealAdapters(**{field.name: _never for field in fields(RealAdapters)})
+
+    result = await run_offline_demo(_online_settings(tmp_path), real=every_adapter)
+
+    assert result.folder.is_dir()
+
+
+async def test_run_offline_demo_leaves_no_folder_when_ffmpeg_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
+
+    with pytest.raises(FakeProviderError, match="not found"):
+        await run_offline_demo(_online_settings(tmp_path / "library"))
+
+    assert not (tmp_path / "library" / "_demos").exists()

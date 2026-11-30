@@ -13,9 +13,13 @@ import re
 import shutil
 from pathlib import Path
 
+from brstudio.errors import LibraryError
+
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _NUMBERED = re.compile(r"^(\d{4,})-")
 _LOCK_FILE = ".numbering.lock"
+# Errors that mean "no hard link here" (another disk, or a filesystem without them): copy instead.
+_LINK_UNSUPPORTED = {errno.EXDEV, errno.EPERM, errno.EMLINK, errno.ENOTSUP}
 
 
 def create_numbered_folder(parent: Path, slug: str) -> Path:
@@ -25,7 +29,7 @@ def create_numbered_folder(parent: Path, slug: str) -> Path:
     scan and the mkdir happen under an exclusive lock on a file in `parent`.
     """
     if not SLUG.fullmatch(slug):
-        raise ValueError(f"slug must be lowercase words joined by single hyphens, got {slug!r}")
+        raise LibraryError(f"slug must be lowercase words joined by single hyphens, got {slug!r}")
     parent.mkdir(parents=True, exist_ok=True)
     with (parent / _LOCK_FILE).open("a") as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
@@ -39,15 +43,18 @@ def create_numbered_folder(parent: Path, slug: str) -> Path:
 
 def link_into(blob: Path, target: Path) -> Path:
     """Give `blob` a readable name at `target`: a hard link, or a copy across disks."""
-    target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
-        raise FileExistsError(errno.EEXIST, "won't replace an existing file", str(target))
+        raise LibraryError(f"{target} already exists; library files are never replaced")
     try:
-        os.link(blob, target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(blob, target)
+        except OSError as error:
+            if error.errno not in _LINK_UNSUPPORTED:
+                raise
+            shutil.copy2(blob, target)
     except OSError as error:
-        if error.errno not in {errno.EXDEV, errno.EPERM, errno.EMLINK, errno.ENOTSUP}:
-            raise
-        shutil.copy2(blob, target)
+        raise LibraryError(f"can't put {blob.name} at {target}: {error.strerror}") from error
     return target
 
 

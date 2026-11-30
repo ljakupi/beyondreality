@@ -49,7 +49,9 @@ The user chose option 1 with `NNNN-<slug>` naming.
 - Bad / accepted costs:
   - The number comes from the folder, not from the database. #22 has to keep the folder number and the production
     row in step, for example by storing the folder name on the row.
-  - Hard links share bytes, so editing a linked file in place would also change the cached blob. The tools only
-    ever read these files.
+  - Hard links share bytes, so editing a linked file in place would also change the cached blob. Blobs are stored
+    read-only (0444) to prevent that. You can still delete them, and a tool that writes a new file and renames it
+    into place is unaffected.
+  - Repairing a damaged blob writes a new file. Folders that linked the damaged copy keep the damaged bytes.
   - Deleting a video folder doesn't free disk space while the blob is still in `_cache`.
 - Revisit when: the library moves to external storage. Archiving a production should then copy its files out.

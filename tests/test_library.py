@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from brstudio.errors import LibraryError
 from brstudio.library import create_numbered_folder, link_into
 
 
@@ -32,7 +33,7 @@ def test_create_numbered_folder_counts_across_slugs(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("slug", ["", "Rings", "a b", "../up", "a/b", "-a", "a-", "a--b"])
 def test_create_numbered_folder_rejects_a_bad_slug(tmp_path: Path, slug: str) -> None:
-    with pytest.raises(ValueError, match="slug"):
+    with pytest.raises(LibraryError, match="slug"):
         create_numbered_folder(tmp_path, slug)
 
 
@@ -78,5 +79,20 @@ def test_link_into_refuses_to_replace_a_file(tmp_path: Path) -> None:
     blob.write_bytes(b"new")
     target.write_bytes(b"old")
 
-    with pytest.raises(FileExistsError):
+    with pytest.raises(LibraryError, match="already exists"):
         link_into(blob, target)
+
+
+def test_link_into_reports_a_failed_copy_as_a_library_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    blob = tmp_path / "blob"
+    blob.write_bytes(b"clip")
+
+    def no_space(src: object, dst: object) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "link", no_space)
+
+    with pytest.raises(LibraryError, match="No space left"):
+        link_into(blob, tmp_path / "out" / "clip.mp4")

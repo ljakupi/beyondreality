@@ -5,6 +5,7 @@ files linked from the shared cache and a `manifest.json` that lists them with th
 """
 
 import json
+import shutil
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -26,7 +27,7 @@ from brstudio.providers.base import (
     TextRequest,
     VideoRequest,
 )
-from brstudio.providers.factory import build_providers
+from brstudio.providers.factory import REAL_ADAPTERS, RealAdapters, build_providers
 
 DEMOS_DIR = "_demos"
 DEMO_SLUG = "offline-demo"
@@ -53,18 +54,25 @@ class DemoResult:
     files: tuple[Path, ...]
 
 
-async def run_offline_demo(settings: Settings) -> DemoResult:
-    """Run each fake provider once and save the results; always offline, whatever the settings."""
+async def run_offline_demo(settings: Settings, *, real: RealAdapters = REAL_ADAPTERS) -> DemoResult:
+    """Run each fake provider once and save the results; always offline, whatever the settings.
+
+    `real` is only there so a test can prove the real adapters are never built.
+    """
     offline = settings.model_copy(update={"offline": True})
-    providers = build_providers(offline)
+    providers = build_providers(offline, real=real)
+    media = await _make_media(providers)  # before the folder, so a failure leaves no empty one
     folder = create_numbered_folder(offline.library_root / DEMOS_DIR, DEMO_SLUG)
-    media = await _make_media(providers)
-    await _write_documents(providers, folder, media["audio/narration.wav"])
-    for name, item in media.items():
-        link_into(item.path, folder / name)
-    files = [folder / name for name in DEMO_FILES if name != "manifest.json"]
-    manifest = folder / "manifest.json"
-    manifest.write_text(json.dumps(_manifest(folder, files), indent=2) + "\n")
+    try:
+        await _write_documents(providers, folder, media["audio/narration.wav"])
+        for name, item in media.items():
+            link_into(item.path, folder / name)
+        files = [folder / name for name in DEMO_FILES if name != "manifest.json"]
+        manifest = folder / "manifest.json"
+        _write(manifest, json.dumps(_manifest(folder, files), indent=2))
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return DemoResult(folder, (*files, manifest))
 
 
@@ -86,14 +94,18 @@ async def _make_media(providers: Providers) -> dict[str, GeneratedMedia]:
 async def _write_documents(providers: Providers, folder: Path, narration: GeneratedMedia) -> None:
     """The text outputs: free text, a script, a storyboard and the narration's word timings."""
     ask = TextRequest("script_writer", (Message("user", "Write a teaser about rings"),))
-    (folder / "text.txt").write_text((await providers.text.generate(ask)).text + "\n")
+    _write(folder / "text.txt", (await providers.text.generate(ask)).text)
     for name, schema in (("script.json", Script), ("storyboard.json", Storyboard)):
         value = (await providers.text.generate_structured(ask, schema)).value
-        (folder / name).write_text(value.model_dump_json(indent=2) + "\n")
+        _write(folder / name, value.model_dump_json(indent=2))
     words = await providers.aligner.align(AlignRequest("aligner", narration.path, NARRATION))
     timings = [{"text": w.text, "start_s": w.start_s, "end_s": w.end_s} for w in words.words]
     alignment = {"audio": "audio/narration.wav", "words": timings}
-    (folder / "alignment.json").write_text(json.dumps(alignment, indent=2) + "\n")
+    _write(folder / "alignment.json", json.dumps(alignment, indent=2))
+
+
+def _write(path: Path, text: str) -> None:
+    path.write_text(text + "\n", encoding="utf-8")
 
 
 def _manifest(folder: Path, files: list[Path]) -> dict[str, object]:

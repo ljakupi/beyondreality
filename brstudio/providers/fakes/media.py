@@ -73,8 +73,8 @@ class MediaMaker:
         width, height = VIDEO_SIZE
         source = f"testsrc2=size={width}x{height}:rate={VIDEO_FPS}"
         frames = ("-frames:v", str(clip_frames(duration_s)))
-        # Slice threading keeps mpeg4 bit-exact from run to run on one machine, and it is 3x faster.
-        codec = ("-c:v", "mpeg4", "-q:v", "5", "-pix_fmt", "yuv420p")
+        # mpeg4 makes one slice per thread: a fixed count keeps the bytes the same on every machine.
+        codec = ("-c:v", "mpeg4", "-q:v", "5", "-pix_fmt", "yuv420p", "-threads", "8")
         return await self._make("clip.mp4", ("-f", "lavfi", "-i", source, *frames, *codec))
 
     async def tone(self, duration_s: float, frequency_hz: int) -> StoredMedia:
