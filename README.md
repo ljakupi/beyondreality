@@ -21,6 +21,9 @@ uv run br --version
 make check              # lint, format check, mypy --strict, offline tests
 ```
 
+The database tests need a local PostgreSQL 17 (they're skipped without one). Install it and create the dev database
+with [docs/setup.md](docs/setup.md).
+
 ## Configuration
 
 Settings come from `BR_*` environment variables, then a `.env` file in the working directory, then defaults.

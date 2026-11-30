@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     database_url: PostgresDsn = Field(
         default=PostgresDsn("postgresql+psycopg://localhost:5432/brstudio"),
+        # May carry a password: the one exception to Keychain-only secrets (ADR 0005).
+        # Never log it unmasked; use mask_url_password().
         description="PostgreSQL URL (psycopg 3 driver).",
     )
     library_root: Path = Field(default=Path("library"), description="Where generated media goes.")
