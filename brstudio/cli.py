@@ -18,7 +18,10 @@ from brstudio.logging import (
     resolve_log_options,
 )
 
-app = typer.Typer(name="br", no_args_is_help=True, add_completion=False)
+# Crash output never shows local variables: a frame's locals can hold an API key.
+app = typer.Typer(
+    name="br", no_args_is_help=True, add_completion=False, pretty_exceptions_show_locals=False
+)
 config_app = typer.Typer(help="Inspect the configuration.", no_args_is_help=True)
 app.add_typer(config_app, name="config")
 secrets_app = typer.Typer(

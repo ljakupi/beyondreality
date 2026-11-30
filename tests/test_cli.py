@@ -197,3 +197,7 @@ def test_cli_secrets_reports_a_keychain_failure_without_a_traceback() -> None:
     assert result.exit_code == 1
     assert "Keychain" in result.stderr
     assert "Traceback" not in result.output
+
+
+def test_cli_crash_output_never_shows_local_variables() -> None:
+    assert app.pretty_exceptions_show_locals is False
