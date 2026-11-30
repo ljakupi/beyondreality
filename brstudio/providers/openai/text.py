@@ -41,6 +41,10 @@ PROVIDER: Final = Provider.OPENAI
 # reservation stays modest. A stage that needs more output asks for it.
 DEFAULT_MAX_OUTPUT_TOKENS: Final = 32_000
 DEFAULT_MAX_WEB_SEARCHES: Final = 5
+# Reasoning and web search can take minutes. A shorter read timeout would make the sender retry
+# a call OpenAI is still working on (and may bill), so every request sets its own.
+DEFAULT_TIMEOUT_S: Final = 600.0
+CONNECT_TIMEOUT_S: Final = 10.0
 
 type Check = Callable[[str], tuple[str, ...]]
 
@@ -53,10 +57,15 @@ class OpenAIConfig:
     base_url: str = API_BASE
     max_web_searches: int = DEFAULT_MAX_WEB_SEARCHES
     default_max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+    timeout_s: float = DEFAULT_TIMEOUT_S
 
 
 class OpenAIText:
-    """A TextLLM backed by OpenAI. Models are registry keys whose provider is `openai`."""
+    """A TextLLM backed by OpenAI. Models are registry keys whose provider is `openai`.
+
+    The key is read from the Keychain before every call, cached or not, so that a missing key
+    fails before the pipeline reserves budget rather than leaving a failed row.
+    """
 
     def __init__(
         self,
@@ -73,6 +82,7 @@ class OpenAIText:
         self._sender = sender
         self._config = config
         self._url = f"{config.base_url.rstrip('/')}/responses"
+        self._timeout = httpx.Timeout(config.timeout_s, connect=CONNECT_TIMEOUT_S).as_dict()
 
     async def generate(self, request: TextRequest) -> TextResult:
         """Free text, with the web sources it cited when `request.web_search` is set."""
@@ -93,7 +103,7 @@ class OpenAIText:
         try:
             value = schema.model_validate_json(reply.text)
         except ValidationError as error:  # only a cache entry from older code can get here
-            raise _output_error(tuple(validation_problems(error)), None) from error
+            raise _output_error(tuple(validation_problems(error)), None) from error  # cost $0
         return StructuredResult(value, receipt, reply.citation_list())
 
     async def _respond(
@@ -122,7 +132,15 @@ class OpenAIText:
             return await self._send(spec, body, key, check)
 
         result = await self._pipeline.run(call, send)
-        return Reply.model_validate(result.response), result.receipt
+        try:
+            reply = Reply.model_validate(result.response)
+        except ValidationError as error:  # a cache entry written by an older adapter
+            raise ProviderResponseError(
+                f"openai: cache entry {result.receipt.request_hash} isn't a reply this adapter "
+                "can read; remove it to ask again",
+                provider=PROVIDER.value,
+            ) from error
+        return reply, result.receipt
 
     async def _send(self, spec: ModelSpec, body: Body, key: Secret, check: Check) -> CallOutcome:
         """POST the request; parse, cost and check the answer before the pipeline caches it."""
@@ -132,6 +150,7 @@ class OpenAIText:
                 self._url,
                 json=body,
                 headers={"Authorization": f"Bearer {key.reveal()}"},
+                extensions={"timeout": self._timeout},
             )
         )
         try:

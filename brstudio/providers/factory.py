@@ -125,7 +125,8 @@ def build_providers(
         raise ProviderUnavailableError(
             "real providers need the run's services (call ledger, HTTP client, Keychain)"
         )
-    context = ProviderContext(settings, cache, services, registry or load_models())
+    models = registry if registry is not None else load_models()
+    context = ProviderContext(settings, cache, services, models)
     return Providers(
         text=_build(real.text, context),
         critic=_build(real.critic, context),

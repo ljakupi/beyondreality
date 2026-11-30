@@ -24,7 +24,12 @@ from brstudio.errors import (
 )
 from brstudio.providers.base import Citation, Message, TextRequest
 from brstudio.providers.cache import ResponseCache
-from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
+from brstudio.providers.openai.text import (
+    CONNECT_TIMEOUT_S,
+    DEFAULT_TIMEOUT_S,
+    OpenAIConfig,
+    OpenAIText,
+)
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender, RetryPolicy
 from tests.fakes.call_ledger import InMemoryCallLedger, Row
@@ -429,3 +434,45 @@ async def test_a_request_the_cassette_does_not_hold_fails_instead_of_reaching_th
 
     with VCR.use_cassette("text_plain.json"), unknown:
         await harness.adapter().generate(_request("A different question?"))
+
+
+# --- review follow-ups: timeouts and stale cache entries ------------------------------------
+
+
+async def test_each_request_carries_the_configured_read_timeout(harness: Harness) -> None:
+    vendor = Vendor(_ok())
+
+    await harness.adapter(vendor.transport()).generate(_request())
+
+    timeout = vendor.requests[0].extensions["timeout"]
+    assert (timeout["read"], timeout["connect"]) == (DEFAULT_TIMEOUT_S, CONNECT_TIMEOUT_S)
+
+
+async def _seed_cache(harness: Harness, request: TextRequest, schema: type[BaseModel]) -> str:
+    """Run one call so its request hash is known, then return that hash."""
+    vendor = Vendor(_ok('{"planet": "Saturn", "ring_count": 7}'))
+    result = await harness.adapter(vendor.transport()).generate_structured(request, schema)
+    return result.receipt.request_hash
+
+
+async def test_a_cached_answer_that_fails_the_schema_raises_without_a_call(
+    harness: Harness,
+) -> None:
+    key = await _seed_cache(harness, _request(), RingFacts)
+    stale = harness.cache.get_json(key)
+    assert isinstance(stale, dict)
+    harness.cache.put_json(key, {**stale, "text": '{"planet": "Saturn"}'})
+    vendor = Vendor()
+
+    with pytest.raises(ModelOutputError, match="ring_count") as caught:
+        await harness.adapter(vendor.transport()).generate_structured(_request(), RingFacts)
+
+    assert (caught.value.cost_usd, vendor.requests) == (None, [])
+
+
+async def test_a_cache_entry_of_another_shape_raises_a_typed_error(harness: Harness) -> None:
+    key = await _seed_cache(harness, _request(), RingFacts)
+    harness.cache.put_json(key, {"answer": "from an older adapter"})
+
+    with pytest.raises(ProviderResponseError, match=key):
+        await harness.adapter(Vendor().transport()).generate_structured(_request(), RingFacts)
