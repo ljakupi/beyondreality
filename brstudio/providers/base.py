@@ -1,0 +1,257 @@
+"""What stages can ask providers for: one protocol per capability, with its request and result.
+
+Stages depend on these protocols, never on a vendor adapter, so a vendor can be swapped (or
+faked, #15) without touching a stage. Every adapter method runs its calls through the
+CallPipeline, so each result carries a CallReceipt saying what it cost. Generated media also
+carries the provider terms it was made under, for the stage to capture into `licences`.
+
+Models are named by registry key (`model_key`, from `models.yaml`), never by vendor id.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Literal, Protocol
+
+from pydantic import BaseModel
+
+from brstudio.providers.calls import CallReceipt
+from brstudio.providers.licences import LicenceTerms
+
+type Role = Literal["system", "user", "assistant"]
+
+
+def _require(condition: bool, problem: str) -> None:
+    if not condition:
+        raise ValueError(problem)
+
+
+@dataclass(frozen=True, slots=True)
+class Message:
+    """One turn of a conversation with a language model."""
+
+    role: Role
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
+class TextRequest:
+    """A language-model request. `web_search` lets the model search and cite the web."""
+
+    model_key: str
+    messages: tuple[Message, ...]
+    production_id: int | None = None
+    max_output_tokens: int | None = None
+    web_search: bool = False
+
+    def __post_init__(self) -> None:
+        _require(bool(self.messages), "a text request needs at least one message")
+
+
+@dataclass(frozen=True, slots=True)
+class Citation:
+    """A web source the model cited."""
+
+    url: str
+    title: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TextResult:
+    """Free text from a language model."""
+
+    text: str
+    receipt: CallReceipt
+    citations: tuple[Citation, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class StructuredResult[T: BaseModel]:
+    """Output already validated against the Pydantic model the request asked for."""
+
+    value: T
+    receipt: CallReceipt
+    citations: tuple[Citation, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CriticRequest:
+    """Something to grade against a rubric: text, and images (keyframes, thumbnails) to look at."""
+
+    model_key: str
+    rubric: str
+    subject: str
+    images: tuple[Path, ...] = ()
+    production_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedMedia:
+    """A media file a provider made, stored in the cache by its SHA-256.
+
+    `duration_s` is set for audio and video, `width`/`height` for images and video.
+    """
+
+    path: Path
+    sha256: str
+    receipt: CallReceipt
+    licence: LicenceTerms
+    duration_s: float | None = None
+    width: int | None = None
+    height: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechRequest:
+    """Narration to speak, in a brand-bible voice."""
+
+    model_key: str
+    text: str
+    voice_id: str
+    settings: Mapping[str, float] = field(default_factory=dict)
+    production_id: int | None = None
+
+    def __post_init__(self) -> None:
+        _require(bool(self.text.strip()), "speech needs text to speak")
+
+
+@dataclass(frozen=True, slots=True)
+class WordTiming:
+    """When one word is spoken in an audio file."""
+
+    text: str
+    start_s: float
+    end_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class AlignRequest:
+    """Audio and the text it speaks, to time each word."""
+
+    model_key: str
+    audio: Path
+    text: str
+    production_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AlignResult:
+    """Word timings for the whole text, in order."""
+
+    words: tuple[WordTiming, ...]
+    receipt: CallReceipt
+
+
+@dataclass(frozen=True, slots=True)
+class SoundRequest:
+    """A music bed or a sound effect, described in words, of a given length."""
+
+    model_key: str
+    prompt: str
+    duration_s: float
+    production_id: int | None = None
+
+    def __post_init__(self) -> None:
+        _require(self.duration_s > 0, "a sound needs a positive duration")
+
+
+@dataclass(frozen=True, slots=True)
+class ImageRequest:
+    """A still image (a keyframe) from a prompt."""
+
+    model_key: str
+    prompt: str
+    width: int
+    height: int
+    seed: int | None = None
+    production_id: int | None = None
+
+    def __post_init__(self) -> None:
+        _require(self.width > 0 and self.height > 0, "an image needs a positive size")
+
+
+@dataclass(frozen=True, slots=True)
+class VideoRequest:
+    """A video clip from a prompt, optionally animating a keyframe image."""
+
+    model_key: str
+    prompt: str
+    duration_s: float
+    keyframe: Path | None = None
+    seed: int | None = None
+    production_id: int | None = None
+
+    def __post_init__(self) -> None:
+        _require(self.duration_s > 0, "a clip needs a positive duration")
+
+
+class TextLLM(Protocol):
+    """Writes text (research, scripts, packaging)."""
+
+    async def generate(self, request: TextRequest) -> TextResult:
+        """Free text."""
+        ...
+
+    async def generate_structured[T: BaseModel](
+        self, request: TextRequest, schema: type[T]
+    ) -> StructuredResult[T]:
+        """Output in `schema`'s shape, validated with it. Invalid output raises."""
+        ...
+
+
+class Critic(Protocol):
+    """Grades another model's output (red line 6: never the model that produced it)."""
+
+    async def critique[T: BaseModel](
+        self, request: CriticRequest, schema: type[T]
+    ) -> StructuredResult[T]:
+        """A verdict in `schema`'s shape, from the rubric, the text and any images."""
+        ...
+
+
+class SpeechSynthesizer(Protocol):
+    """Speaks narration."""
+
+    async def synthesize(self, request: SpeechRequest) -> GeneratedMedia:
+        """An audio file of the text, spoken."""
+        ...
+
+
+class Aligner(Protocol):
+    """Times each spoken word (forced alignment), for captions and cuts."""
+
+    async def align(self, request: AlignRequest) -> AlignResult:
+        """Every word of the text with its start and end."""
+        ...
+
+
+class MusicGenerator(Protocol):
+    """Composes music beds."""
+
+    async def compose(self, request: SoundRequest) -> GeneratedMedia:
+        """An audio file of music."""
+        ...
+
+
+class SfxGenerator(Protocol):
+    """Makes sound effects."""
+
+    async def generate(self, request: SoundRequest) -> GeneratedMedia:
+        """An audio file of the effect."""
+        ...
+
+
+class ImageGenerator(Protocol):
+    """Makes still images."""
+
+    async def generate(self, request: ImageRequest) -> GeneratedMedia:
+        """An image file."""
+        ...
+
+
+class VideoGenerator(Protocol):
+    """Makes video clips, usually as an async job."""
+
+    async def generate(self, request: VideoRequest) -> GeneratedMedia:
+        """A video file."""
+        ...

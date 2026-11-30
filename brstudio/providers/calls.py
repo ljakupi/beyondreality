@@ -42,6 +42,17 @@ class CallOutcome:
 
 
 @dataclass(frozen=True, slots=True)
+class CallReceipt:
+    """How a call was paid for, without its response: what capability results carry."""
+
+    request_hash: str
+    cached: bool
+    cost_usd: Decimal
+    cost_source: CostSource | None
+    call_id: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class CallResult:
     """What the pipeline hands back: the response and how it was paid for.
 
@@ -54,3 +65,10 @@ class CallResult:
     cost_usd: Decimal
     cost_source: CostSource | None
     call_id: int | None
+
+    @property
+    def receipt(self) -> CallReceipt:
+        """The cost side of this result."""
+        return CallReceipt(
+            self.request_hash, self.cached, self.cost_usd, self.cost_source, self.call_id
+        )
