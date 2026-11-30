@@ -98,6 +98,23 @@ def test_storyboard_rejects_a_line_that_comes_back_after_other_lines() -> None:
         _validate(_with("scenes.1.shots.1.line_ids", ["h1"]))
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [(["h1", "ch1-l1"], ["h1"]), (["h1"], ["ch1-l1", "h1"])],
+    ids=["back-in-the-next-shot", "back-within-the-next-shot"],
+)
+def test_storyboard_rejects_a_line_heard_again_after_another(
+    first: list[str], second: list[str]
+) -> None:
+    data = _with("scenes.0.shots.0.line_ids", first)
+    data["scenes"][0]["shots"][1]["line_ids"] = second
+    data["scenes"][1]["shots"][0]["line_ids"] = ["ch1-l2"]
+    data["scenes"][1]["shots"][1]["line_ids"] = ["ch1-l3"]
+
+    with pytest.raises(ValidationError, match="returns to line 'h1' after the narration moved on"):
+        _validate(data)
+
+
 def test_storyboard_accepts_a_line_spread_over_consecutive_shots_in_two_scenes() -> None:
     # ch1-l1 runs from sh2 (scene 1) into sh3 (scene 2).
     assert _validate(VALID).scenes[1].shots[0].line_ids == ("ch1-l1",)

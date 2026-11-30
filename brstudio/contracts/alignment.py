@@ -6,6 +6,7 @@ from typing import ClassVar, Literal, Self
 from pydantic import Field, model_validator
 
 from brstudio.contracts.base import (
+    TIME_TOLERANCE_S,
     Artifact,
     ContractModel,
     ItemId,
@@ -56,7 +57,7 @@ class Alignment(Artifact):
                     f"{named[i]} starts at {after.start_s} s, before word {i - 1} ends "
                     f"at {before.end_s} s"
                 )
-        if self.words[-1].end_s > self.duration_s:
+        if self.words[-1].end_s > self.duration_s + TIME_TOLERANCE_S:
             raise ValueError(f"{named[-1]} ends after the audio ({self.duration_s} s)")
         return self
 

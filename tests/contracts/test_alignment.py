@@ -58,6 +58,12 @@ def test_alignment_rejects_a_word_past_the_end_of_the_audio() -> None:
         _validate(_with("duration_s", 2.5))
 
 
+def test_alignment_allows_the_last_word_to_end_a_rounding_error_past_the_audio() -> None:
+    data = _with("words.4.end_s", 3.0000005)
+
+    assert _validate(data).words[-1].end_s == 3.0000005
+
+
 def test_alignment_rejects_a_line_that_comes_back_after_other_lines() -> None:
     with pytest.raises(
         ValidationError, match=r"word 4 \('shine\.'\) returns to line 'h1' after it ended"

@@ -103,18 +103,20 @@ class Storyboard(Artifact):
 
     @model_validator(mode="after")
     def _lines_follow_the_narration(self) -> Self:
-        # Narration is heard once, in order, so a line's shots are consecutive.
-        finished: set[str] = set()
-        previous: set[str] = set()
+        # Narration is heard once, in order: reading every shot's lines in screen order, a line
+        # may repeat only while it's still being heard, never after another line has started.
+        heard: set[str] = set()
+        current: str | None = None
         for shot in self.shots:
             if repeated := duplicates(shot.line_ids):
                 raise ValueError(f"shot {shot.id!r} lists line {repeated[0]!r} more than once")
-            current = set(shot.line_ids)
-            finished |= previous - current
             for line_id in shot.line_ids:
-                if line_id in finished:
+                if line_id == current:
+                    continue
+                if line_id in heard:
                     raise ValueError(
                         f"shot {shot.id!r} returns to line {line_id!r} after the narration moved on"
                     )
-            previous = current
+                heard.add(line_id)
+                current = line_id
         return self

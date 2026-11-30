@@ -16,9 +16,10 @@ from brstudio.contracts.base import (
 )
 
 # Relative paths, resolved against the bible's own folder (see PATH_SEGMENT for the rules).
-_SEGMENT = PATH_SEGMENT
-LutPath = Annotated[str, StringConstraints(pattern=rf"^({_SEGMENT}/)*{_SEGMENT}\.cube$")]
-FontPath = Annotated[str, StringConstraints(pattern=rf"^({_SEGMENT}/)*{_SEGMENT}\.(ttf|otf)$")]
+LutPath = Annotated[str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}\.cube$")]
+FontPath = Annotated[
+    str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}\.(ttf|otf)$")
+]
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 # A 20-character ElevenLabs voice id, or `placeholder-…` until the voice is chosen.
 VoiceId = Annotated[str, StringConstraints(pattern=r"^(placeholder-[a-z0-9-]+|[A-Za-z0-9]{20})$")]
