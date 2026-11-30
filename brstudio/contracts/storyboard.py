@@ -1,0 +1,120 @@
+"""Storyboard: the script as scenes of shots, each with its generation prompt, camera and tier."""
+
+from enum import StrEnum
+from typing import ClassVar, Literal, Self
+
+from pydantic import Field, model_validator
+
+from brstudio.contracts.base import (
+    Artifact,
+    ContractModel,
+    ItemId,
+    NonBlank,
+    Seconds,
+    duplicates,
+)
+
+
+class CameraMove(StrEnum):
+    """How the camera moves during a shot."""
+
+    STATIC = "static"
+    PUSH_IN = "push_in"
+    PULL_OUT = "pull_out"
+    PAN_LEFT = "pan_left"
+    PAN_RIGHT = "pan_right"
+    TILT_UP = "tilt_up"
+    TILT_DOWN = "tilt_down"
+    ORBIT = "orbit"
+    TRACKING = "tracking"
+
+
+class ShotTier(StrEnum):
+    """How a shot is made, which sets its cost.
+
+    hero: a premium video model, for the few shots that carry the film.
+    motion: the budget video model.
+    still: a generated image with a programmatic camera move.
+    """
+
+    HERO = "hero"
+    MOTION = "motion"
+    STILL = "still"
+
+
+class Shot(ContractModel):
+    """One continuous clip on screen, illustrating one or more narration lines."""
+
+    id: ItemId = Field(description="A short id, unique in the storyboard, such as sh12.")
+    line_ids: tuple[ItemId, ...] = Field(
+        min_length=1,
+        description=(
+            "Ids of the script lines heard during this shot, in order. A long line may span "
+            "several consecutive shots."
+        ),
+    )
+    duration_s: Seconds = Field(description="How long the shot is on screen, in seconds.")
+    prompt: NonBlank = Field(
+        description="What the image or clip shows: subject, setting, composition, lighting, style."
+    )
+    negative_prompt: NonBlank | None = Field(
+        description="What the generator must avoid, such as text or watermarks, or null for none."
+    )
+    camera_move: CameraMove = Field(description="How the camera moves.")
+    atmosphere: NonBlank = Field(description="Mood, light and weather, in a few words.")
+    tier: ShotTier = Field(description="How the shot is made. Use hero sparingly.")
+
+
+class Scene(ContractModel):
+    """A run of shots in one place or on one idea."""
+
+    id: ItemId = Field(description="A short id, unique in the storyboard, such as sc3.")
+    description: NonBlank = Field(description="What the scene shows, in one sentence.")
+    shots: tuple[Shot, ...] = Field(min_length=1, description="The scene's shots, in order.")
+
+
+class Storyboard(Artifact):
+    """The visual plan of a production: every narration line, shot by shot."""
+
+    kind: ClassVar[str] = "storyboard"
+
+    schema_version: Literal["1.0"] = Field(description='Version of this contract. Always "1.0".')
+    scenes: tuple[Scene, ...] = Field(min_length=1, description="The scenes, in order.")
+
+    @property
+    def shots(self) -> tuple[Shot, ...]:
+        """Every shot in screen order."""
+        return tuple(shot for scene in self.scenes for shot in scene.shots)
+
+    @property
+    def duration_s(self) -> float:
+        """The storyboard's total length, in seconds."""
+        return sum(shot.duration_s for shot in self.shots)
+
+    @model_validator(mode="after")
+    def _ids_are_unique(self) -> Self:
+        for label, ids in (
+            ("scene", (s.id for s in self.scenes)),
+            ("shot", (s.id for s in self.shots)),
+        ):
+            if repeated := duplicates(ids):
+                raise ValueError(f"duplicate {label} id {repeated[0]!r}")
+        return self
+
+    @model_validator(mode="after")
+    def _lines_follow_the_narration(self) -> Self:
+        # Narration is heard once, in order, so a line's shots are consecutive.
+        finished: set[str] = set()
+        previous: set[str] = set()
+        for shot in self.shots:
+            if repeated := duplicates(shot.line_ids):
+                raise ValueError(f"shot {shot.id!r} lists line {repeated[0]!r} more than once")
+            current = set(shot.line_ids)
+            finished |= previous - current
+            for line_id in shot.line_ids:
+                if line_id in finished:
+                    raise ValueError(
+                        f"shot {shot.id!r} returns to line {line_id!r} after the narration moved on"
+                    )
+            previous = current
+        return self
