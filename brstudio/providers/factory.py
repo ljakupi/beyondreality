@@ -30,6 +30,9 @@ from brstudio.providers.base import (
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.call_ledger import CallLedger
 from brstudio.providers.clock import Clock, SystemClock
+from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
+from brstudio.providers.elevenlabs.common import ElevenLabsConfig
+from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.fakes import fake_providers
 from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
 from brstudio.providers.pipeline import CallPipeline
@@ -107,9 +110,37 @@ def anthropic_critic(context: ProviderContext) -> AnthropicCritic:
     )
 
 
-# The adapters that exist today. Online runs need every capability, so until #18-#20 land
+def elevenlabs_speech(context: ProviderContext) -> ElevenLabsSpeech:
+    """The ElevenLabs SpeechSynthesizer (#18). Its audio goes into the run's blob cache."""
+    return ElevenLabsSpeech(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.ELEVENLABS),
+        cache=context.cache,
+        config=ElevenLabsConfig(registry=context.registry),
+    )
+
+
+def elevenlabs_aligner(context: ProviderContext) -> ElevenLabsAligner:
+    """The ElevenLabs Aligner (#18)."""
+    return ElevenLabsAligner(
+        settings=context.settings,
+        secrets=context.services.secrets,
+        pipeline=context.pipeline(),
+        sender=context.sender(Provider.ELEVENLABS),
+        config=ElevenLabsConfig(registry=context.registry),
+    )
+
+
+# The adapters that exist today. Online runs need every capability, so until #19 and #20 land
 # only offline runs work.
-REAL_ADAPTERS = RealAdapters(text=openai_text, critic=anthropic_critic)
+REAL_ADAPTERS = RealAdapters(
+    text=openai_text,
+    critic=anthropic_critic,
+    speech=elevenlabs_speech,
+    aligner=elevenlabs_aligner,
+)
 
 
 def build_providers(
@@ -131,7 +162,7 @@ def build_providers(
     if missing:
         raise ProviderUnavailableError(
             f"no real adapter yet for: {', '.join(missing)}. "
-            "They arrive with issues #18-#20; until then run with --offline."
+            "They arrive with issues #19 and #20; until then run with --offline."
         )
     if services is None:
         raise ProviderUnavailableError(

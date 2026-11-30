@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import fields
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from brstudio.config.settings import Settings
 from brstudio.errors import OfflineModeError, ProviderUnavailableError
 from brstudio.providers.anthropic.critic import AnthropicCritic
 from brstudio.providers.cache import ResponseCache
+from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
+from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.factory import (
     REAL_ADAPTERS,
     ProviderContext,
@@ -17,6 +20,8 @@ from brstudio.providers.factory import (
     Services,
     anthropic_critic,
     build_providers,
+    elevenlabs_aligner,
+    elevenlabs_speech,
     openai_text,
 )
 from brstudio.providers.fakes import FakeTextLLM, FakeVideo
@@ -165,6 +170,40 @@ def test_anthropic_critic_refuses_to_build_offline(tmp_path: Path) -> None:
 
     with pytest.raises(OfflineModeError, match="AnthropicCritic"):
         anthropic_critic(context)
+
+
+def _context(tmp_path: Path, *, offline: bool) -> ProviderContext:
+    return ProviderContext(
+        _settings(offline=offline, tmp_path=tmp_path),
+        cache=_services_cache(tmp_path),
+        services=_services(),
+        registry=_registry(),
+    )
+
+
+def test_real_adapters_build_elevenlabs_for_speech(tmp_path: Path) -> None:
+    context = _context(tmp_path, offline=False)
+
+    assert REAL_ADAPTERS.speech is elevenlabs_speech
+    assert isinstance(elevenlabs_speech(context), ElevenLabsSpeech)
+
+
+def test_real_adapters_build_elevenlabs_for_the_aligner(tmp_path: Path) -> None:
+    context = _context(tmp_path, offline=False)
+
+    assert REAL_ADAPTERS.aligner is elevenlabs_aligner
+    assert isinstance(elevenlabs_aligner(context), ElevenLabsAligner)
+
+
+@pytest.mark.parametrize(
+    ("factory", "name"),
+    [(elevenlabs_speech, "ElevenLabsSpeech"), (elevenlabs_aligner, "ElevenLabsAligner")],
+)
+def test_elevenlabs_adapters_refuse_to_build_offline(
+    tmp_path: Path, factory: Callable[[ProviderContext], object], name: str
+) -> None:
+    with pytest.raises(OfflineModeError, match=name):
+        factory(_context(tmp_path, offline=True))
 
 
 def _services_cache(tmp_path: Path) -> ResponseCache:
