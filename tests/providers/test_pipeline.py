@@ -12,6 +12,7 @@ from brstudio.errors import (
     ProviderJobFailedError,
     ProviderPollTimeoutError,
     ProviderRequestError,
+    ProviderServerError,
     ProviderTimeoutError,
 )
 from brstudio.providers.cache import ResponseCache
@@ -360,22 +361,26 @@ async def test_pipeline_job_cache_hit_makes_no_http_call(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    "poll_failure",
+    ("poll_failure", "expected"),
     [
-        pytest.param([httpx.Response(503)] * 3, id="5xx-until-retries-run-out"),
-        pytest.param([httpx.Response(404)], id="status-endpoint-404"),
-        pytest.param([httpx.ReadTimeout("slow")] * 3, id="no-answer"),
-        pytest.param([httpx.Response(200, json={})], id="unreadable-status"),
+        pytest.param(
+            [httpx.Response(503)] * 3, ProviderServerError, id="5xx-until-retries-run-out"
+        ),
+        pytest.param([httpx.Response(404)], ProviderRequestError, id="status-endpoint-404"),
+        pytest.param([httpx.ReadTimeout("slow")] * 3, ProviderTimeoutError, id="no-answer"),
+        pytest.param([httpx.Response(200, json={})], KeyError, id="unreadable-status"),
     ],
 )
 async def test_pipeline_poll_error_leaves_an_accepted_job_open_for_resume(
-    tmp_path: Path, poll_failure: list[httpx.Response | Exception]
+    tmp_path: Path,
+    poll_failure: list[httpx.Response | Exception],
+    expected: type[Exception],
 ) -> None:
     done = httpx.Response(200, json={"state": "done", "answer": "clip.mp4"})
     first_answers = [httpx.Response(200, json={"id": "job-1"}), *poll_failure, done]
     pipeline, _, adapter, ledger, _ = _setup(tmp_path, *first_answers)
     job = Job(adapter, ledger)
-    with pytest.raises(Exception):  # noqa: B017, PT011 (each case raises its own error)
+    with pytest.raises(expected):
         await pipeline.run_job(_spec("0.50"), job)
     row = _only_row(ledger)
     assert (row.status, row.cost_usd, row.job_id) == (
