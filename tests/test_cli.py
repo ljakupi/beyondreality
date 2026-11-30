@@ -474,12 +474,13 @@ def test_cli_validate_reports_malformed_json(tmp_path: Path) -> None:
 def test_cli_validate_unknown_kind_is_a_usage_error() -> None:
     path = CONTRACT_FIXTURES / "gate_result.valid.json"
 
-    # A wide terminal keeps Typer's error panel from wrapping the message.
     result = runner.invoke(app, ["validate", "dossier_v9", str(path)], env={"COLUMNS": "200"})
 
     assert result.exit_code == 2
+    # Typer's error panel wraps long messages; drop its borders and line breaks before matching.
+    text = " ".join(result.output.replace("│", " ").split())
     known = ", ".join(sorted(ARTIFACTS))
-    assert f"Unknown artifact kind 'dossier_v9'. Known: {known}" in result.output
+    assert f"Unknown artifact kind 'dossier_v9'. Known: {known}" in text
 
 
 def test_cli_validate_missing_file_is_a_usage_error(tmp_path: Path) -> None:

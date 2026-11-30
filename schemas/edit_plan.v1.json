@@ -1,0 +1,623 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Aspect": {
+      "description": "An export's frame shape.",
+      "enum": [
+        "16:9",
+        "9:16",
+        "1:1"
+      ],
+      "title": "Aspect",
+      "type": "string"
+    },
+    "BrandLook": {
+      "additionalProperties": false,
+      "description": "The brand settings the render applies to the whole film.",
+      "properties": {
+        "lut": {
+          "description": "The grading LUT (.cube), relative to the repository.",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.cube$",
+          "title": "Lut",
+          "type": "string"
+        },
+        "loudness_lufs": {
+          "description": "Integrated loudness target in LUFS.",
+          "maximum": -5,
+          "minimum": -30,
+          "title": "Loudness Lufs",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lut",
+        "loudness_lufs"
+      ],
+      "title": "BrandLook",
+      "type": "object"
+    },
+    "CameraMove": {
+      "description": "How the camera moves during a shot.",
+      "enum": [
+        "static",
+        "push_in",
+        "pull_out",
+        "pan_left",
+        "pan_right",
+        "tilt_up",
+        "tilt_down",
+        "orbit",
+        "tracking"
+      ],
+      "title": "CameraMove",
+      "type": "string"
+    },
+    "Captions": {
+      "additionalProperties": false,
+      "description": "Where captions come from and how they're delivered.",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The alignment file of the full narration."
+        },
+        "burn_in": {
+          "description": "True to draw captions into the picture.",
+          "title": "Burn In",
+          "type": "boolean"
+        },
+        "sidecar": {
+          "anyOf": [
+            {
+              "enum": [
+                "srt",
+                "vtt"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The caption file format written next to the render, or null for none.",
+          "title": "Sidecar"
+        }
+      },
+      "required": [
+        "source",
+        "burn_in",
+        "sidecar"
+      ],
+      "title": "Captions",
+      "type": "object"
+    },
+    "ChapterMarker": {
+      "additionalProperties": false,
+      "description": "A chapter timestamp, listed in the description so YouTube shows chapters.",
+      "properties": {
+        "at_s": {
+          "description": "Where the chapter starts, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "title": {
+          "description": "The chapter's name as viewers see it.",
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at_s",
+        "title"
+      ],
+      "title": "ChapterMarker",
+      "type": "object"
+    },
+    "Export": {
+      "additionalProperties": false,
+      "description": "One file to render from the timeline: the full master or a range of it.",
+      "properties": {
+        "name": {
+          "description": "A unique name, such as master or short_01.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Name",
+          "type": "string"
+        },
+        "aspect": {
+          "$ref": "#/$defs/Aspect",
+          "description": "The frame shape."
+        },
+        "from_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the range starts, in seconds; null with to_s for the full film.",
+          "title": "From S"
+        },
+        "to_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the range ends, in seconds; null with from_s for the full film.",
+          "title": "To S"
+        },
+        "reframe": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reframe"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How to crop to a 9:16 or 1:1 aspect; null for 16:9."
+        }
+      },
+      "required": [
+        "name",
+        "aspect",
+        "from_s",
+        "to_s",
+        "reframe"
+      ],
+      "title": "Export",
+      "type": "object"
+    },
+    "FileRef": {
+      "additionalProperties": false,
+      "description": "A file in the production's library, with the hash it must still have.",
+      "properties": {
+        "path": {
+          "description": "The file, relative to the production's library folder.",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "The file's SHA-256 when the plan was compiled.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "MusicClip": {
+      "additionalProperties": false,
+      "description": "A music bed on the timeline.",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The music audio file."
+        },
+        "at_s": {
+          "description": "Where it starts on the timeline, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long it plays, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "duck_db": {
+          "anyOf": [
+            {
+              "maximum": 0,
+              "minimum": -40,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far the music drops under narration, in dB; null for none.",
+          "title": "Duck Db"
+        }
+      },
+      "required": [
+        "asset",
+        "at_s",
+        "duration_s",
+        "duck_db"
+      ],
+      "title": "MusicClip",
+      "type": "object"
+    },
+    "NarrationClip": {
+      "additionalProperties": false,
+      "description": "A narration audio file on the timeline, with its word timings.",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The narration audio file."
+        },
+        "at_s": {
+          "description": "Where it starts on the timeline, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long it plays, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "alignment": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The alignment file with this audio's word timings."
+        }
+      },
+      "required": [
+        "asset",
+        "at_s",
+        "duration_s",
+        "alignment"
+      ],
+      "title": "NarrationClip",
+      "type": "object"
+    },
+    "Production": {
+      "additionalProperties": false,
+      "description": "Which production this is and the master's frame format.",
+      "properties": {
+        "slug": {
+          "description": "The production's slug, such as earth-rings.",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Slug",
+          "type": "string"
+        },
+        "title": {
+          "description": "The video's title.",
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "fps": {
+          "description": "Master frame rate.",
+          "exclusiveMinimum": 0,
+          "maximum": 240,
+          "title": "Fps",
+          "type": "number"
+        },
+        "resolution": {
+          "$ref": "#/$defs/Resolution",
+          "description": "Master frame size, such as 1920 by 1080."
+        }
+      },
+      "required": [
+        "slug",
+        "title",
+        "fps",
+        "resolution"
+      ],
+      "title": "Production",
+      "type": "object"
+    },
+    "Reframe": {
+      "description": "How a 16:9 picture is cropped to another aspect.",
+      "enum": [
+        "subject_track",
+        "center"
+      ],
+      "title": "Reframe",
+      "type": "string"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "A frame size in pixels.",
+      "properties": {
+        "width": {
+          "description": "Width in pixels.",
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "description": "Height in pixels.",
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    },
+    "SfxClip": {
+      "additionalProperties": false,
+      "description": "A sound effect on the timeline. Effects may overlap each other.",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The sound-effect audio file."
+        },
+        "at_s": {
+          "description": "Where it starts on the timeline, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long it plays, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "asset",
+        "at_s",
+        "duration_s"
+      ],
+      "title": "SfxClip",
+      "type": "object"
+    },
+    "TitleCard": {
+      "additionalProperties": false,
+      "description": "Text on screen, such as a chapter title.",
+      "properties": {
+        "text": {
+          "description": "The text shown.",
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        },
+        "at_s": {
+          "description": "When it appears, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "How long it stays, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "style": {
+          "description": "A title style from the brand bible, such as chapter.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "at_s",
+        "duration_s",
+        "style"
+      ],
+      "title": "TitleCard",
+      "type": "object"
+    },
+    "Tracks": {
+      "additionalProperties": false,
+      "description": "The timeline: picture, three audio tracks and titles.",
+      "properties": {
+        "v1": {
+          "description": "Picture clips from 0 s, back to back with no gaps or overlaps.",
+          "items": {
+            "$ref": "#/$defs/VideoClip"
+          },
+          "minItems": 1,
+          "title": "V1",
+          "type": "array"
+        },
+        "a1_narration": {
+          "description": "Narration, in order, without overlaps.",
+          "items": {
+            "$ref": "#/$defs/NarrationClip"
+          },
+          "title": "A1 Narration",
+          "type": "array"
+        },
+        "a2_music": {
+          "description": "Music beds, in order, without overlaps.",
+          "items": {
+            "$ref": "#/$defs/MusicClip"
+          },
+          "title": "A2 Music",
+          "type": "array"
+        },
+        "a3_sfx": {
+          "description": "Sound effects; they may overlap.",
+          "items": {
+            "$ref": "#/$defs/SfxClip"
+          },
+          "title": "A3 Sfx",
+          "type": "array"
+        },
+        "t1_titles": {
+          "description": "Titles, in order, without overlaps.",
+          "items": {
+            "$ref": "#/$defs/TitleCard"
+          },
+          "title": "T1 Titles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "v1",
+        "a1_narration",
+        "a2_music",
+        "a3_sfx",
+        "t1_titles"
+      ],
+      "title": "Tracks",
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "description": "A transition centred on the cut after a clip. Editors take the frames from the handles.",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/TransitionType",
+          "description": "The kind of transition."
+        },
+        "duration_s": {
+          "description": "How long the transition lasts, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "duration_s"
+      ],
+      "title": "Transition",
+      "type": "object"
+    },
+    "TransitionType": {
+      "description": "How one clip gives way to the next.",
+      "enum": [
+        "crossfade",
+        "dip_to_black"
+      ],
+      "title": "TransitionType",
+      "type": "string"
+    },
+    "VideoClip": {
+      "additionalProperties": false,
+      "description": "One shot's clip on the picture track.",
+      "properties": {
+        "id": {
+          "description": "The storyboard shot id.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "asset": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The video file the clip comes from."
+        },
+        "in_s": {
+          "description": "Where the clip starts within the file, in seconds.",
+          "minimum": 0,
+          "title": "In S",
+          "type": "number"
+        },
+        "out_s": {
+          "description": "Where the clip ends within the file, in seconds.",
+          "minimum": 0,
+          "title": "Out S",
+          "type": "number"
+        },
+        "at_s": {
+          "description": "Where the clip starts on the timeline, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "motion": {
+          "$ref": "#/$defs/CameraMove",
+          "description": "A programmatic camera move; static for none."
+        },
+        "transition_out": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Transition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The transition into the next clip, or null for a straight cut."
+        }
+      },
+      "required": [
+        "id",
+        "asset",
+        "in_s",
+        "out_s",
+        "at_s",
+        "motion",
+        "transition_out"
+      ],
+      "title": "VideoClip",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The whole timeline of a production and the files to render from it.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "production": {
+      "$ref": "#/$defs/Production",
+      "description": "The production and its master format."
+    },
+    "brand": {
+      "$ref": "#/$defs/BrandLook",
+      "description": "The LUT and loudness target."
+    },
+    "tracks": {
+      "$ref": "#/$defs/Tracks",
+      "description": "Picture, narration, music, effects and titles."
+    },
+    "captions": {
+      "$ref": "#/$defs/Captions",
+      "description": "Caption source and delivery."
+    },
+    "chapters": {
+      "description": "Chapter markers in time order, the first at 0 s.",
+      "items": {
+        "$ref": "#/$defs/ChapterMarker"
+      },
+      "minItems": 1,
+      "title": "Chapters",
+      "type": "array"
+    },
+    "exports": {
+      "description": "Files to render, including at least one full 16:9 master.",
+      "items": {
+        "$ref": "#/$defs/Export"
+      },
+      "minItems": 1,
+      "title": "Exports",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "production",
+    "brand",
+    "tracks",
+    "captions",
+    "chapters",
+    "exports"
+  ],
+  "title": "EditPlan",
+  "type": "object"
+}

@@ -7,6 +7,7 @@ from brstudio.contracts.alignment import Alignment
 from brstudio.contracts.asset import AssetRef
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
+from brstudio.contracts.edit_plan import EditPlan
 from brstudio.contracts.fact_check import FactCheckReport
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.packaging import Packaging
@@ -21,6 +22,7 @@ _MODELS: tuple[type[Artifact], ...] = (
     AssetRef,
     BrandBible,
     Dossier,
+    EditPlan,
     FactCheckReport,
     GateResult,
     Packaging,
