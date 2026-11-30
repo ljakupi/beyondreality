@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "narrator": {
+    "primary": {
+      "voice_id": "21m00Tcm4TlvDq8ikWAM",
+      "name": "Main narrator",
+      "settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.75,
+        "style": 0.0,
+        "use_speaker_boost": true,
+        "speed": 1.0
+      }
+    },
+    "backup": {
+      "voice_id": "placeholder-backup",
+      "name": "Backup narrator",
+      "settings": {
+        "stability": 0.55,
+        "similarity_boost": 0.75,
+        "style": 0.0,
+        "use_speaker_boost": true,
+        "speed": 1.0
+      }
+    }
+  },
+  "look": {
+    "lut": "br_cinematic.cube",
+    "palette": {"background": "#0B0E14", "text": "#F2F2F2", "accent": "#E0A526"},
+    "fonts": {"title": {"family": "Inter"}, "body": {"family": "Inter", "file": "fonts/Inter.ttf"}},
+    "title_styles": {
+      "chapter": {"font": "title", "size_px": 72, "color": "text", "position": "center", "fade_s": 0.5},
+      "lower_third": {"font": "body", "size_px": 40, "color": "accent", "position": "lower_third", "fade_s": 0.3}
+    }
+  },
+  "pacing": {
+    "words_per_minute": 150,
+    "shot_seconds": {"min": 3.0, "max": 8.0},
+    "hook_window_s": 15,
+    "shorts_hook_window_s": 2
+  },
+  "audio": {"loudness_lufs": -14},
+  "pillars": {"mix": {"science": 0.4, "future": 0.35, "history": 0.25}, "tolerance": 0.1},
+  "banned": {
+    "words": ["shocking", "you won't believe"],
+    "claims": ["Scientists are baffled", "This will definitely happen"]
+  },
+  "ai_disclosure": "Visuals and narration in this video are AI-generated. Every fact is researched and cited below."
+}
