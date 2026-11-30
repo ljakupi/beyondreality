@@ -1,4 +1,3 @@
-import copy
 import json
 from typing import Any
 
@@ -7,6 +6,7 @@ from pydantic import ValidationError
 
 from brstudio.contracts.base import schema_version_of
 from brstudio.contracts.research import Claim, Dossier, Source, SourceTier
+from tests.contracts.paths import with_value
 
 VALID: dict[str, Any] = {
     "schema_version": "1.0",
@@ -48,14 +48,7 @@ def _validate(data: dict[str, Any]) -> Dossier:
 
 
 def _with(path: str, value: Any) -> dict[str, Any]:
-    """A deep copy of VALID with the dotted `path` (list indexes allowed) set to `value`."""
-    data = copy.deepcopy(VALID)
-    *parents, last = path.split(".")
-    target: Any = data
-    for part in parents:
-        target = target[int(part)] if part.isdigit() else target[part]
-    target[int(last) if last.isdigit() else last] = value
-    return data
+    return with_value(VALID, path, value)
 
 
 def test_dossier_accepts_sources_and_claims() -> None:
@@ -134,6 +127,13 @@ def test_source_rejects_a_url_that_is_not_http(url: str) -> None:
 def test_source_rejects_a_domain_that_is_not_a_lowercase_host_name(domain: str) -> None:
     with pytest.raises(ValidationError, match="domain"):
         _validate(_with("sources.0.domain", domain))
+
+
+def test_dossier_schema_accepts_only_http_urls_like_the_model() -> None:
+    url = Dossier.model_json_schema()["$defs"]["Source"]["properties"]["url"]
+
+    assert url["pattern"].startswith("^https?://")
+    assert "format" not in url
 
 
 def test_source_rejects_an_unknown_tier() -> None:

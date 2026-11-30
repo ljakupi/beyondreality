@@ -76,6 +76,19 @@ def test_packaging_rejects_a_duplicate_tag() -> None:
         _validate(_with("tags", ["space", "Space"]))
 
 
+def test_packaging_rejects_a_tag_that_differs_only_in_spacing() -> None:
+    with pytest.raises(ValidationError, match="duplicate tag 'planetary  rings '"):
+        _validate(_with("tags", ["planetary rings", "planetary  rings "]))
+
+
+def test_packaging_rejects_the_same_thumbnail_idea_twice() -> None:
+    concepts = copy.deepcopy(VALID["thumbnail_concepts"])
+    concepts[2]["idea"] = concepts[0]["idea"].upper()
+
+    with pytest.raises(ValidationError, match="duplicate thumbnail idea"):
+        _validate(_with("thumbnail_concepts", concepts))
+
+
 @pytest.mark.parametrize("field", ["tags", "chapters"])
 def test_packaging_needs_at_least_one(field: str) -> None:
     with pytest.raises(ValidationError, match=field):

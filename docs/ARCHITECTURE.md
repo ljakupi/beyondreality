@@ -127,6 +127,10 @@ and in this section together.
       works) or `tertiary` (anything else). Which tiers count is gate 2's decision (#39).
     - A `Claim` has an `id`, `text`, at least one `source_ids` and a `key` flag.
     - Source ids, claim ids and URLs are unique, and every cited source exists.
+    - The exported schema gives `url` an http(s) pattern in place of Pydantic's `format: uri`, which also admits
+      `ftp:` and `mailto:` and which not every structured-output API supports.
+    - The contract checks that the URL is on `domain`, not that `domain` is the registrable one. Gate 2 works out
+      independence from the URL itself (#39).
   - `script.py`: `Script` 1.0 (stage 3) holds a `title`, the `hook` lines, then `chapters` (each an `id`, a `title`
     and lines).
     - A `Line` has an `id` that stays stable across rewrites (storyboard shots refer to it), `text`, `claim_ids` and
@@ -139,9 +143,9 @@ and in this section together.
     claims gate 4 must clear from the narration.
   - `packaging.py`: `Packaging` 1.0 (stage 5) holds exactly 10 distinct `titles`, a `description`, distinct `tags`,
     and `chapters` that start at 0 s and only move forward.
-    - It also holds exactly 3 `thumbnail_concepts`, each an `idea`, an `overlay_text` (or null) and the brand
-      `palette` roles it uses.
-    - Titles and tags count as the same when they differ only in case or spacing.
+    - It also holds exactly 3 `thumbnail_concepts` with distinct ideas, each an `idea`, an `overlay_text` (or null)
+      and the brand `palette` roles it uses.
+    - Titles, tags and thumbnail ideas count as the same when they differ only in case or spacing.
 - `gate.py`: `GateResult` 1.0, the verdict every gate returns.
   - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
   - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to

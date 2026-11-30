@@ -1,4 +1,3 @@
-import copy
 import json
 import math
 from typing import Any
@@ -8,6 +7,7 @@ from pydantic import ValidationError
 
 from brstudio.contracts.base import schema_version_of
 from brstudio.contracts.script import Chapter, Line, Script
+from tests.contracts.paths import with_value
 
 VALID: dict[str, Any] = {
     "schema_version": "1.0",
@@ -60,14 +60,7 @@ def _validate(data: dict[str, Any]) -> Script:
 
 
 def _with(path: str, value: Any) -> dict[str, Any]:
-    """A deep copy of VALID with the dotted `path` (list indexes allowed) set to `value`."""
-    data = copy.deepcopy(VALID)
-    *parents, last = path.split(".")
-    target: Any = data
-    for part in parents:
-        target = target[int(part)] if part.isdigit() else target[part]
-    target[int(last) if last.isdigit() else last] = value
-    return data
+    return with_value(VALID, path, value)
 
 
 def test_script_accepts_a_hook_and_chapters() -> None:

@@ -60,12 +60,16 @@ class Packaging(Artifact):
 
     @model_validator(mode="after")
     def _no_repeats(self) -> Self:
-        for label, items in (("title", self.titles), ("tag", self.tags)):
+        for label, items in (
+            ("title", self.titles),
+            ("tag", self.tags),
+            ("thumbnail idea", tuple(c.idea for c in self.thumbnail_concepts)),
+        ):
             seen: set[str] = set()
             for item in items:
-                key = item.strip().casefold()
+                key = " ".join(item.split()).casefold()
                 if key in seen:
-                    raise ValueError(f"duplicate {label} {item!r} (case and spaces ignored)")
+                    raise ValueError(f"duplicate {label} {item!r} (case and spacing ignored)")
                 seen.add(key)
         return self
 

@@ -9,7 +9,8 @@
     "What if Earth had rings? Take 6",
     "What if Earth had rings? Take 7",
     "What if Earth had rings? Take 8",
-    "What if Earth had rings? Take 9"
+    "What if Earth had rings? Take 9",
+    "What if Earth had rings? Take 10"
   ],
   "description": "Sources:\n- Saturn's Rings, nasa.gov",
   "tags": [
@@ -44,6 +45,14 @@
       "overlay_text": null,
       "palette": [
         "text"
+      ]
+    },
+    {
+      "idea": "Saturn and Earth side by side",
+      "overlay_text": "EARTH 2.0",
+      "palette": [
+        "background",
+        "accent"
       ]
     }
   ]

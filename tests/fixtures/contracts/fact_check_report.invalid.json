@@ -15,7 +15,7 @@
     },
     {
       "claim_id": "c3",
-      "verdict": "unverified",
+      "verdict": "removed",
       "rationale": "No excerpt supports it, so the line was cut.",
       "confidence": 1
     }

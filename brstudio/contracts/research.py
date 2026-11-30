@@ -3,13 +3,26 @@
 from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, Self
 
-from pydantic import AwareDatetime, Field, HttpUrl, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    WithJsonSchema,
+    model_validator,
+)
 
 from brstudio.contracts.base import Artifact, ContractModel, ItemId, NonBlank, duplicates
 
 # A lowercase host name with at least one dot, such as `nasa.gov`.
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 Domain = Annotated[str, StringConstraints(pattern=rf"^(?:{_LABEL}\.)+{_LABEL}$")]
+# Pydantic exports HttpUrl as `format: uri`, which also admits ftp: or mailto: and which not every
+# structured-output API supports. The pattern keeps the schema as strict as the model.
+WebUrl = Annotated[
+    HttpUrl,
+    WithJsonSchema({"type": "string", "pattern": r"^https?://[^\s/?#]+\S*$", "maxLength": 2083}),
+]
 
 
 class SourceTier(StrEnum):
@@ -29,7 +42,7 @@ class Source(ContractModel):
     """One web page the research cites, with the passage that supports its claims."""
 
     id: ItemId = Field(description="A short id that claims cite, such as s1.")
-    url: HttpUrl = Field(description="The page's full http or https URL.")
+    url: WebUrl = Field(description="The page's full http or https URL.")
     domain: Domain = Field(
         description=(
             "The page's registrable domain in lowercase, such as nasa.gov for "
@@ -86,7 +99,7 @@ class Dossier(Artifact):
     )
 
     @model_validator(mode="after")
-    def _ids_are_unique(self) -> Self:
+    def _ids_and_urls_are_unique(self) -> Self:
         for label, ids in (
             ("source", (s.id for s in self.sources)),
             ("claim", (c.id for c in self.claims)),
