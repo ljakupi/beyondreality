@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from brstudio.config.models import Provider
 from brstudio.hashing import sha256_file
 from brstudio.providers.request_hash import request_hash
 
@@ -19,7 +20,7 @@ PARAMS: dict[str, Any] = {
 
 def _hash(**overrides: Any) -> str:
     fields: dict[str, Any] = {
-        "provider": "higgsfield",
+        "provider": Provider.HIGGSFIELD,
         "model": "vendor-video-1",
         "params": PARAMS,
         "inputs": {"keyframe": KEYFRAME},
@@ -74,7 +75,7 @@ def test_request_hash_changes_when_any_param_changes(params: dict[str, Any]) -> 
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"provider": "openai"},
+        {"provider": Provider.OPENAI},
         {"model": "vendor-video-2"},
         {"inputs": {"keyframe": "c" * 64}},
         {"inputs": {"start_frame": KEYFRAME}},
@@ -97,8 +98,8 @@ def test_request_hash_changes_when_an_input_file_changes(tmp_path: Path) -> None
 
 
 def test_request_hash_without_inputs_equals_empty_inputs() -> None:
-    assert request_hash(provider="openai", model="m", params={}) == _hash(
-        provider="openai", model="m", params={}, inputs={}
+    assert request_hash(provider=Provider.OPENAI, model="m", params={}) == _hash(
+        provider=Provider.OPENAI, model="m", params={}, inputs={}
     )
 
 
@@ -108,7 +109,16 @@ def test_request_hash_rejects_an_input_that_is_not_a_sha256(digest: str) -> None
         _hash(inputs={"keyframe": digest})
 
 
-@pytest.mark.parametrize("field", ["provider", "model"])
-def test_request_hash_rejects_a_blank_provider_or_model(field: str) -> None:
-    with pytest.raises(ValueError, match=f"{field} must not be blank"):
-        _hash(**{field: " "})
+def test_request_hash_rejects_a_blank_model() -> None:
+    with pytest.raises(ValueError, match="model must not be blank"):
+        _hash(model=" ")
+
+
+@pytest.mark.parametrize("provider", ["OpenAI", "midjourney", ""])
+def test_request_hash_rejects_a_provider_that_is_not_registered(provider: str) -> None:
+    with pytest.raises(ValueError, match="is not a valid Provider"):
+        _hash(provider=provider)
+
+
+def test_request_hash_treats_a_provider_name_like_its_enum() -> None:
+    assert _hash(provider="higgsfield") == _hash()

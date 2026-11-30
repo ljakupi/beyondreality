@@ -6,9 +6,12 @@ database, so both must be the same on every run and every machine.
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
-_CHUNK = 1024 * 1024
+# How much of a file to read at a time when hashing or copying it.
+CHUNK_SIZE = 1024 * 1024
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
 def canonical_json(value: object) -> str:
@@ -35,12 +38,17 @@ def _check_keys(value: object) -> None:
             _check_keys(item)
 
 
+def is_sha256(text: str) -> bool:
+    """True when `text` is a SHA-256 written as 64 lowercase hex characters."""
+    return _SHA256_HEX.fullmatch(text) is not None
+
+
 def sha256_hex(data: bytes) -> str:
     """The SHA-256 of `data` as 64 lowercase hex characters."""
     return hashlib.sha256(data).hexdigest()
 
 
-def sha256_file(path: Path, *, chunk_size: int = _CHUNK) -> str:
+def sha256_file(path: Path, *, chunk_size: int = CHUNK_SIZE) -> str:
     """The SHA-256 of a file's contents, read in chunks so large media never loads at once."""
     digest = hashlib.sha256()
     with path.open("rb") as file:

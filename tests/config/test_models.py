@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import brstudio.config
 from brstudio.config.models import (
     DEFAULT_MODELS_PATH,
     Billing,
@@ -150,8 +151,9 @@ def test_the_shipped_registry_is_valid() -> None:
     assert isinstance(load_models(DEFAULT_MODELS_PATH), ModelRegistry)
 
 
-def test_the_shipped_registry_is_the_default() -> None:
-    assert load_models() == load_models(DEFAULT_MODELS_PATH)
+def test_the_default_registry_is_the_file_shipped_in_the_package() -> None:
+    assert Path(brstudio.config.__file__).parent / "models.yaml" == DEFAULT_MODELS_PATH
+    assert DEFAULT_MODELS_PATH.is_file()
 
 
 def test_provider_matches_the_database_enum() -> None:

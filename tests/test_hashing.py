@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from brstudio.hashing import canonical_json, sha256_file, sha256_hex
+from brstudio.hashing import canonical_json, is_sha256, sha256_file, sha256_hex
 
 
 def test_canonical_json_sorts_keys_at_every_level() -> None:
@@ -51,3 +51,17 @@ def test_sha256_file_streams_the_whole_file(tmp_path: Path) -> None:
     path.write_bytes(data)
 
     assert sha256_file(path, chunk_size=4096) == hashlib.sha256(data).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("a1" * 32, True),
+        ("A1" * 32, False),
+        ("a" * 63, False),
+        ("a" * 65, False),
+        ("../" + "a" * 61, False),
+    ],
+)
+def test_is_sha256_accepts_only_64_lowercase_hex(text: str, expected: bool) -> None:
+    assert is_sha256(text) is expected

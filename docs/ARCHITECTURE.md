@@ -410,17 +410,24 @@ hash, cache lookup, budget check, call, ledger, cache write.
 - **Request hash** (`providers/request_hash.py`) is the SHA-256 of the canonical JSON of the format version, the
   provider, the vendor model id, the params, and each input file's role and SHA-256.
   - Dict order doesn't matter. Any change to the model, a param or an input file's content gives a new hash.
+  - `provider` must be a registered `Provider`, so a misspelt name such as `OpenAI` fails instead of hashing
+    apart.
   - The vendor id (not the registry key) is hashed, so remapping a key never serves the old model's answer.
   - A test pins one known hash. Changing the format means bumping `FORMAT_VERSION`, never silently orphaning the
     cache.
 - **Cache** (`providers/cache.py`, `ResponseCache` rooted at `library/_cache/`):
   - JSON responses live at `responses/<h[:2]>/<h>.json`, keyed by request hash.
-  - Media lives at `blobs/<d[:2]>/<d>`, keyed by its own SHA-256, so identical files are stored once.
+  - Media lives at `blobs/<d[:2]>/<d>`, keyed by the SHA-256 of exactly the bytes stored, so identical files share
+    one entry.
+  - A file is hashed in the same pass that copies it, so a source still being written can't be filed under the
+    wrong hash. Storing the same bytes again replaces the entry, which repairs a damaged copy.
   - Every write goes to a temp file in the same folder, is fsynced, then renamed into place. A crash leaves no
     readable entry, and a failed rewrite keeps the old one.
   - Keys must be 64 hex characters, so they can't escape the folder.
-  - A corrupt entry raises `CacheError` rather than counting as a miss, and `blob_path(..., verify=True)`
-    re-hashes the file.
+  - A corrupt entry (bad JSON or bad UTF-8) raises `CacheError` rather than counting as a miss, and
+    `blob_path(..., verify=True)` re-hashes the file.
+  - The folder isn't fsynced after the rename, and macOS fsync doesn't force the disk cache, so a power cut can lose
+    a just-written entry. For a cache, that only costs a repeat call.
 
 ### Cost ledger and budget
 

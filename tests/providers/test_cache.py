@@ -1,6 +1,7 @@
 import hashlib
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -90,10 +91,13 @@ def test_cache_never_reads_a_temp_file_left_by_a_crash(cache: ResponseCache) -> 
     assert cache.get_json(HASH) == RESPONSE
 
 
-def test_cache_reports_a_corrupt_entry_instead_of_missing_it(cache: ResponseCache) -> None:
+@pytest.mark.parametrize("content", [b"{not json", b"\xff\xfe"], ids=["bad-json", "bad-utf8"])
+def test_cache_reports_a_corrupt_entry_instead_of_missing_it(
+    cache: ResponseCache, content: bytes
+) -> None:
     path = cache.root / "responses" / "11" / f"{HASH}.json"
     path.parent.mkdir(parents=True)
-    path.write_text("{not json", encoding="utf-8")
+    path.write_bytes(content)
 
     with pytest.raises(CacheError, match="corrupt"):
         cache.get_json(HASH)
@@ -180,3 +184,53 @@ def test_cache_verifies_a_blob_on_request(cache: ResponseCache) -> None:
     assert cache.blob_path(digest) == path  # a plain lookup trusts the name
     with pytest.raises(CacheError, match="no longer matches its hash"):
         cache.blob_path(digest, verify=True)
+
+
+def test_cache_storing_a_blob_again_repairs_a_damaged_copy(cache: ResponseCache) -> None:
+    digest = cache.put_blob(b"original")
+    path = cache.blob_path(digest)
+    assert path is not None
+    path.write_bytes(b"tampered")
+
+    assert cache.put_blob(b"original") == digest
+    assert cache.blob_path(digest, verify=True) == path
+
+
+def test_cache_copying_a_file_again_repairs_a_damaged_copy(
+    cache: ResponseCache, tmp_path: Path
+) -> None:
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(b"original")
+    digest = cache.put_blob_file(source)
+    path = cache.blob_path(digest)
+    assert path is not None
+    path.write_bytes(b"tampered")
+
+    cache.put_blob_file(source)
+
+    assert cache.blob_path(digest, verify=True) == path
+
+
+def test_cache_files_a_changing_source_under_the_hash_of_what_it_stored(
+    cache: ResponseCache, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A download still being written: each time the file is opened it has grown.
+    source = tmp_path / "download.part"
+    source.write_bytes(b"first part")
+    real_open = Path.open
+    opened = 0
+
+    def growing_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        nonlocal opened
+        if self == source and "r" in mode:
+            opened += 1
+            with real_open(self, "ab") as writer:
+                writer.write(b" and more" * opened)
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", growing_open)
+
+    digest = cache.put_blob_file(source)
+
+    monkeypatch.undo()
+    assert cache.blob_path(digest, verify=True) is not None

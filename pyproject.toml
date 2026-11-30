@@ -120,9 +120,9 @@ ignore_imports = ["brstudio.config.** -> brstudio.logging", "brstudio.config.** 
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
-name = "logging and errors import nothing from brstudio"
+name = "logging, errors and hashing import nothing from brstudio"
 type = "forbidden"
-source_modules = ["brstudio.logging", "brstudio.errors"]
+source_modules = ["brstudio.logging", "brstudio.errors", "brstudio.hashing"]
 forbidden_modules = ["brstudio.*"]
 
 [[tool.importlinter.contracts]]
