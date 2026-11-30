@@ -606,9 +606,15 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     rising to 10 s (images give up after 10 minutes, clips after 30).
     - Each submission carries a fresh UUID `Idempotency-Key`, so the sender's retries of a lost submit never start
       a second generation.
-    - `failed`, `nsfw` and `canceled` end the job at $0, since Higgsfield charges only completed requests.
-    - An unknown status or a failed download leaves the job open, so a rerun polls it again instead of
-      resubmitting.
+    - `failed`, `nsfw` and `canceled` end the job at $0 (`cost_source` `estimate`, since Higgsfield reports no
+      cost; `ProviderJobFailedError(charged=False)`), because Higgsfield charges only completed requests.
+    - A completed request whose output can never be used fails the job at its estimate, because it was
+      charged. That covers no output, a non-HTTPS or gone output URL (403/404/410), an empty file, a file FFprobe
+      can't read, and a request Higgsfield no longer knows (404/410 on the status). A rerun then submits afresh.
+    - Anything that may pass on its own leaves the job open, so a rerun polls it again instead of resubmitting:
+      an unknown status, a 5xx or dropped connection after the retries, another 4xx on the status (a bad key),
+      or a missing FFprobe.
+    - A failed keyframe upload costs $0: no generation was started.
   - **Media path** (`client.py`): when a request completes, the output is downloaded without the key, stored in
     the blob cache and read by FFprobe (`providers/probe.py`, injected as a `MediaProbe` so tests need no FFmpeg),
     all inside the last poll. Only `{sha256, width, height[, duration_s]}` is cached, so a cached answer always

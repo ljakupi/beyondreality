@@ -20,13 +20,13 @@ from brstudio.providers.higgsfield.client import (
     HiggsfieldClient,
     cached_media_path,
     parse_cached,
+    unusable_output,
 )
 from brstudio.providers.higgsfield.common import (
     PROVIDER,
     HiggsfieldConfig,
     authorization,
     require_prompt,
-    unexpected,
 )
 from brstudio.providers.higgsfield.costs import image_usd
 from brstudio.providers.higgsfield.wire import Body, CachedImage, image_body
@@ -53,11 +53,11 @@ class _ImageJob:
         if done is None:
             return None
         if not done.images:
-            raise unexpected(f"request {job_id} completed without an image")
-        stored = await self.client.store(done.images[0].url)
+            raise unusable_output(job_id, "it completed without an image")
+        stored = await self.client.store(job_id, done.images[0].url)
         width, height = stored.info.width, stored.info.height
         if width is None or height is None:  # parse_probe guarantees both; kept for the types
-            raise unexpected("the image has no size")
+            raise unusable_output(job_id, "the image has no size")
         cached = CachedImage(sha256=stored.sha256, width=width, height=height)
         return CallOutcome(cached.model_dump(mode="json"))
 

@@ -10,10 +10,10 @@ from brstudio.db.models import CostSource, ProviderCallStatus
 from brstudio.errors import (
     BudgetExceededError,
     OfflineModeError,
+    ProviderError,
     ProviderJobFailedError,
     ProviderPollTimeoutError,
-    ProviderRequestError,
-    ProviderResponseError,
+    ProviderServerError,
     UnusableInputError,
     UnusableModelError,
 )
@@ -266,11 +266,11 @@ async def test_higgsfield_video_resumed_job_does_not_upload_or_submit_again(
 async def test_higgsfield_video_download_failure_leaves_the_job_to_resume(
     harness: Harness,
 ) -> None:
-    gone = httpx.Response(404, text="not found")
-    vendor = Vendor(*_flow()[:4], gone, video_done(), file(VIDEO_BYTES))
+    busy = [httpx.Response(503, text="unavailable") for _ in range(3)]  # every retry fails
+    vendor = Vendor(*_flow()[:4], *busy, video_done(), file(VIDEO_BYTES))
     video = harness.video(vendor.transport())
 
-    with pytest.raises(ProviderRequestError, match="HTTP 404"):
+    with pytest.raises(ProviderServerError, match="HTTP 503"):
         await video.generate(_clip(harness))
     await video.generate(_clip(harness))
 
@@ -287,23 +287,56 @@ async def test_higgsfield_video_nsfw_job_fails_at_no_cost(harness: Harness) -> N
     with pytest.raises(ProviderJobFailedError, match=f"{REQUEST_ID} ended nsfw"):
         await harness.video(vendor.transport()).generate(_clip(harness))
 
-    assert harness.only_row().cost_usd == 0
+    row = harness.only_row()
+    assert (row.status, row.cost_usd, row.cost_source) == (
+        ProviderCallStatus.FAILED,
+        Decimal(0),
+        CostSource.ESTIMATE,
+    )
 
 
-async def test_higgsfield_video_refuses_a_clip_without_a_length(harness: Harness) -> None:
-    vendor = Vendor(*_flow())
-    probe = FakeProbe(MediaInfo(1280, 720, None))
+@pytest.mark.parametrize(
+    ("answers", "probe", "problem"),
+    [
+        ((status("completed"),), CLIP, "completed without a video"),
+        ((video_done(), file(VIDEO_BYTES)), MediaInfo(1280, 720, None), "no length"),
+        ((video_done(), httpx.Response(404, text="gone")), CLIP, "output is gone"),
+    ],
+)
+async def test_higgsfield_video_unusable_completed_request_fails_at_its_estimate(
+    harness: Harness, answers: tuple[httpx.Response, ...], probe: MediaInfo, problem: str
+) -> None:
+    vendor = Vendor(*_flow()[:3], *answers)
 
-    with pytest.raises(ProviderResponseError, match="no length"):
-        await harness.video(vendor.transport(), probe).generate(_clip(harness))
+    with pytest.raises(ProviderJobFailedError, match=problem):
+        await harness.video(vendor.transport(), FakeProbe(probe)).generate(_clip(harness))
 
+    row = harness.only_row()
+    assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal("0.5600"))
     assert harness.cache_is_empty()
 
 
-async def test_higgsfield_video_refuses_a_completed_request_without_a_video(
-    harness: Harness,
+@pytest.mark.parametrize(
+    "answers",
+    [
+        (
+            upload_slot(),
+            httpx.ConnectError("down"),
+            httpx.ConnectError("down"),
+            httpx.ConnectError("down"),
+        ),
+        (httpx.Response(200, json={"public_url": PUBLIC_URL, "upload_url": "http://x.test/u"}),),
+    ],
+    ids=["put-never-answers", "slot-not-https"],
+)
+async def test_higgsfield_video_failed_upload_costs_nothing(
+    harness: Harness, answers: tuple[httpx.Response | Exception, ...]
 ) -> None:
-    vendor = Vendor(*_flow()[:3], status("completed"))
+    vendor = Vendor(*answers)
 
-    with pytest.raises(ProviderResponseError, match="completed without a video"):
+    with pytest.raises(ProviderError):
         await harness.video(vendor.transport()).generate(_clip(harness))
+
+    row = harness.only_row()
+    assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal(0))
+    assert row.job_id is None

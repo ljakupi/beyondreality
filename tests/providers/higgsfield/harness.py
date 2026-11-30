@@ -11,12 +11,13 @@ import httpx
 from brstudio.config.models import ModelRegistry, Provider
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings
+from brstudio.errors import MediaProbeError, MediaToolMissingError
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.higgsfield.common import HiggsfieldConfig
 from brstudio.providers.higgsfield.image import HiggsfieldImage
 from brstudio.providers.higgsfield.video import HiggsfieldVideo
 from brstudio.providers.pipeline import CallPipeline
-from brstudio.providers.probe import MediaInfo
+from brstudio.providers.probe import MediaInfo, MediaProbe
 from brstudio.providers.retry import RetryingSender, RetryPolicy
 from tests.fakes.call_ledger import InMemoryCallLedger, Row
 from tests.fakes.clock import FakeClock
@@ -133,16 +134,20 @@ def file(data: bytes) -> httpx.Response:
 
 
 class Vendor:
-    """A MockTransport handler answering each request with the next scripted response."""
+    """A MockTransport handler answering each request with the next scripted response, or
+    raising the next scripted exception (a dropped connection)."""
 
-    def __init__(self, *answers: httpx.Response) -> None:
+    def __init__(self, *answers: httpx.Response | Exception) -> None:
         self.answers = list(answers)
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         request.read()
         self.requests.append(request)
-        return self.answers.pop(0)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self)
@@ -161,6 +166,20 @@ class FakeProbe:
     async def probe(self, path: Path) -> MediaInfo:
         self.paths.append(path)
         return self.info
+
+
+class UnreadableProbe:
+    """A MediaProbe for a download that isn't media."""
+
+    async def probe(self, path: Path) -> MediaInfo:
+        raise MediaProbeError(f"ffprobe couldn't read {path}: no picture in it")
+
+
+class MissingProbe:
+    """A MediaProbe on a machine without FFprobe."""
+
+    async def probe(self, path: Path) -> MediaInfo:
+        raise MediaToolMissingError("ffprobe not found; install FFmpeg (see docs/setup.md)")
 
 
 class Harness:
@@ -189,7 +208,7 @@ class Harness:
         )
 
     def image(
-        self, transport: httpx.AsyncBaseTransport | None = None, probe: FakeProbe | None = None
+        self, transport: httpx.AsyncBaseTransport | None = None, probe: MediaProbe | None = None
     ) -> HiggsfieldImage:
         return HiggsfieldImage(
             settings=self.settings,
@@ -202,7 +221,7 @@ class Harness:
         )
 
     def video(
-        self, transport: httpx.AsyncBaseTransport | None = None, probe: FakeProbe | None = None
+        self, transport: httpx.AsyncBaseTransport | None = None, probe: MediaProbe | None = None
     ) -> HiggsfieldVideo:
         return HiggsfieldVideo(
             settings=self.settings,

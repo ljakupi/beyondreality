@@ -12,6 +12,7 @@ from brstudio.db.models import CostSource, ProviderCallStatus
 from brstudio.errors import (
     BudgetExceededError,
     MalformedSecretError,
+    MediaToolMissingError,
     MissingSecretError,
     OfflineModeError,
     ProviderJobFailedError,
@@ -37,6 +38,8 @@ from tests.providers.higgsfield.harness import (
     VCR,
     FakeProbe,
     Harness,
+    MissingProbe,
+    UnreadableProbe,
     Vendor,
     accepted,
     file,
@@ -310,9 +313,23 @@ async def test_higgsfield_image_job_without_output_fails_at_no_cost(
     assert (row.status, row.cost_usd, row.cost_source) == (
         ProviderCallStatus.FAILED,
         Decimal(0),
-        CostSource.REPORTED,
+        CostSource.ESTIMATE,  # Higgsfield reports no cost; its billing docs say $0
     )
     assert harness.cache_is_empty()
+
+
+async def test_higgsfield_image_rerun_after_a_failed_job_submits_with_a_new_key(
+    harness: Harness,
+) -> None:
+    vendor = Vendor(accepted(), status("nsfw"), *_done())
+    image = harness.image(vendor.transport())
+    with pytest.raises(ProviderJobFailedError):
+        await image.generate(_image())
+
+    await image.generate(_image())
+
+    first, second = (r for r in vendor.requests if r.method == "POST")
+    assert first.headers["idempotency-key"] != second.headers["idempotency-key"]
 
 
 async def test_higgsfield_image_poll_timeout_leaves_the_job_to_resume(harness: Harness) -> None:
@@ -343,21 +360,61 @@ async def test_higgsfield_image_unknown_status_leaves_the_job_open(harness: Harn
 
 
 @pytest.mark.parametrize(
-    ("done", "problem"),
+    ("answers", "problem"),
     [
-        (status("completed", images=[]), "completed without an image"),
-        (status("completed", images=[{"url": "http://cdn.example.com/x.jpg"}]), "isn't HTTPS"),
+        ((status("completed", images=[]),), "completed without an image"),
+        ((status("completed", images=[{"url": "http://cdn.example.com/x.jpg"}]),), "isn't HTTPS"),
+        ((image_done(), file(b"")), "output file is empty"),
+        ((image_done(), httpx.Response(403, text="expired")), "output is gone"),
+        ((httpx.Response(404, json={"detail": "Not found"}),), "no longer has it"),
     ],
 )
-async def test_higgsfield_image_refuses_a_completed_request_it_cannot_use(
-    harness: Harness, done: httpx.Response, problem: str
+async def test_higgsfield_image_unusable_completed_request_fails_at_its_estimate(
+    harness: Harness, answers: tuple[httpx.Response, ...], problem: str
 ) -> None:
-    vendor = Vendor(accepted(), done)
+    vendor = Vendor(accepted(), *answers)
 
-    with pytest.raises(ProviderResponseError, match=problem):
+    with pytest.raises(ProviderJobFailedError, match=problem):
         await harness.image(vendor.transport()).generate(_image())
 
+    row = harness.only_row()
+    assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal("0.0032"))
     assert harness.cache_is_empty()
+
+
+async def test_higgsfield_image_unreadable_output_fails_and_a_rerun_submits_again(
+    harness: Harness,
+) -> None:
+    vendor = Vendor(*_done(), *_done())
+    image = harness.image(vendor.transport(), UnreadableProbe())
+    with pytest.raises(ProviderJobFailedError, match="isn't readable media"):
+        await image.generate(_image())
+
+    with pytest.raises(ProviderJobFailedError):
+        await image.generate(_image())
+
+    assert [r.method for r in vendor.requests].count("POST") == 2
+
+
+async def test_higgsfield_image_without_ffprobe_leaves_the_job_open(harness: Harness) -> None:
+    vendor = Vendor(*_done())
+
+    with pytest.raises(MediaToolMissingError):
+        await harness.image(vendor.transport(), MissingProbe()).generate(_image())
+
+    row = harness.only_row()
+    assert (row.status, row.job_id) == (ProviderCallStatus.SUBMITTED, REQUEST_ID)
+
+
+async def test_higgsfield_image_refused_poll_other_than_gone_leaves_the_job_open(
+    harness: Harness,
+) -> None:
+    vendor = Vendor(accepted(), httpx.Response(401, json={"detail": "Invalid credentials"}))
+
+    with pytest.raises(ProviderRequestError, match="HTTP 401"):
+        await harness.image(vendor.transport()).generate(_image())
+
+    assert harness.only_row().status is ProviderCallStatus.SUBMITTED
 
 
 async def test_higgsfield_image_refuses_a_submit_answer_without_a_usable_id(

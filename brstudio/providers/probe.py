@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from brstudio.errors import MediaProbeError
+from brstudio.errors import MediaProbeError, MediaToolMissingError
 
 _STDERR_CHARS = 300
 
@@ -61,7 +61,7 @@ class FFprobe:
                 *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
             )
         except FileNotFoundError as error:
-            raise MediaProbeError(
+            raise MediaToolMissingError(
                 f"{args[0]} not found; install FFmpeg (see docs/setup.md)"
             ) from error
         stdout, stderr = await process.communicate()

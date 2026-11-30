@@ -8,7 +8,6 @@ presigned upload and the output downloads go to storage hosts, which must never 
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -16,7 +15,14 @@ from pydantic import BaseModel, ValidationError
 
 from brstudio.config.secrets import Secret
 from brstudio.contracts.base import validation_problems
-from brstudio.errors import CacheError, MediaProbeError, ProviderJobFailedError
+from brstudio.errors import (
+    CacheError,
+    MediaProbeError,
+    MediaToolMissingError,
+    ProviderError,
+    ProviderJobFailedError,
+    ProviderRequestError,
+)
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.calls import CallReceipt
 from brstudio.providers.higgsfield.common import (
@@ -42,7 +48,9 @@ from brstudio.providers.probe import MediaInfo, MediaProbe
 from brstudio.providers.retry import RetryingSender
 
 _ERROR_CHARS = 200
-_FREE = Decimal(0)
+# Statuses that say a request (or its output file) is gone for good, not just not yet there.
+_GONE = frozenset({404, 410})
+_GONE_FILE = frozenset({403, 404, 410})  # an expired presigned download answers 403
 
 
 def new_idempotency_key() -> str:
@@ -94,11 +102,18 @@ class HiggsfieldClient:
         """The completed request, or None while it runs.
 
         A request that ended without output raises ProviderJobFailedError at $0, because
-        Higgsfield charges only completed requests. A status this adapter doesn't know raises
-        ProviderResponseError and leaves the job open, so a rerun asks again.
+        Higgsfield charges only completed requests. One Higgsfield no longer knows (404, or 410
+        once its files expire) can never finish, so it fails too, at its estimate, since it may
+        have completed and been charged. A status this adapter doesn't know, or any other error,
+        raises and leaves the job open, so a rerun asks again.
         """
         url = self._config.url(f"/requests/{job_id}/status")
-        response = await self._send("GET", url, headers={AUTH_HEADER: auth.reveal()})
+        try:
+            response = await self._send("GET", url, headers={AUTH_HEADER: auth.reveal()})
+        except ProviderRequestError as error:
+            if error.status_code in _GONE:
+                raise unusable_output(job_id, f"Higgsfield no longer has it ({error})") from error
+            raise
         status = _parse(RequestStatus, response)
         if status.status in RUNNING:
             return None
@@ -110,38 +125,58 @@ class HiggsfieldClient:
                 f"higgsfield request {job_id} ended {status.status}{detail}",
                 provider=PROVIDER.value,
                 job_id=job_id,
-                cost_usd=_FREE,
+                charged=False,
             )
         raise unexpected(f"request {job_id} has status {status.status[:40]!r}")
 
     async def upload(self, auth: Secret, data: bytes, content_type: str) -> str:
-        """Upload an input file and return the URL a generation request can read it from."""
-        response = await self._send(
-            "POST",
-            self._config.url(UPLOAD_PATH),
-            json={"content_type": content_type},
-            headers={AUTH_HEADER: auth.reveal()},
-        )
-        slot = _parse(UploadSlot, response)
-        _require_https(slot.upload_url, "upload URL")
-        _require_https(slot.public_url, "public URL")
-        await self._send("PUT", slot.upload_url, content=data, headers=slot.upload_headers)
+        """Upload an input file and return the URL a generation request can read it from.
+
+        Nothing has been submitted yet, so a failed upload is recorded as costing nothing.
+        """
+        try:
+            response = await self._send(
+                "POST",
+                self._config.url(UPLOAD_PATH),
+                json={"content_type": content_type},
+                headers={AUTH_HEADER: auth.reveal()},
+            )
+            slot = _parse(UploadSlot, response)
+            _require_https(slot.upload_url, "upload URL")
+            _require_https(slot.public_url, "public URL")
+            await self._send("PUT", slot.upload_url, content=data, headers=slot.upload_headers)
+        except ProviderError as error:
+            error.rejected = True  # no generation was started, so none was charged
+            raise
         return slot.public_url
 
-    async def store(self, url: str) -> StoredOutput:
-        """Download an output into the blob cache and read its size and length."""
-        _require_https(url, "output URL")
-        response = await self._send("GET", url)
+    async def store(self, job_id: str, url: str) -> StoredOutput:
+        """Download a completed request's output into the blob cache and read it.
+
+        An output that can never be used (not HTTPS, gone, empty, not media) fails the job at
+        its estimate, because the request completed and was charged; retrying can't help.
+        A missing FFprobe or a download that may work later (5xx, no answer) leaves it open.
+        """
+        if not _is_https(url):
+            raise unusable_output(job_id, "its output URL isn't HTTPS")
+        try:
+            response = await self._send("GET", url)
+        except ProviderRequestError as error:
+            if error.status_code in _GONE_FILE:
+                raise unusable_output(job_id, f"its output is gone ({error})") from error
+            raise
         if not response.content:
-            raise unexpected("the output file is empty")
+            raise unusable_output(job_id, "its output file is empty")
         digest = self._cache.put_blob(response.content)
         path = self._cache.blob_path(digest)
         if path is None:  # put_blob just wrote it
             raise unexpected(f"blob {digest} vanished from the cache")
         try:
             info = await self._probe.probe(path)
+        except MediaToolMissingError:
+            raise
         except MediaProbeError as error:
-            raise unexpected(f"the output isn't readable media: {error}") from error
+            raise unusable_output(job_id, f"its output isn't readable media: {error}") from error
         return StoredOutput(digest, path, info)
 
     async def _send(
@@ -191,10 +226,22 @@ def _parse[T: BaseModel](model: type[T], response: httpx.Response) -> T:
         raise unexpected("; ".join(validation_problems(error))[:300]) from error
 
 
-def _require_https(url: str, what: str) -> None:
+def unusable_output(job_id: str, problem: str) -> ProviderJobFailedError:
+    """A completed request whose output can never be used: the job fails at its estimate."""
+    return ProviderJobFailedError(
+        f"higgsfield request {job_id} can't be used: {problem}"[:400],
+        provider=PROVIDER.value,
+        job_id=job_id,
+    )
+
+
+def _is_https(url: str) -> bool:
     try:
-        scheme = httpx.URL(url).scheme
-    except httpx.InvalidURL as error:
-        raise unexpected(f"the {what} isn't a URL") from error
-    if scheme != "https":
-        raise unexpected(f"the {what} isn't HTTPS")
+        return httpx.URL(url).scheme == "https"
+    except httpx.InvalidURL:
+        return False
+
+
+def _require_https(url: str, what: str) -> None:
+    if not _is_https(url):
+        raise unexpected(f"the {what} isn't an HTTPS URL")

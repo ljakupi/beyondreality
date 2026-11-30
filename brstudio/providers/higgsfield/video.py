@@ -27,6 +27,7 @@ from brstudio.providers.higgsfield.client import (
     HiggsfieldClient,
     cached_media_path,
     parse_cached,
+    unusable_output,
 )
 from brstudio.providers.higgsfield.common import (
     PROVIDER,
@@ -34,7 +35,6 @@ from brstudio.providers.higgsfield.common import (
     authorization,
     require_clip_length,
     require_prompt,
-    unexpected,
 )
 from brstudio.providers.higgsfield.costs import video_usd
 from brstudio.providers.higgsfield.wire import (
@@ -92,13 +92,13 @@ class _VideoJob:
         if done is None:
             return None
         if done.video is None:
-            raise unexpected(f"request {job_id} completed without a video")
-        stored = await self.client.store(done.video.url)
+            raise unusable_output(job_id, "it completed without a video")
+        stored = await self.client.store(job_id, done.video.url)
         info = stored.info
         if info.width is None or info.height is None:  # parse_probe guarantees both
-            raise unexpected("the clip has no picture size")
+            raise unusable_output(job_id, "the clip has no picture size")
         if info.duration_s is None:
-            raise unexpected("the clip has no length")
+            raise unusable_output(job_id, "the clip has no length")
         cached = CachedVideo(
             sha256=stored.sha256,
             width=info.width,

@@ -18,8 +18,16 @@ from vcr.request import Request
 CASSETTES = Path(__file__).parents[1] / "cassettes"
 # Header names are compared case-insensitively. Higgsfield still accepts its legacy key headers.
 FILTERED_HEADERS = ("authorization", "x-api-key", "xi-api-key", "hf-api-key", "hf-secret")
-# Query-string parameters that would carry a key.
-FILTERED_QUERY = ("key", "api_key", "token")
+# Query-string parameters that would carry a key, including a presigned storage URL's signature
+# and short-lived credentials (Higgsfield's keyframe upload slot).
+FILTERED_QUERY = (
+    "key",
+    "api_key",
+    "token",
+    "X-Amz-Signature",
+    "X-Amz-Credential",
+    "X-Amz-Security-Token",
+)
 
 
 def _same_body(seen: Request, recorded: Request) -> None:

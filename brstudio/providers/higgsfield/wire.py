@@ -8,6 +8,8 @@ Read 2026-12-01:
 - https://docs.higgsfield.ai/docs/concepts/idempotency.md
 - https://docs.higgsfield.ai/docs/concepts/errors.md
 - https://docs.higgsfield.ai/docs/concepts/rate-limits.md
+- https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md (charges, and the free
+  `POST /estimate/{endpoint}` that answers `{"usd": "…"}`, which the live smoke test uses)
 - the model pages next to each Higgsfield entry in `models.yaml` (their URLs carry version
   numbers, which Python files may not; see tests/test_no_vendor_model_ids.py)
 
