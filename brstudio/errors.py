@@ -178,3 +178,7 @@ class ProviderResponseError(ProviderError):
 
 class LedgerError(BrStudioError):
     """A ledger row isn't in the state the caller expected (missing, finished, or has a job)."""
+
+
+class LicenceError(BrStudioError):
+    """Provider terms contradict what `licences` already holds for the same version."""

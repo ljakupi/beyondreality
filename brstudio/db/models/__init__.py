@@ -11,6 +11,7 @@ from brstudio.db.models.enums import (
     ProviderName,
 )
 from brstudio.db.models.idea import Idea
+from brstudio.db.models.licence import Licence
 from brstudio.db.models.production import Production
 from brstudio.db.models.provider_call import ProviderCall
 
@@ -21,6 +22,7 @@ __all__ = [
     "Idea",
     "IdeaStatus",
     "JsonObject",
+    "Licence",
     "Pillar",
     "Production",
     "ProductionFormat",

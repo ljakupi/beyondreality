@@ -13,7 +13,7 @@ from tests.db_fixtures import ThrowawayDatabase
 
 pytestmark = pytest.mark.integration
 
-APP_TABLES = {"ideas", "productions", "provider_calls"}
+APP_TABLES = {"ideas", "productions", "provider_calls", "licences"}
 
 
 def _tables(url: URL) -> set[str]:
@@ -88,6 +88,7 @@ def test_models_match_migrations(migrated_database: URL) -> None:
         ("provider_calls", "ck_provider_calls_provider_name"),
         ("provider_calls", "ck_provider_calls_provider_call_status"),
         ("provider_calls", "ck_provider_calls_cost_source"),
+        ("licences", "ck_licences_provider_name"),
     ],
 )
 def test_migration_names_enum_check_constraints(
