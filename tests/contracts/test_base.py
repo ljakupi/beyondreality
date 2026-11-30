@@ -1,5 +1,6 @@
 import copy
 import json
+import math
 import pickle
 from collections.abc import Callable
 from typing import ClassVar, Literal
@@ -14,7 +15,11 @@ from brstudio.contracts.base import (
     FrozenMapping,
     ItemId,
     NonBlank,
+    RelativePath,
+    Seconds,
+    Sha256,
     SnakeName,
+    Timestamp,
     duplicates,
     schema_major,
     schema_version_of,
@@ -185,3 +190,42 @@ def test_duplicates_names_each_repeated_value_once_in_order() -> None:
 
 def test_duplicates_is_empty_for_unique_values() -> None:
     assert duplicates(["a", "b"]) == ()
+
+
+class _Media(ContractModel):
+    duration: Seconds
+    at: Timestamp
+    digest: Sha256
+    path: RelativePath
+
+
+_MEDIA = {"duration": 1.5, "at": 0.0, "digest": "ab" * 32, "path": "video/sh_1.mp4"}
+
+
+def test_media_types_accept_typical_values() -> None:
+    assert _Media.model_validate_json(json.dumps(_MEDIA)).path == "video/sh_1.mp4"
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("duration", 0),
+        ("duration", -1.0),
+        ("at", -0.1),
+        ("digest", "AB" * 32),
+        ("digest", "ab" * 31),
+        ("path", "/abs/x.mp4"),
+        ("path", "../x.mp4"),
+        ("path", "video/.hidden"),
+        ("path", "video//x.mp4"),
+    ],
+)
+def test_media_types_reject_bad_values(field: str, bad: object) -> None:
+    with pytest.raises(ValidationError, match=field):
+        _Media.model_validate_json(json.dumps(_MEDIA | {field: bad}))
+
+
+@pytest.mark.parametrize("field", ["duration", "at"])
+def test_time_types_reject_non_finite_values(field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        _Media.model_validate(_MEDIA | {field: math.inf}, strict=False)

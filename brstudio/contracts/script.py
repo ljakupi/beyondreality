@@ -1,12 +1,17 @@
 """Script: the narration, as a hook and chapters of lines, each citing the claims it states."""
 
-from typing import Annotated, ClassVar, Literal, Self
+from typing import ClassVar, Literal, Self
 
 from pydantic import Field, model_validator
 
-from brstudio.contracts.base import Artifact, ContractModel, ItemId, NonBlank, duplicates
-
-Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+from brstudio.contracts.base import (
+    Artifact,
+    ContractModel,
+    ItemId,
+    NonBlank,
+    Seconds,
+    duplicates,
+)
 
 
 class Line(ContractModel):
