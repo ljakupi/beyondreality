@@ -521,3 +521,16 @@ def test_cli_export_schemas_is_hidden_from_help() -> None:
     result = runner.invoke(app, ["--help"])
 
     assert "export-schemas" not in result.stdout
+
+
+def test_cli_offline_flag_turns_offline_mode_on() -> None:
+    result = runner.invoke(app, ["--offline", "config", "show"])
+
+    assert result.exit_code == 0, result.output
+    assert "BR_OFFLINE=true" in result.stdout.splitlines()
+
+
+def test_cli_without_offline_flag_keeps_the_configured_mode() -> None:
+    result = runner.invoke(app, ["config", "show"])
+
+    assert "BR_OFFLINE=false" in result.stdout.splitlines()

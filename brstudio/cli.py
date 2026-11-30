@@ -58,6 +58,7 @@ class _Invocation:
 
     verbose: bool
     log_json: bool
+    offline: bool = False
     settings: Settings | None = field(default=None)
 
     def load(self) -> Settings:
@@ -68,6 +69,8 @@ class _Invocation:
             except SettingsError as error:
                 typer.echo(f"br: {error}", err=True)
                 raise typer.Exit(code=2) from error
+            if self.offline:
+                self.settings = self.settings.model_copy(update={"offline": True})
             level, fmt = resolve_log_options(
                 self.settings.log_level,
                 self.settings.log_format,
@@ -101,6 +104,12 @@ def main(
     log_json: Annotated[
         bool, typer.Option("--log-json", help="Write logs as JSON lines (overrides BR_LOG_FORMAT).")
     ] = False,
+    offline: Annotated[
+        bool,
+        typer.Option(
+            "--offline", help="Use fake providers; never call a paid API (overrides BR_OFFLINE)."
+        ),
+    ] = False,
 ) -> None:
     """Beyond Reality Studio: take a documentary from an idea to a published video."""
     # Settings load lazily (see _settings), so `--help` on any command works with a broken config.
@@ -108,7 +117,7 @@ def main(
     configure_logging(
         *resolve_log_options(LogLevel.INFO, LogFormat.AUTO, verbose=verbose, log_json=log_json)
     )
-    ctx.obj = _Invocation(verbose=verbose, log_json=log_json)
+    ctx.obj = _Invocation(verbose=verbose, log_json=log_json, offline=offline)
 
 
 def _settings(ctx: typer.Context) -> Settings:
