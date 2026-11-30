@@ -4,7 +4,13 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import Annotated, Any, ClassVar, Literal, TypeVar, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict, GetCoreSchemaHandler, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    GetCoreSchemaHandler,
+    StringConstraints,
+    ValidationError,
+)
 from pydantic_core import CoreSchema, core_schema
 
 _MAJOR_MINOR = re.compile(r"(\d+)\.(\d+)")
@@ -104,6 +110,15 @@ def schema_version_of(model: type[Artifact]) -> str:
             f"{model.__name__}.schema_version {version!r} is not <major>.<minor>, like '1.0'"
         )
     return version
+
+
+def validation_problems(error: ValidationError) -> list[str]:
+    """One `where: what` line per problem, in words a person can act on."""
+    problems = []
+    for problem in error.errors(include_url=False):
+        where = ".".join(str(part) for part in problem["loc"]) or "(whole file)"
+        problems.append(f"{where}: {problem['msg'].removeprefix('Value error, ')}")
+    return problems
 
 
 def schema_major(model: type[Artifact]) -> int:

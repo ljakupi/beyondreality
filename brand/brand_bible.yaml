@@ -1,0 +1,91 @@
+# Beyond Reality brand bible: the channel's voice, look, pacing and limits.
+# Every stage reads this file; critics grade against it. Contract: brstudio/contracts/brand.py
+# (schema: schemas/brand_bible.v1.json). Check it with: uv run br brand check
+# Paths are relative to this folder.
+
+schema_version: "1.0"
+
+narrator:
+  # Placeholders until the ElevenLabs voices are chosen and their commercial-use terms
+  # checked (before video #1). `br brand check` warns while they are placeholders.
+  primary:
+    voice_id: placeholder-primary
+    name: Primary narrator (to be chosen)
+    settings:
+      stability: 0.5
+      similarity_boost: 0.75
+      style: 0.0
+      use_speaker_boost: true
+      speed: 1.0
+  backup:
+    voice_id: placeholder-backup
+    name: Backup narrator (to be chosen)
+    settings:
+      stability: 0.5
+      similarity_boost: 0.75
+      style: 0.0
+      use_speaker_boost: true
+      speed: 1.0
+
+look:
+  lut: br_cinematic.cube # identity placeholder until the real grade is chosen
+  palette:
+    background: "#0B0E14"
+    text: "#F2F2F2"
+    accent: "#E0A526"
+    muted: "#8A93A6"
+  fonts:
+    # No font files are committed yet; add `file: fonts/<name>.ttf` once they are.
+    title:
+      family: Inter
+    body:
+      family: Inter
+  title_styles:
+    chapter:
+      font: title
+      size_px: 72
+      color: text
+      position: center
+      fade_s: 0.5
+    lower_third:
+      font: body
+      size_px: 40
+      color: accent
+      position: lower_third
+      fade_s: 0.3
+
+pacing:
+  words_per_minute: 150
+  shot_seconds:
+    min: 3.0
+    max: 8.0
+  hook_window_s: 15 # gate 3: the hook lands in the first 15 s
+  shorts_hook_window_s: 2 # stage 13: a short's hook lands in the first 2 s
+
+audio:
+  loudness_lufs: -14 # YouTube's playback target
+
+pillars:
+  # The backlog keeps each pillar within `tolerance` of its share (gate 1).
+  mix:
+    science: 0.40
+    future: 0.35
+    history: 0.25
+  tolerance: 0.10
+
+banned:
+  # Kept out of titles and descriptions (gate 5).
+  words:
+    - shocking
+    - "you won't believe"
+    - mind-blowing
+    - secret they don't want you to know
+  # Never asserted in narration (gates 3 and 4).
+  claims:
+    - Scientists are baffled
+    - This will definitely happen
+    - Proven beyond doubt
+
+ai_disclosure: >-
+  Visuals and narration in this video are AI-generated. The script is researched and
+  fact-checked, and every source is listed below.

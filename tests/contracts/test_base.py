@@ -16,6 +16,7 @@ from brstudio.contracts.base import (
     SnakeName,
     schema_major,
     schema_version_of,
+    validation_problems,
 )
 
 
@@ -75,6 +76,25 @@ def test_frozen_mapping_keeps_the_key_pattern_in_both_schema_modes() -> None:
 def test_snake_name_rejects_other_keys(bad: str) -> None:
     with pytest.raises(ValidationError, match="shares"):
         _WithMappings.model_validate_json(_RAW.replace("a_b", bad))
+
+
+def test_validation_problems_lists_where_and_what() -> None:
+    with pytest.raises(ValidationError) as caught:
+        _WithMappings.model_validate_json(
+            '{"shares": {"x": "1"}, "parts": {}, "note": "hi", "z": 1}'
+        )
+
+    assert validation_problems(caught.value) == [
+        "shares.x: Input should be a valid number",
+        "z: Extra inputs are not permitted",
+    ]
+
+
+def test_validation_problems_names_the_whole_input_and_drops_the_value_error_prefix() -> None:
+    with pytest.raises(ValidationError) as caught:
+        _Part.model_validate_json("{")
+
+    assert validation_problems(caught.value)[0].startswith("(whole file): Invalid JSON")
 
 
 @pytest.mark.parametrize("text", ["", "   ", "\n"])

@@ -1,0 +1,38 @@
+# A broken brand bible for `br brand check` tests: each block below breaks one rule.
+schema_version: "1.0"
+
+narrator:
+  primary:
+    voice_id: placeholder-primary
+    name: Primary
+    settings: {stability: 0.5, similarity_boost: 0.75, style: 0.0, use_speaker_boost: true, speed: 1.0}
+  backup:
+    voice_id: placeholder-primary # the same voice as the primary
+    name: Backup
+    settings: {stability: 0.5, similarity_boost: 0.75, style: 0.0, use_speaker_boost: true, speed: 1.0}
+
+look:
+  lut: br_cinematic.cube
+  palette: {text: "#F2F2F2"}
+  fonts: {title: {family: Inter}}
+  title_styles:
+    chapter: {font: title, size_px: 72, color: gold, position: center, fade_s: 0.5} # no "gold"
+
+pacing:
+  words_per_minute: 150
+  shot_seconds: {min: 3.0, max: 8.0}
+  hook_window_s: 15
+  shorts_hook_window_s: 2
+
+audio:
+  loudness_lufs: -14
+
+pillars:
+  mix: {science: 0.40, future: 0.35} # history is missing
+  tolerance: 0.10
+
+banned:
+  words: [shocking]
+  claims: []
+
+ai_disclosure: Visuals and narration in this video are AI-generated.

@@ -109,8 +109,12 @@ and in this section together.
   - Validation is **strict**: no `"true"` → `True` or `"0.5"` → `0.5` coercion. A model then accepts exactly what its
     exported schema accepts. JSON input still takes whole numbers for floats and arrays for tuples. Parse files and LLM
     output with `model_validate_json`; Python callers pass tuples for array fields.
-  - Containers are read-only too: tuples for arrays, and `FrozenMap` for mappings such as `GateResult.scores`. An
-    artifact can't change after validation, yet it still hashes, deep-copies and pickles.
+  - Containers are read-only too: tuples for arrays, and the `FrozenMapping[K, V]` field type for mappings such as
+    `GateResult.scores`. It stores a `FrozenMap` and exports the plain mapping schema. An artifact can't change after
+    validation, yet it still hashes, deep-copies and pickles.
+  - Nested parts extend `ContractModel`, which has the same strict, closed and frozen config. `SnakeName` and
+    `NonBlank` are the shared text types, and `validation_problems()` turns a `ValidationError` into `where: what`
+    lines.
 - `gate.py`: `GateResult` 1.0, the verdict every gate returns.
   - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
   - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to
@@ -127,6 +131,40 @@ and in this section together.
   - An unknown kind or a missing file is a usage error (exit 2). It needs no settings.
 - Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`, and a test checks both.
 - How versions change (minor for additive fields, major plus an ADR for breaking ones) is in `.claude/rules/contracts.md`.
+
+## Brand bible
+
+`brand/brand_bible.yaml` holds the channel's identity in one file. Generators follow it and critics grade against it.
+Its contract is `BrandBible` 1.0 (`contracts/brand.py`, exported to `schemas/brand_bible.v1.json`). It covers:
+
+- the narrator: a primary and a backup ElevenLabs voice, each with pinned settings
+- the look: the grading LUT, the palette, fonts and title styles
+- pacing: words per minute, the shot length range, and the hook windows (15 s, or 2 s for shorts)
+- loudness (−14 LUFS)
+- the pillar mix (40/35/25, with a tolerance)
+- banned words and claims
+- the AI disclosure text
+
+Cross-field rules catch mistakes a reader would miss:
+- The backup voice must differ from the primary.
+- Title styles may only use fonts and colours that are defined.
+- Every pillar must appear, and the shares must add up to 1.
+- No banned item may appear twice.
+
+- `brstudio/brand/bible.py` loads it.
+  - The YAML loader rejects duplicate keys. The parsed data then goes through JSON and `model_validate_json`, so the
+    contract stays strict (ADR 0008) and YAML lists become arrays.
+  - Values that JSON can't hold, such as unquoted dates or `.inf`, are rejected. `schema_version` must be quoted.
+  - Paths (the LUT, and font files) are relative to the bible's folder. They can't be absolute or contain `..`.
+- `br brand check [PATH]` validates the file, then checks that every file it refers to exists. The default path is
+  `brand/brand_bible.yaml`, relative to the working directory.
+  - It exits 1 with one `  - where: what` line per problem, and 2 if the bible file itself doesn't exist.
+  - Placeholder voices (`placeholder-…`) are warnings, so it still exits 0. The voice has to be chosen and its
+    commercial terms checked before video #1.
+- `brand/br_cinematic.cube` is a 2×2×2 identity LUT standing in for the real grade. An integration test runs it
+  through FFmpeg's `lut3d` filter.
+- `contracts.brand.Pillar` repeats `db.models.enums.Pillar`, because `contracts` can't import `db`. A test keeps them
+  equal.
 
 ## Components
 
@@ -186,6 +224,7 @@ brstudio/
   analytics/        # metrics pull + backlog re-ranking
   review/           # FastAPI + HTMX review app
   doctor/           # `br doctor`: check registry and environment checks
+  brand/            # loads brand/brand_bible.yaml and checks the files it refers to (`br brand check`)
   db/               # SQLAlchemy models, Alembic migrations
 schemas/            # JSON Schemas exported from contracts/ by `make schemas` (never hand-edited)
 prompts/            # versioned prompt and rubric templates

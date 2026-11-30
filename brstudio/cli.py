@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
@@ -12,9 +13,12 @@ from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from brstudio import __version__
+from brstudio.brand.bible import DEFAULT_PATH as DEFAULT_BRAND_BIBLE
+from brstudio.brand.bible import load_brand_bible, missing_files, placeholder_warnings
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
-from brstudio.contracts.base import schema_version_of
+from brstudio.contracts.base import schema_version_of, validation_problems
+from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.registry import ARTIFACTS, artifact_model
 from brstudio.contracts.schemas import render_schemas, write_schemas
 from brstudio.db.engine import create_db_engine, session_factory
@@ -22,7 +26,7 @@ from brstudio.db.models import Production
 from brstudio.db.productions import find_production
 from brstudio.doctor.base import CheckResult, Status, any_failed, run_checks
 from brstudio.doctor.builtin import builtin_checks
-from brstudio.errors import BrStudioError, SecretStoreError, SettingsError
+from brstudio.errors import BrandBibleError, BrStudioError, SecretStoreError, SettingsError
 from brstudio.logging import (
     LogFormat,
     LogLevel,
@@ -42,6 +46,10 @@ secrets_app = typer.Typer(
     help="Store API keys in the macOS Keychain and check which are set.", no_args_is_help=True
 )
 app.add_typer(secrets_app, name="secrets")
+brand_app = typer.Typer(
+    help="Check the brand bible (brand/brand_bible.yaml).", no_args_is_help=True
+)
+app.add_typer(brand_app, name="brand")
 
 
 @dataclass
@@ -260,13 +268,12 @@ def doctor(
 # --- br validate, br export-schemas -------------------------------------------------
 
 
-def _error_lines(error: ValidationError) -> list[str]:
-    """One `  - where: what` line per problem, in words a person can act on."""
-    lines = []
-    for problem in error.errors(include_url=False):
-        where = ".".join(str(part) for part in problem["loc"]) or "(whole file)"
-        lines.append(f"  - {where}: {problem['msg'].removeprefix('Value error, ')}")
-    return lines
+def _problems_found(header: str, problems: Sequence[str]) -> typer.Exit:
+    """Print `br: header:` and one `  - problem` line each on stderr; the caller raises the exit."""
+    typer.echo(f"br: {header}:", err=True)
+    for problem in problems:
+        typer.echo(f"  - {problem}", err=True)
+    return typer.Exit(code=1)
 
 
 @app.command("validate")
@@ -287,10 +294,8 @@ def validate(
     try:
         model.model_validate_json(path.read_bytes())
     except ValidationError as error:
-        typer.echo(f"br: {path} is not a valid {contract}:", err=True)
-        for line in _error_lines(error):
-            typer.echo(line, err=True)
-        raise typer.Exit(code=1) from error
+        header = f"{path} is not a valid {contract}"
+        raise _problems_found(header, validation_problems(error)) from error
     typer.echo(f"{path} is a valid {contract}.")
 
 
@@ -308,3 +313,26 @@ def export_schemas(
         typer.echo(f"removed {directory / name}")
     if not changes:
         typer.echo(f"{directory} is up to date.")
+
+
+# --- br brand -----------------------------------------------------------------------
+
+
+@brand_app.command("check")
+def brand_check(
+    path: Annotated[
+        Path,
+        typer.Argument(exists=True, dir_okay=False, readable=True, help="The brand bible."),
+    ] = DEFAULT_BRAND_BIBLE,
+) -> None:
+    """Validate the brand bible and the files it refers to. Exits 1 and lists any problems."""
+    try:
+        bible = load_brand_bible(path)
+    except BrandBibleError as error:
+        raise _problems_found(str(error), error.problems) from error
+    missing = missing_files(bible, path.parent)
+    if missing:
+        raise _problems_found(f"{path} refers to files that don't exist", missing)
+    for warning in placeholder_warnings(bible):
+        typer.echo(f"warning: {warning}", err=True)
+    typer.echo(f"{path} is a valid brand bible (schema {schema_version_of(BrandBible)}).")

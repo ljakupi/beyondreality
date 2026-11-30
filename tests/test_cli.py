@@ -62,6 +62,8 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
         ["cost", "--help"],
         ["doctor", "--help"],
         ["validate", "--help"],
+        ["brand", "--help"],
+        ["brand", "check", "--help"],
         ["export-schemas", "--help"],
     ],
 )
