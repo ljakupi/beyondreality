@@ -33,6 +33,7 @@ Create it once, then migrate it to the latest schema:
 createdb -h localhost brstudio
 uv run alembic upgrade head
 uv run alembic current                 # prints the head revision
+uv run br doctor                       # postgres and migrations should both be OK
 ```
 
 The default `BR_DATABASE_URL` is `postgresql+psycopg://localhost:5432/brstudio`. Homebrew's cluster lets your macOS

@@ -17,7 +17,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | --- | --- |
 | Install deps | `uv sync` |
 | All checks (must be green before a PR) | `make check` (ruff check, ruff format --check, mypy, pytest -m "not live") |
-| Fast gate (run by the Stop hook) | `make check-fast` (ruff, mypy, unit tests, stops at the first failure) |
+| Fast gate (run by the Stop hook) | `make check-fast` (ruff check, ruff format --check, mypy, unit tests; stops at the first failure) |
 | Hook tests (after editing `.claude/hooks/`) | `bash .claude/hooks/tests/test_hooks.sh` |
 | One test | `uv run pytest tests/path/test_x.py::test_name -q` |
 | Lint / format | `uv run ruff check --fix .` / `uv run ruff format .` |
@@ -25,11 +25,9 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` (a plain `pytest` deselects them; `-m live` without a budget refuses) |
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
 | Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
-| Environment check | `uv run br doctor` |
+| Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
-
-`br doctor` (#7) arrives later in M0. Until it does, don't invent a substitute; build it as that issue specifies.
 
 ## Red lines (hooks and permission rules enforce most of these)
 
@@ -100,7 +98,7 @@ If a hook blocks a command, don't work around it. Its message says what to do in
 
 ## Gotchas
 
-- FFmpeg/FFprobe come from the user's PATH (currently a miniconda build). `br doctor` must report the version.
+- FFmpeg/FFprobe come from the user's PATH (currently a miniconda build). `br doctor` reports their versions and the H.264 encoders.
 - Postgres is Homebrew `postgresql@17` (setup in `docs/setup.md`); CI runs `postgres:17`, and both use psycopg 3.
   Its binaries are keg-only, so `psql` lives at `/opt/homebrew/opt/postgresql@17/bin/psql`.
   DB tests (marked `integration`) create a throwaway `brstudio_test_*` database on the configured server and roll

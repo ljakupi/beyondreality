@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import keyring
 import pytest
@@ -11,6 +12,7 @@ from brstudio import __version__
 from brstudio.cli import app, main
 from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
+from brstudio.doctor.base import CheckRegistry, CheckResult, Status
 from brstudio.logging import get_logger
 from tests.db_fixtures import ThrowawayDatabase
 from tests.fakes.keyring import InMemoryKeyring, unavailable_keyring
@@ -57,6 +59,7 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
         ["secrets", "status", "--help"],
         ["secrets", "set", "--help"],
         ["cost", "--help"],
+        ["doctor", "--help"],
     ],
 )
 def test_cli_help_works_with_invalid_settings(args: list[str]) -> None:
@@ -305,3 +308,109 @@ def test_cli_cost_unreachable_database_exits_1_without_the_password() -> None:
     assert "Postgres" in result.stderr
     assert "hunter2" not in result.output
     assert "Traceback" not in result.output
+
+
+# --- br doctor ----------------------------------------------------------------------
+
+
+class _Fixed:
+    def __init__(self, name: str, status: Status, hint: str | None = None) -> None:
+        self.name = name
+        self.result = CheckResult(name, status, f"{name} detail", hint)
+
+    async def run(self) -> CheckResult:
+        return self.result
+
+
+def _use_checks(monkeypatch: pytest.MonkeyPatch, *checks: _Fixed) -> None:
+    monkeypatch.setattr(
+        "brstudio.cli.builtin_checks", lambda settings, store: CheckRegistry(checks)
+    )
+
+
+def test_cli_doctor_exits_0_when_only_keys_are_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_checks(
+        monkeypatch,
+        _Fixed("ffmpeg", Status.OK),
+        _Fixed("openai key", Status.WARN, "uv run br secrets set openai"),
+    )
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0, result.output
+    assert "uv run br secrets set openai" in result.stdout
+
+
+def test_cli_doctor_exits_1_on_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_checks(monkeypatch, _Fixed("ffmpeg", Status.FAIL), _Fixed("python", Status.OK))
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 1
+
+
+def test_cli_doctor_prints_a_row_per_check_and_a_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_checks(
+        monkeypatch,
+        _Fixed("python", Status.OK),
+        _Fixed("openai key", Status.WARN, "uv run br secrets set openai"),
+        _Fixed("ffmpeg", Status.FAIL, "brew install ffmpeg"),
+    )
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.stdout.splitlines() == [
+        "python      OK    python detail",
+        "openai key  WARN  openai key detail",
+        "                  fix: uv run br secrets set openai",
+        "ffmpeg      FAIL  ffmpeg detail",
+        "                  fix: brew install ffmpeg",
+        "",
+        "1 failed, 1 warning, 1 ok",
+    ]
+
+
+def test_cli_doctor_json_lists_every_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_checks(
+        monkeypatch,
+        _Fixed("python", Status.OK),
+        _Fixed("openai key", Status.WARN, "uv run br secrets set openai"),
+    )
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {
+        "ok": True,
+        "checks": [
+            {"name": "python", "status": "ok", "detail": "python detail", "hint": None},
+            {
+                "name": "openai key",
+                "status": "warn",
+                "detail": "openai key detail",
+                "hint": "uv run br secrets set openai",
+            },
+        ],
+    }
+
+
+def test_cli_doctor_json_is_not_ok_after_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    _use_checks(monkeypatch, _Fixed("ffmpeg", Status.FAIL))
+
+    result = runner.invoke(app, ["doctor", "--json"])
+
+    assert (result.exit_code, json.loads(result.stdout)["ok"]) == (1, False)
+
+
+def test_cli_doctor_without_ffmpeg_on_path_fails(tmp_path: Path) -> None:
+    env = {
+        "PATH": str(tmp_path),
+        "BR_DATABASE_URL": "postgresql+psycopg://brstudio:hunter2@127.0.0.1:1/brstudio",
+    }
+
+    result = runner.invoke(app, ["doctor", "--json"], env=env)
+
+    checks = {check["name"]: check for check in json.loads(result.stdout)["checks"]}
+    assert result.exit_code == 1
+    assert (checks["ffmpeg"]["status"], checks["ffmpeg"]["detail"]) == ("fail", "not found on PATH")
+    assert "hunter2" not in result.output
