@@ -186,6 +186,11 @@ class UnsupportedSchemaError(BrStudioError):
     (such as a free-form mapping); the message says what and where. A bug in the caller."""
 
 
+class UnusableInputError(BrStudioError):
+    """An input file a provider can't take (an unsupported format, too large, or too many);
+    the message says which file and why. Raised before any budget is reserved."""
+
+
 class ModelOutputError(ProviderResponseError):
     """A language model answered, but the output can't be used: it doesn't match the requested
     schema, the model refused, or it was cut short. `problems` lists what was wrong.
