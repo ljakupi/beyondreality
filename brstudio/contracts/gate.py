@@ -1,20 +1,19 @@
 """GateResult: the verdict every stage gate returns, which drives retry, fallback and escalation."""
 
 from collections.abc import Mapping
-from types import MappingProxyType
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import AfterValidator, Field, PlainSerializer, StringConstraints, model_validator
 
-from brstudio.contracts.base import Artifact
+from brstudio.contracts.base import Artifact, FrozenMap
 
 ScoreName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 Score = Annotated[float, Field(allow_inf_nan=False)]
-# Frozen models still hold a mutable dict; a read-only view keeps the scores as validated.
-# Pydantic can't serialize the view, so it's written out as a plain dict.
+# Frozen models still hold a mutable dict; a FrozenMap keeps the scores as validated.
+# Pydantic doesn't know how to serialize it, so it's written out as a plain dict.
 Scores = Annotated[
     Mapping[ScoreName, Score],
-    AfterValidator(MappingProxyType),
+    AfterValidator(FrozenMap),
     PlainSerializer(dict, return_type=dict[str, float]),
 ]
 # Not blank. A pattern (rather than strip + min_length) keeps the exported schema as strict.

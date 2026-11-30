@@ -1,5 +1,6 @@
 import importlib
 import pkgutil
+import re
 
 import pytest
 
@@ -24,6 +25,12 @@ def _artifact_classes() -> set[type[Artifact]]:
 
 def test_registry_holds_every_artifact_in_the_contracts_package() -> None:
     assert set(ARTIFACTS.values()) == _artifact_classes()
+
+
+@pytest.mark.parametrize("kind", ARTIFACTS)
+def test_registry_kinds_are_snake_case(kind: str) -> None:
+    # The schema export only recognises `<snake_case kind>.v<major>.json` files.
+    assert re.fullmatch(r"[a-z][a-z0-9_]*", kind)
 
 
 def test_registry_keys_are_each_models_kind() -> None:

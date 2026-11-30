@@ -1,8 +1,11 @@
+import copy
+import pickle
+from collections.abc import Callable
 from typing import ClassVar, Literal
 
 import pytest
 
-from brstudio.contracts.base import Artifact, schema_major, schema_version_of
+from brstudio.contracts.base import Artifact, FrozenMap, schema_major, schema_version_of
 
 
 class _Good(Artifact):
@@ -18,6 +21,42 @@ class _NoLiteral(Artifact):
 class _BadFormat(Artifact):
     kind: ClassVar[str] = "bad_format"
     schema_version: Literal["v1"]
+
+
+def test_frozen_map_reads_like_the_dict_it_wraps() -> None:
+    frozen = FrozenMap({"a": 1.0, "b": 2.0})
+
+    assert (frozen["a"], list(frozen), len(frozen)) == (1.0, ["a", "b"], 2)
+    assert frozen == {"a": 1.0, "b": 2.0}
+
+
+def test_frozen_map_rejects_item_assignment() -> None:
+    frozen = FrozenMap({"a": 1.0})
+
+    with pytest.raises(TypeError):
+        frozen["a"] = 2.0  # type: ignore[index]
+
+
+def test_frozen_map_is_detached_from_its_source() -> None:
+    source = {"a": 1.0}
+    frozen = FrozenMap(source)
+
+    source["a"] = 2.0
+
+    assert frozen["a"] == 1.0
+
+
+def test_frozen_map_hashes_equal_maps_alike() -> None:
+    assert hash(FrozenMap({"a": 1.0, "b": 2.0})) == hash(FrozenMap({"b": 2.0, "a": 1.0}))
+
+
+@pytest.mark.parametrize(
+    "clone", [copy.copy, copy.deepcopy, lambda m: pickle.loads(pickle.dumps(m))]
+)
+def test_frozen_map_survives_copy_and_pickle(clone: Callable[[object], object]) -> None:
+    frozen = FrozenMap({"a": 1.0})
+
+    assert clone(frozen) == frozen
 
 
 def test_schema_version_of_reads_the_literal() -> None:

@@ -109,8 +109,8 @@ and in this section together.
   - Validation is **strict**: no `"true"` → `True` or `"0.5"` → `0.5` coercion. A model then accepts exactly what its
     exported schema accepts. JSON input still takes whole numbers for floats and arrays for tuples. Parse files and LLM
     output with `model_validate_json`; Python callers pass tuples for array fields.
-  - Containers are read-only too (tuples, and read-only mappings such as `GateResult.scores`), so an artifact can't
-    change after validation. Artifacts aren't hashable.
+  - Containers are read-only too: tuples for arrays, and `FrozenMap` for mappings such as `GateResult.scores`. An
+    artifact can't change after validation, yet it still hashes, deep-copies and pickles.
 - `gate.py`: `GateResult` 1.0, the verdict every gate returns.
   - The fields are `passed`, `scores` (finite numbers keyed by snake_case criterion), `feedback` and `escalate`.
   - A passed gate can't escalate, and a failed gate needs at least one feedback item so the retry has something to

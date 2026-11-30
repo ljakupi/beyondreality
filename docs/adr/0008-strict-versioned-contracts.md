@@ -35,7 +35,7 @@ Pydantic's defaults are loose in three ways that matter here:
 We choose option 2.
 - `Artifact` uses `ConfigDict(extra="forbid", frozen=True, strict=True)`.
 - `schema_version: Literal["<major>.<minor>"]` has no default.
-- Mappings are stored as read-only views.
+- Mappings are stored as `FrozenMap`, a read-only copy that still hashes, copies and pickles.
 
 Each choice closes a silent failure:
 - An old file can't be read as a newer version.
@@ -52,7 +52,6 @@ The user approved the required version in the #8 plan, and strict mode with read
   - Code passes `schema_version="1.0"` when it builds an artifact.
   - Python construction needs tuples for array fields, because strict Python mode rejects lists. JSON input still
     accepts arrays, and whole numbers for floats.
-  - Read-only mappings need a serializer (`PlainSerializer(dict)`).
-  - Artifacts aren't hashable.
+  - Each mapping field needs `AfterValidator(FrozenMap)` and a serializer (`PlainSerializer(dict)`).
 - Revisit when: an LLM provider's structured output routinely sends values that only coercion would accept, or
   building artifacts in code becomes a burden. A builder helper would fix the latter without loosening validation.

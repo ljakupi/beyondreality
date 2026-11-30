@@ -8,7 +8,7 @@ paths:
 
 - Contracts are the API between stages, the database, LLM structured outputs and editors. They import nothing from the rest of `brstudio`.
 - Every artifact model extends `Artifact` (`contracts/base.py`: frozen, `extra="forbid"`, strict; ADR 0008), sets a `kind`, declares `schema_version: Literal["<major>.<minor>"]` with no default, is added to `contracts/registry.py`, and has field descriptions (they end up in the LLM's JSON Schema, so write them for the model).
-- Containers are immutable: tuples for arrays, and read-only mappings (see `GateResult.scores`). Strict mode means Python callers pass tuples; files and LLM output go through `model_validate_json`.
+- Containers are immutable: tuples for arrays, and `FrozenMap` for mappings (see `GateResult.scores`: `AfterValidator(FrozenMap)` plus `PlainSerializer(dict)`). Strict mode means Python callers pass tuples; files and LLM output go through `model_validate_json`.
 - Use constrained types (`PositiveFloat`, `Annotated[..., Field(ge=, le=)]`, `StrEnum`) instead of validating later.
 - Cross-field rules (no timeline overlaps, durations that add up) go in `model_validator(mode="after")` with clear error messages.
 - **Changing a contract:** additive and optional → minor bump. Removing, renaming or tightening → major bump plus an ADR. Then run `make schemas` to re-export `schemas/*.json` (never hand-edit them) and update the fixtures in `tests/fixtures/contracts/`.

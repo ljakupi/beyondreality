@@ -1,5 +1,8 @@
+import copy
 import json
 import math
+import pickle
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -114,6 +117,28 @@ def test_gate_result_scores_are_read_only() -> None:
 
     with pytest.raises(TypeError):
         result.scores["pacing"] = 1.0  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    "clone",
+    [
+        copy.deepcopy,
+        lambda r: pickle.loads(pickle.dumps(r)),
+        lambda r: r.model_copy(deep=True),
+        lambda r: GateResult.model_validate(r.model_dump()),
+    ],
+)
+def test_gate_result_survives_copy_and_pickle(clone: Callable[[GateResult], GateResult]) -> None:
+    result = GateResult.model_validate(_fields())
+
+    assert clone(result) == result
+
+
+def test_gate_result_is_hashable() -> None:
+    first = GateResult.model_validate(_fields())
+    second = GateResult.model_validate(_fields())
+
+    assert hash(first) == hash(second)
 
 
 def test_gate_result_round_trips_through_json() -> None:

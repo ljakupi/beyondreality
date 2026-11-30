@@ -1,11 +1,39 @@
 """The base every artifact builds on: immutable, closed to unknown fields, and versioned."""
 
 import re
+from collections.abc import Iterator, Mapping
 from typing import ClassVar, Literal, get_args, get_origin
 
 from pydantic import BaseModel, ConfigDict
 
 _MAJOR_MINOR = re.compile(r"(\d+)\.(\d+)")
+
+
+class FrozenMap[K, V](Mapping[K, V]):
+    """A read-only copy of a mapping that hashes, copies and pickles, for mapping fields."""
+
+    __slots__ = ("_data",)
+
+    def __init__(self, data: Mapping[K, V]) -> None:
+        self._data = dict(data)
+
+    def __getitem__(self, key: K) -> V:
+        return self._data[key]
+
+    def __iter__(self) -> Iterator[K]:
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __hash__(self) -> int:
+        return hash(frozenset(self._data.items()))
+
+    def __reduce__(self) -> tuple[type["FrozenMap[K, V]"], tuple[dict[K, V]]]:
+        return (type(self), (self._data,))
+
+    def __repr__(self) -> str:
+        return f"FrozenMap({self._data!r})"
 
 
 class Artifact(BaseModel):
