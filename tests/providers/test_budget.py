@@ -76,8 +76,14 @@ async def test_budget_guard_exceeded_error_carries_the_amounts() -> None:
 
 
 async def test_budget_guard_paused_error_says_spending_is_paused() -> None:
-    with pytest.raises(BudgetPausedError, match=r"\$18\.0000 of its \$20\.0000 budget \(90\.0%\)"):
+    message = r"'rings' has spent \$18\.0000 of its \$20\.0000 budget \(90\.0%\)"
+    with pytest.raises(BudgetPausedError, match=message):
         await _check("18", "0")
+
+
+async def test_budget_guard_exceeded_error_names_the_production_by_slug() -> None:
+    with pytest.raises(BudgetExceededError, match=r"production 'rings' to \$20\.5000"):
+        await _check("10", "10.5")
 
 
 async def test_budget_guard_pause_fraction_is_configurable() -> None:

@@ -32,6 +32,8 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 - `contracts` imports nothing from `brstudio`.
 - `providers`, `media` and `editors` never import `stages` or `orchestrator`.
 - Only `cli` (and the review app's entry point) wires concrete implementations together.
+- Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
+  stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
 
 ## Configuration and logging

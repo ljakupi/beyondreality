@@ -41,16 +41,17 @@ class BudgetGuard:
             share = f"{spent / budget:.1%}" if budget else "all"
             log.warning("budget.paused")
             raise BudgetPausedError(
-                f"Production {production.id} has spent ${spent:.4f} of its ${budget:.4f} budget "
-                f"({share}), so spending is paused.",
+                f"Production {production.slug!r} has spent ${spent:.4f} "
+                f"of its ${budget:.4f} budget ({share}), so spending is paused.",
                 production_id=production.id,
                 **amounts,
             )
         if spent + estimate_usd > budget:
             log.warning("budget.exceeded")
             raise BudgetExceededError(
-                f"A call estimated at ${estimate_usd:.4f} would take production {production.id} "
-                f"to ${spent + estimate_usd:.4f}, over its ${budget:.4f} budget.",
+                f"A call estimated at ${estimate_usd:.4f} would take production "
+                f"{production.slug!r} to ${spent + estimate_usd:.4f}, "
+                f"over its ${budget:.4f} budget.",
                 production_id=production.id,
                 **amounts,
             )

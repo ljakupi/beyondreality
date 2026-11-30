@@ -268,6 +268,7 @@ def test_cli_cost_lists_spending_per_provider_and_model(fresh_database_migrated:
         app, ["cost", "rings"], env={"BR_DATABASE_URL": _url(fresh_database_migrated)}
     )
 
+    assert result.exit_code == 0, result.output
     assert result.stdout.splitlines() == [
         "rings: $4.8000 of $20.0000 spent (24.0%), 3 calls",
         "  higgsfield kling: 1 call, $4.5000",
