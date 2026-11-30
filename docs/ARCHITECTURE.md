@@ -134,6 +134,22 @@ tests/  docs/  .claude/
 
 Postgres holds state, lineage and money. The filesystem holds media. Every row that points at a file stores its path *and* a SHA-256 hash, so the library can be audited and deduplicated. Migrations use Alembic, and Claude Code writes them along with the models.
 
+How it's built (`brstudio/db/`):
+
+- **Access** is async: SQLAlchemy 2 over psycopg 3 (`db/engine.py`). The CLI creates one engine per process and
+  passes a session factory down. Sessions don't expire attributes on commit, because async code can't lazy-load.
+- **Conventions** come from `db/models/base.py` ([ADR 0004](adr/0004-database-keys-and-enums.md)):
+  - `bigint` identity keys
+  - timestamptz `created_at`/`updated_at` with server defaults
+  - money as `Numeric(12, 4)`
+  - enums as `VARCHAR` plus a named CHECK constraint, mirrored by a `StrEnum`
+  - a naming convention for every constraint
+- **Migrations** run synchronously in `db/migrations/env.py`, on the same URL. `db/migrate.py` builds an Alembic
+  config for any URL, which tests use and `br doctor` will.
+- **Tables today:** `ideas` and `productions`. A production's `idea_id` is nullable with `ON DELETE SET NULL`, so a
+  production can start from a command-line topic and outlive its idea. The other tables arrive with the issues that
+  need them.
+
 | Table | Purpose | Key columns |
 | --- | --- | --- |
 | `ideas` | Ranked content backlog | `title`, `pillar` (science, future, history), `score`, `signals` jsonb, `status` |

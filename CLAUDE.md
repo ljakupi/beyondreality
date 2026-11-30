@@ -27,14 +27,15 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
 | Environment check | `uv run br doctor` |
 
-Migrations (#5) and `br doctor` (#7) arrive later in M0. Until they do, don't invent substitutes; build them as those issues specify.
+`br doctor` (#7) arrives later in M0. Until it does, don't invent a substitute; build it as that issue specifies.
 
 ## Red lines (hooks and permission rules enforce most of these)
 
 1. **No paid API calls in tests.** Unit tests use fake providers and `tests/fixtures/`. Adapter tests replay
    `vcrpy` cassettes. Anything live is marked `@pytest.mark.live` and runs only on request.
 2. **Secrets live only in the macOS Keychain**, reached through `brstudio/config/secrets.py` (`keyring`).
-   `.env` holds non-secrets. Never read, print, log or commit a key. Never put one in a fixture or cassette
+   `.env` holds non-secrets. The one exception: a database password may sit in `BR_DATABASE_URL` (ADR 0005).
+   Never log that URL unmasked. Never read, print, log or commit a key. Never put one in a fixture or cassette
    (cassettes must filter `Authorization`, `xi-api-key`, `x-api-key` headers).
 3. **Every provider call goes through `brstudio/providers/`**: cache, cost ledger, budget check, retries.
    No stage, editor or gate imports a vendor SDK directly.
@@ -98,7 +99,9 @@ If a hook blocks a command, don't work around it. Its message says what to do in
 ## Gotchas
 
 - FFmpeg/FFprobe come from the user's PATH (currently a miniconda build). `br doctor` must report the version.
-- Postgres comes from Homebrew (not installed yet). CI already runs `postgres:17` with a `postgresql+psycopg://` URL,
-  so M0 pins Homebrew `postgresql@17` and psycopg 3 to match, or changes CI in the same PR. Tests use a throwaway
-  database or per-test rolled-back transactions, never the dev database.
+- Postgres is Homebrew `postgresql@17` (setup in `docs/setup.md`); CI runs `postgres:17`, and both use psycopg 3.
+  Its binaries are keg-only, so `psql` lives at `/opt/homebrew/opt/postgresql@17/bin/psql`.
+  DB tests (marked `integration`) create a throwaway `brstudio_test_*` database on the configured server and roll
+  back each test; they never touch the dev database. If Postgres is down they're skipped locally but fail in CI.
+- Migrations live in `brstudio/db/migrations/versions/`. `uv run alembic …` reads the URL from settings, not `alembic.ini`.
 - YouTube and TikTok API uploads stay private until their audits pass. That's expected, not a bug.
