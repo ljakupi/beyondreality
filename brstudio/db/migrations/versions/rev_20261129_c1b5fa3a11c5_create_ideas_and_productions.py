@@ -17,6 +17,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+# Every constraint name is written out (op.f), so this migration never depends on NAMING_CONVENTION.
 def upgrade() -> None:
     op.create_table(
         "ideas",
@@ -30,7 +31,7 @@ def upgrade() -> None:
                 "history",
                 name="pillar",
                 native_enum=False,
-                create_constraint=True,
+                create_constraint=False,
                 length=32,
             ),
             nullable=False,
@@ -51,7 +52,7 @@ def upgrade() -> None:
                 "rejected",
                 name="idea_status",
                 native_enum=False,
-                create_constraint=True,
+                create_constraint=False,
                 length=32,
             ),
             server_default="backlog",
@@ -69,6 +70,13 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
+        sa.CheckConstraint(
+            "pillar IN ('science', 'future', 'history')", name=op.f("ck_ideas_pillar")
+        ),
+        sa.CheckConstraint(
+            "status IN ('backlog', 'in_production', 'done', 'rejected')",
+            name=op.f("ck_ideas_idea_status"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_ideas")),
     )
     op.create_table(
@@ -84,7 +92,7 @@ def upgrade() -> None:
                 "short",
                 name="production_format",
                 native_enum=False,
-                create_constraint=True,
+                create_constraint=False,
                 length=32,
             ),
             server_default="documentary",
@@ -103,7 +111,7 @@ def upgrade() -> None:
                 "failed",
                 name="production_state",
                 native_enum=False,
-                create_constraint=True,
+                create_constraint=False,
                 length=32,
             ),
             server_default="created",
@@ -137,6 +145,14 @@ def upgrade() -> None:
         sa.CheckConstraint("spent_usd >= 0", name=op.f("ck_productions_spent_usd_non_negative")),
         sa.CheckConstraint(
             "target_minutes > 0", name=op.f("ck_productions_target_minutes_positive")
+        ),
+        sa.CheckConstraint(
+            "format IN ('documentary', 'short')", name=op.f("ck_productions_production_format")
+        ),
+        sa.CheckConstraint(
+            "state IN ('created', 'running', 'paused', 'awaiting_review', 'approved', "
+            "'published', 'failed')",
+            name=op.f("ck_productions_production_state"),
         ),
         sa.ForeignKeyConstraint(
             ["idea_id"],
