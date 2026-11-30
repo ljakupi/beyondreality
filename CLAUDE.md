@@ -26,6 +26,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
 | Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
 | Environment check | `uv run br doctor` |
+| API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
 
 `br doctor` (#7) arrives later in M0. Until it does, don't invent a substitute; build it as that issue specifies.
 

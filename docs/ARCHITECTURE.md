@@ -42,12 +42,22 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
   - An invalid value or an unknown `BR_*` name raises `SettingsError`, which the CLI turns into exit 2.
   - `br config show` prints the effective values, with any URL password masked.
   - Secrets are never settings: they come from the Keychain.
+- **Secrets** (`brstudio/config/secrets.py`) are the API keys named by `SecretName`, stored under the Keychain
+  service `brstudio` through `keyring`.
+  - `SecretStore` takes its keyring backend as a parameter. Callers use `SecretStore.from_keychain()`, which picks
+    keyring's active backend, so `secrets.py` is the only module that imports `keyring`. Tests install an in-memory
+    backend for every test and fail if any other backend is active before or after a test.
+  - Values come back as `Secret`, which renders as `***` in `str`, `repr`, f-strings and logs, and can't be pickled
+    (so it never reaches the provider cache). Call `reveal()` only where a provider sends the key.
+  - `require()` raises `MissingSecretError`, which names the `br secrets set <name>` command that fixes it.
+  - `br secrets set <name>` prompts without echoing, and `br secrets status` prints present or missing only.
 - **The CLI**'s root callback only records the global flags. A command's first `_settings(ctx)` call loads settings
   and configures logging, so `--help` works even when the config is broken. Commands pass settings down as parameters,
   and nothing below the CLI loads them again.
 - **Logs** are structlog events written to **stderr**, so stdout stays clean for command output.
   - On a terminal they render for people; anywhere else, as JSON lines.
   - `--log-json` forces JSON and `-v` forces DEBUG.
+  - Logged tracebacks (and `br`'s crash output) never show local variables, which could hold a revealed API key.
   - Records from stdlib loggers (httpx, SQLAlchemy, Alembic) go through the same renderer and level, with a `logger`
     key.
   - `log_context(production_id=, stage=, attempt=)` binds those keys to every line written inside it, through context

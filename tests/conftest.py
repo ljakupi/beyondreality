@@ -1,4 +1,4 @@
-"""Suite-wide pytest hooks and fixtures: the live-test budget guard, markers, config isolation."""
+"""Suite-wide pytest hooks and fixtures: live-test budget, markers, config and Keychain fakes."""
 
 import logging
 import os
@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+import keyring
 import pytest
 import structlog
 
@@ -13,6 +14,7 @@ import structlog
 from _pytest.mark.expression import Expression
 
 from brstudio.logging import STDLIB_HANDLER_NAME
+from tests.fakes.keyring import InMemoryKeyring, require_fake_keyring
 
 BUDGET_OPTION = "--budget-usd"
 _budget_key = pytest.StashKey[Decimal | None]()
@@ -54,6 +56,8 @@ def _refuse_without_budget(what: str) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    # Before any test module or fixture runs, so nothing can reach the real Keychain.
+    keyring.set_keyring(InMemoryKeyring())
     raw: str | None = config.getoption(BUDGET_OPTION)
     config.stash[_budget_key] = None if raw is None else _parse_budget(raw)
     markexpr: str = config.getoption("markexpr")
@@ -107,3 +111,21 @@ def _reset_logging() -> Iterator[None]:
     root = logging.getLogger()
     for handler in [h for h in root.handlers if h.get_name() == STDLIB_HANDLER_NAME]:
         root.removeHandler(handler)
+
+
+@pytest.fixture(autouse=True)
+def fake_keyring() -> Iterator[InMemoryKeyring]:
+    """A fresh in-memory keyring for every test.
+
+    Fails the test if a real backend is active before it (installed at import time or left behind)
+    or after it (installed by the test). The fake goes back in place either way, so one leak
+    doesn't fail every later test.
+    """
+    before = keyring.get_keyring()
+    fake = InMemoryKeyring()
+    keyring.set_keyring(fake)
+    require_fake_keyring(before)
+    yield fake
+    left = keyring.get_keyring()
+    keyring.set_keyring(InMemoryKeyring())
+    require_fake_keyring(left)

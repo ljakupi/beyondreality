@@ -152,3 +152,54 @@ def test_resolve_log_options_flags_override_settings(
     )
 
     assert resolved == expected
+
+
+# --- Tracebacks never show local variables (they can hold a revealed API key) -------
+
+_KEY = "sk-test-0123456789abcdef"
+
+
+def _call_with_key() -> None:
+    headers = {"Authorization": f"Bearer {_KEY}"}
+    raise RuntimeError(f"request failed ({len(headers)} headers)")
+
+
+@pytest.mark.parametrize("fmt", [LogFormat.JSON, LogFormat.CONSOLE])
+def test_logged_traceback_hides_local_variables(fmt: LogFormat) -> None:
+    out = io.StringIO()
+    configure_logging(LogLevel.INFO, fmt, stream=out)
+
+    try:
+        _call_with_key()
+    except RuntimeError:
+        get_logger().exception("provider.failed")
+
+    assert "request failed" in out.getvalue()
+    assert _KEY not in out.getvalue()
+
+
+@pytest.mark.parametrize("fmt", [LogFormat.JSON, LogFormat.CONSOLE])
+def test_stdlib_logged_traceback_hides_local_variables(fmt: LogFormat) -> None:
+    out = io.StringIO()
+    configure_logging(LogLevel.INFO, fmt, stream=out)
+
+    try:
+        _call_with_key()
+    except RuntimeError:
+        logging.getLogger("httpx").exception("request.failed")
+
+    assert "request failed" in out.getvalue()
+    assert _KEY not in out.getvalue()
+
+
+def test_console_traceback_off_a_terminal_has_no_colour_codes() -> None:
+    out = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.CONSOLE, stream=out)
+
+    try:
+        _call_with_key()
+    except RuntimeError:
+        get_logger().exception("provider.failed")
+
+    assert "request failed" in out.getvalue()
+    assert "\x1b[" not in out.getvalue()

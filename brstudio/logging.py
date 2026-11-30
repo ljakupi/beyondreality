@@ -32,10 +32,19 @@ STDLIB_HANDLER_NAME = "brstudio"
 
 
 def _renderers(as_json: bool, colors: bool) -> list[Processor]:
-    """The final processors: structured tracebacks and JSON, or a readable console line."""
+    """The final processors: structured tracebacks and JSON, or a readable console line.
+
+    Tracebacks never include local variables: a frame's locals can hold a revealed API key.
+    """
     if as_json:
-        return [structlog.processors.dict_tracebacks, structlog.processors.JSONRenderer()]
-    return [structlog.dev.ConsoleRenderer(colors=colors)]
+        tracebacks = structlog.processors.ExceptionRenderer(
+            structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
+        )
+        return [tracebacks, structlog.processors.JSONRenderer()]
+    formatter = structlog.dev.RichTracebackFormatter(
+        show_locals=False, color_system="truecolor" if colors else None
+    )
+    return [structlog.dev.ConsoleRenderer(colors=colors, exception_formatter=formatter)]
 
 
 def _shared_processors() -> list[Processor]:

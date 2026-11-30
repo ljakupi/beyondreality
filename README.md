@@ -29,7 +29,12 @@ with [docs/setup.md](docs/setup.md).
 Settings come from `BR_*` environment variables, then a `.env` file in the working directory, then defaults.
 Copy `.env.example` to `.env` and uncomment what you change; it lists every setting.
 `uv run br config show` prints the effective values. A misspelt `BR_*` name is an error, not silently ignored.
-API keys never go in `.env`: they live in the macOS Keychain.
+API keys never go in `.env`: they live in the macOS Keychain, under the service `brstudio`.
+
+```bash
+uv run br secrets set openai     # prompts for the key without echoing it; also anthropic, elevenlabs, higgsfield
+uv run br secrets status         # each key as present or missing, never its value
+```
 
 Logs go to stderr. They're readable on a terminal and JSON otherwise.
 Use `br -v …` for debug logs and `br --log-json …` to force JSON.
