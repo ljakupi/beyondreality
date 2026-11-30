@@ -1,0 +1,165 @@
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from brstudio.config.models import (
+    DEFAULT_MODELS_PATH,
+    Billing,
+    ModelRegistry,
+    PriceUnit,
+    Provider,
+    load_models,
+)
+from brstudio.db.models.enums import ProviderName
+from brstudio.errors import ModelRegistryError, UnknownModelError
+
+REGISTRY = """\
+models:
+  motion_video:
+    provider: higgsfield
+    model_id: vendor-video-1
+    billing: metered
+    prices: {video_second: 0.042}
+    limits: {min_clip_s: 2, max_clip_s: 10}
+    priced_at: "2026-11-29"
+    source: https://example.com/pricing
+  script_llm:
+    provider: openai
+    model_id: vendor-text-1
+    billing: metered
+    prices: {input_mtok: "1.25", output_mtok: 10}
+    priced_at: "2026-11-30"
+    source: https://example.com/llm-pricing
+  narration:
+    provider: elevenlabs
+    model_id: vendor-voice-1
+    billing: subscription
+    prices: {kchar: 0.1}
+    limits: {max_chars: 5000}
+    priced_at: "2026-11-30"
+    source: https://example.com/tts-pricing
+"""
+
+
+def _write(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "models.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _load(tmp_path: Path, text: str = REGISTRY) -> ModelRegistry:
+    return load_models(_write(tmp_path, text))
+
+
+def test_load_models_reads_each_entry(tmp_path: Path) -> None:
+    spec = _load(tmp_path).get("motion_video")
+
+    assert (spec.provider, spec.model_id, spec.billing) == (
+        Provider.HIGGSFIELD,
+        "vendor-video-1",
+        Billing.METERED,
+    )
+    assert (spec.limits.min_clip_s, spec.limits.max_clip_s) == (2.0, 10.0)
+    assert spec.priced_at == date(2026, 11, 29)
+
+
+def test_load_models_reads_prices_as_exact_decimals(tmp_path: Path) -> None:
+    prices = _load(tmp_path).get("script_llm").prices
+
+    assert prices == {PriceUnit.INPUT_MTOK: Decimal("1.25"), PriceUnit.OUTPUT_MTOK: Decimal("10")}
+    assert _load(tmp_path).get("motion_video").prices[PriceUnit.VIDEO_SECOND] == Decimal("0.042")
+
+
+def test_model_without_limits_has_none(tmp_path: Path) -> None:
+    assert _load(tmp_path).get("script_llm").limits.max_clip_s is None
+
+
+def test_unknown_registry_key_raises_and_names_the_known_keys(tmp_path: Path) -> None:
+    with pytest.raises(UnknownModelError, match="'hero_video'") as caught:
+        _load(tmp_path).get("hero_video")
+
+    assert "motion_video, narration, script_llm" in str(caught.value)
+    assert caught.value.key == "hero_video"
+
+
+def test_registry_lists_its_keys_in_order(tmp_path: Path) -> None:
+    assert _load(tmp_path).keys() == ("motion_video", "narration", "script_llm")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "where"),
+    [
+        ("provider: higgsfield", "provider: midjourney", "models.motion_video.provider"),
+        ("billing: metered\n    prices: {video", "billing: free\n    prices: {video", "billing"),
+        ("{video_second: 0.042}", "{video_minute: 0.042}", "models.motion_video.prices"),
+        ("{video_second: 0.042}", "{video_second: -0.01}", "models.motion_video.prices"),
+        ("{video_second: 0.042}", "{}", "models.motion_video.prices"),
+        ("model_id: vendor-video-1", 'model_id: " "', "models.motion_video.model_id"),
+        ("source: https://example.com/pricing", "source: pricing page", "source"),
+        ('priced_at: "2026-11-29"', 'priced_at: "last week"', "priced_at"),
+        ("max_clip_s: 10", "max_clip_s: 0", "max_clip_s"),
+        ("  motion_video:", "  Motion Video:", "models.Motion Video.[key]"),
+        (
+            "    billing: metered\n    prices: {video",
+            "    vendor: x\n    billing: metered\n    prices: {video",
+            "vendor",
+        ),
+    ],
+)
+def test_load_models_names_each_problem(tmp_path: Path, old: str, new: str, where: str) -> None:
+    assert old in REGISTRY
+
+    with pytest.raises(ModelRegistryError) as caught:
+        _load(tmp_path, REGISTRY.replace(old, new, 1))
+
+    assert any(where in problem for problem in caught.value.problems), caught.value.problems
+
+
+def test_load_models_rejects_limits_where_min_is_not_below_max(tmp_path: Path) -> None:
+    with pytest.raises(ModelRegistryError) as caught:
+        _load(tmp_path, REGISTRY.replace("min_clip_s: 2", "min_clip_s: 10"))
+
+    assert any("min_clip_s must be below max_clip_s" in p for p in caught.value.problems)
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("models: {a: 1}\nmodels: {}\n", "duplicate key 'models'"),
+        ("models: [\n", "line"),
+        ("models: {}\npriced: 2026-11-29\n", "quote dates"),
+    ],
+)
+def test_load_models_reports_yaml_problems(tmp_path: Path, text: str, problem: str) -> None:
+    with pytest.raises(ModelRegistryError) as caught:
+        _load(tmp_path, text)
+
+    assert problem in caught.value.problems[0]
+
+
+def test_load_models_reports_a_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(ModelRegistryError, match="not a valid model registry") as caught:
+        load_models(tmp_path / "absent.yaml")
+
+    assert "can't read the file" in caught.value.problems[0]
+
+
+def test_the_shipped_registry_is_valid() -> None:
+    assert isinstance(load_models(DEFAULT_MODELS_PATH), ModelRegistry)
+
+
+def test_the_shipped_registry_is_the_default() -> None:
+    assert load_models() == load_models(DEFAULT_MODELS_PATH)
+
+
+def test_provider_matches_the_database_enum() -> None:
+    assert {p.value for p in Provider} == {p.value for p in ProviderName}
+
+
+def test_registry_is_read_only(tmp_path: Path) -> None:
+    registry = _load(tmp_path)
+
+    with pytest.raises(TypeError):
+        registry.models["other"] = registry.get("narration")  # type: ignore[index]

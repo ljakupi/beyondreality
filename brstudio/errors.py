@@ -69,3 +69,26 @@ class BrandBibleError(BrStudioError):
         super().__init__(f"{path} is not a valid brand bible")
         self.path = path
         self.problems = problems
+
+
+class UnknownModelError(BrStudioError):
+    """Code asked the model registry for a key that `models.yaml` doesn't define."""
+
+    def __init__(self, key: str, known: tuple[str, ...]) -> None:
+        listed = ", ".join(known) or "none yet"
+        super().__init__(f"No model {key!r} in models.yaml. Known: {listed}")
+        self.key = key
+        self.known = known
+
+
+class ModelRegistryError(BrStudioError):
+    """`models.yaml` can't be read or isn't valid; `problems` lists each one as `where: what`."""
+
+    def __init__(self, path: Path, problems: tuple[str, ...]) -> None:
+        super().__init__(f"{path} is not a valid model registry: {'; '.join(problems)}")
+        self.path = path
+        self.problems = problems
+
+
+class CacheError(BrStudioError):
+    """The provider cache was given a bad key or holds an entry that is corrupt or was changed."""

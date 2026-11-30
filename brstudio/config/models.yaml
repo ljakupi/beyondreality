@@ -1,0 +1,14 @@
+# The model registry (CLAUDE.md red line 8). Code names models by key; vendor ids and prices live here.
+#
+# Each entry, added by the adapter that calls it (see the /new-provider skill):
+#   <registry_key>:              # snake_case, what the code asks for, e.g. motion_video
+#     provider: higgsfield       # openai | anthropic | elevenlabs | higgsfield
+#     model_id: "<vendor id>"    # exactly what the vendor's API expects
+#     billing: metered           # metered | subscription (a monthly plan; recorded as notional cost)
+#     prices:                    # USD per unit: input_mtok, cached_input_mtok, output_mtok,
+#       video_second: 0.042      #   video_second, audio_second, image, kchar, request
+#     limits:                    # optional: min_clip_s, max_clip_s, max_output_tokens, max_chars
+#       max_clip_s: 10
+#     priced_at: "2026-11-29"    # when the price was read (quoted)
+#     source: "https://…"        # the vendor's pricing page
+models: {}
