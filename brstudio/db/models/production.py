@@ -10,7 +10,7 @@ from brstudio.db.models.enums import ProductionFormat, ProductionState
 
 
 class Production(IdMixin, TimestampMixin, Base):
-    """A production and its budget, a hard cap (red line 5). Spending lives in `provider_calls`."""
+    """A production and its budget, a hard cap (red line 5). Spend is in the ledger (ADR 0007)."""
 
     __tablename__ = "productions"
     __table_args__ = (

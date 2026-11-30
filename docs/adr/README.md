@@ -10,3 +10,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0004](0004-database-keys-and-enums.md) | Database keys and enums: bigint identity, check-constrained strings | Accepted |
 | [0005](0005-database-password-in-env.md) | The database password may live in `BR_DATABASE_URL` | Accepted |
 | [0006](0006-github-steps-without-prompts.md) | GitHub steps run without prompts; only the merge asks | Accepted |
+| [0007](0007-ledger-is-the-only-record-of-spending.md) | The cost ledger is the only record of spending (no `spent_usd`) | Accepted |
