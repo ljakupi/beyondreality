@@ -12,3 +12,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0006](0006-github-steps-without-prompts.md) | GitHub steps run without prompts; only the merge asks | Accepted |
 | [0007](0007-ledger-is-the-only-record-of-spending.md) | The cost ledger is the only record of spending (no `spent_usd`) | Accepted |
 | [0008](0008-strict-versioned-contracts.md) | Contracts are strict, immutable and state their version | Accepted |
+| [0009](0009-edit-plan-transitions-on-the-cut.md) | Edit plan transitions sit on the cut and use clip handles | Accepted |

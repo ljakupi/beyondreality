@@ -152,6 +152,8 @@ and in this section together.
   - Shared types in `base.py`:
     - `Seconds` (finite, > 0) and `Timestamp` (finite, ≥ 0)
     - `Sha256` (64 lowercase hex characters)
+    - `Slug` (lowercase words joined by single hyphens, at most 120 characters, like the `productions.slug`
+      column)
     - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
     - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
   - `storyboard.py`: `Storyboard` 1.0 (stage 6) holds `scenes`, each made of `shots`.
@@ -189,13 +191,16 @@ and in this section together.
     [Edit plan contract](#edit-plan-contract-and-editing-adapters).
   - It holds `production` (slug, title, fps, resolution), `brand` (LUT, loudness), `tracks`, `captions`,
     `chapters` and `exports`. The tracks are `v1` for picture, `a1_narration`, `a2_music`, `a3_sfx` and `t1_titles`.
-    Every file is a `FileRef` {path, sha256}, so gate 10 can check that it still matches.
+    Every file carries its SHA-256, so gate 10 can check that it still matches. Media paths are relative to the
+    production's library folder, and the LUT path is relative to the repository root.
   - Picture: `v1` starts at 0 s and is contiguous. Each clip starts where the last ends (give or take
     `TIME_TOLERANCE_S`), so a gap or an overlap is an error, and each clip's `out_s` comes after its `in_s`. The film
     lasts until the last clip ends (`duration_s`).
-  - Transitions sit on the cut and don't move clips. A transition must be shorter than both neighbouring clips, and
-    the last clip can't crossfade. An editor takes the transition's frames from each clip's handles, so the FFmpeg
-    adapter (#29) extends clips into their source files for `xfade` instead of shortening the film.
+  - Transitions sit on the cut and don't move clips ([ADR 0009](adr/0009-edit-plan-transitions-on-the-cut.md)).
+    - A transition must be shorter than both neighbouring clips, and the last clip can't crossfade.
+    - A crossfade is centred on the cut and shows half its length of each clip's source beyond it, so the incoming
+      clip's `in_s` is at least half the crossfade.
+    - The FFmpeg adapter (#29) extends clips into those handles for `xfade` instead of shortening the film.
   - Everything else ends within the film. Narration, music and titles don't overlap within their own track, but
     sound effects may.
   - Chapters start at 0, move forward, and start before the film ends. Captions are burned in, written as a
@@ -433,7 +438,7 @@ The v1 contract (`brstudio/contracts/edit_plan.py`, abridged; the full example i
   "schema_version": "1.0",
   "production": {"slug": "earth-rings", "title": "What If Earth Had Rings Like Saturn?", "fps": 30.0,
                  "resolution": {"width": 1920, "height": 1080}},
-  "brand": {"lut": "brand/luts/br_cinematic.cube", "loudness_lufs": -14.0},
+  "brand": {"lut": {"path": "brand/br_cinematic.cube", "sha256": "…"}, "loudness_lufs": -14.0},
   "tracks": {
     "v1": [{"id": "sh1", "asset": {"path": "video/sh1_v2.mp4", "sha256": "…"}, "in_s": 0.0, "out_s": 4.2,
             "at_s": 0.0, "motion": "push_in", "transition_out": {"type": "crossfade", "duration_s": 0.5}}],
