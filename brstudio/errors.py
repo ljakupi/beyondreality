@@ -53,6 +53,15 @@ class BudgetExceededError(BudgetError):
     """The call's estimated cost would take the production over its budget."""
 
 
+class YamlFileError(BrStudioError):
+    """A hand-edited YAML config file can't be read or parsed; `problem` says what and where."""
+
+    def __init__(self, path: Path, problem: str) -> None:
+        super().__init__(f"{path}: {problem}")
+        self.path = path
+        self.problem = problem
+
+
 class BrandBibleError(BrStudioError):
     """The brand bible can't be read or isn't valid; `problems` lists each one as `where: what`."""
 
