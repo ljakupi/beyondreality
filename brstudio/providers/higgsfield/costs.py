@@ -3,9 +3,10 @@
 Higgsfield bills in USD from a prepaid balance and charges only requests that complete
 (https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md, read 2026-12-01). Its
 responses report no cost, so the estimate from `models.yaml` is also what the ledger records
-(cost_source `estimate`). The registry prices are Higgsfield's published starting rates
-(https://higgsfield.ai/blog/higgsfield-api), which "vary with resolution and audio"; the live
-smoke test checks them against Higgsfield's own `/estimate` (ADR 0016).
+(cost_source `estimate`). The registry prices started from Higgsfield's published starting rates
+(https://higgsfield.ai/blog/higgsfield-api) and were corrected from its `/estimate` quotes on
+2026-12-01. Rates "vary with resolution and audio", so the live smoke test checks them against
+`/estimate` again (ADR 0016).
 """
 
 from decimal import ROUND_UP, Decimal

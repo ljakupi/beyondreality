@@ -49,8 +49,11 @@ WIDTH, HEIGHT = 1280, 720
 CLIP_SECONDS = 3
 QUOTED_SIZES = ((WIDTH, HEIGHT), (1920, 1080))  # 720p and 1080p
 QUOTED_SECONDS = (CLIP_SECONDS, 15)
-# A per-second rate described in words, for clips requested with sound off.
-_SOUND_OFF_RATE = re.compile(r"per second.*?sound=off\):\s*\$([0-9]+(?:\.[0-9]+)?)", re.DOTALL)
+# A per-second rate described in words, for 720p clips (Kling standard's only output) with sound
+# off. Anchored on "at 720p", so a rate for another resolution can't be read by mistake.
+_SOUND_OFF_RATE = re.compile(
+    r"per second of output video at 720p:.*?sound=off\):\s*\$([0-9]+(?:\.[0-9]+)?)", re.DOTALL
+)
 
 
 async def _estimate(
