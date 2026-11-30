@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import keyring
@@ -477,8 +478,10 @@ def test_cli_validate_unknown_kind_is_a_usage_error() -> None:
     result = runner.invoke(app, ["validate", "dossier_v9", str(path)], env={"COLUMNS": "200"})
 
     assert result.exit_code == 2
-    # Typer's error panel wraps long messages; drop its borders and line breaks before matching.
-    text = " ".join(result.output.replace("│", " ").split())
+    # Typer's error panel wraps long messages, and Rich colours it where the environment forces
+    # colour (as on CI). Drop the colour codes, borders and line breaks before matching.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    text = " ".join(plain.replace("│", " ").split())
     known = ", ".join(sorted(ARTIFACTS))
     assert f"Unknown artifact kind 'dossier_v9'. Known: {known}" in text
 
