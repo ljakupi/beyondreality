@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.20.1,<2",
     "keyring>=25.7.0,<26",
     "psycopg[binary]>=3.3.9,<4",
+    "pydantic>=2.14.4,<3",
     "pydantic-settings>=2.16.3,<3",
     "python-dotenv>=1.2.4,<2",
     "sqlalchemy[asyncio]>=2.1.9,<2.2",
@@ -27,6 +28,7 @@ dev = [
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
+    "import-linter==2.17",
 ]
 
 [build-system]
@@ -89,3 +91,50 @@ markers = [
 xfail_strict = true
 asyncio_mode = "auto"                           # async def tests and fixtures need no decorator
 asyncio_default_fixture_loop_scope = "function"
+
+# The dependency rules in docs/ARCHITECTURE.md, checked by `lint-imports` in `make check`.
+# Forbidden contracts also catch indirect imports. `brstudio.*` covers packages added later.
+[tool.importlinter]
+root_package = "brstudio"
+
+[[tool.importlinter.contracts]]
+name = "contracts import nothing from brstudio"
+type = "forbidden"
+source_modules = ["brstudio.contracts"]
+forbidden_modules = ["brstudio.*"]
+
+[[tool.importlinter.contracts]]
+name = "doctor.base imports nothing from brstudio"
+type = "forbidden"
+source_modules = ["brstudio.doctor.base"]
+forbidden_modules = ["brstudio.*", "brstudio.doctor.*"]
+
+[[tool.importlinter.contracts]]
+name = "config imports nothing above logging and errors"
+type = "forbidden"
+source_modules = ["brstudio.config"]
+forbidden_modules = ["brstudio.*"]
+ignore_imports = ["brstudio.config.** -> brstudio.logging", "brstudio.config.** -> brstudio.errors"]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "logging and errors import nothing from brstudio"
+type = "forbidden"
+source_modules = ["brstudio.logging", "brstudio.errors"]
+forbidden_modules = ["brstudio.*"]
+
+[[tool.importlinter.contracts]]
+name = "nothing imports the cli"
+type = "forbidden"
+source_modules = ["brstudio.*"]
+forbidden_modules = ["brstudio.cli"]
+
+# Lower layers never import higher ones. Parenthesised layers are optional until the package exists.
+[[tool.importlinter.contracts]]
+name = "providers, media and editors never import stages or orchestrator"
+type = "layers"
+layers = [
+  "(brstudio.orchestrator)",
+  "(brstudio.stages)",
+  "brstudio.providers : (brstudio.media) : (brstudio.editors)",
+]
