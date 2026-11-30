@@ -1,0 +1,60 @@
+interactions:
+- request:
+    body: '{"prompt":"A lone observatory on a ridge under the Milky Way, editorial photograph.","aspect_ratio":"16:9","resolution":"1080p","enhance_prompt":false,"style_id":"3db34ab5-3439-4317-9e03-08dc30852e69","batch_size":1}'
+    headers:
+      content-type:
+      - application/json
+    method: POST
+    uri: https://api.higgsfield.ai/higgsfield-ai/soul/v2/standard
+  response:
+    body:
+      string: '{"status":"queued","request_id":"d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff","status_url":"https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status","cancel_url":"https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/cancel","expires_after":604800}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status
+  response:
+    body:
+      string: '{"status":"queued","request_id":"d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status
+  response:
+    body:
+      string: '{"status":"completed","request_id":"d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff","expires_at":"2026-12-08T12:05:12.481Z","images":[{"url":"https://cdn.example.com/image-1.jpg"}]}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://cdn.example.com/image-1.jpg
+  response:
+    body:
+      string: downloaded still bytes
+    headers:
+      content-type:
+      - image/jpeg
+    status:
+      code: 200
+      message: OK
+version: 1

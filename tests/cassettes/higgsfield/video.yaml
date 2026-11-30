@@ -1,0 +1,94 @@
+interactions:
+- request:
+    body: '{"content_type":"image/png"}'
+    headers:
+      content-type:
+      - application/json
+    method: POST
+    uri: https://api.higgsfield.ai/files/generate-upload-url
+  response:
+    body:
+      string: '{"public_url":"https://cdn.example.com/input/example.png","upload_url":"https://storage.example.com/presigned-upload-url","content_type":"image/png","upload_headers":{"Content-Type":"image/png","x-amz-tagging":"retention=temporary"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: !!binary |
+      iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+      awAAAABJRU5ErkJggg==
+    headers:
+      Content-Type:
+      - image/png
+      x-amz-tagging:
+      - retention=temporary
+    method: PUT
+    uri: https://storage.example.com/presigned-upload-url
+  response:
+    body:
+      string: ''
+    headers: {}
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"A slow push-in on the observatory dome as it opens to the stars.","image_url":"https://cdn.example.com/input/example.png","duration":5,"sound":"off","cfg_scale":0.5}'
+    headers:
+      content-type:
+      - application/json
+    method: POST
+    uri: https://api.higgsfield.ai/kling-video/v3.0/std/image-to-video
+  response:
+    body:
+      string: '{"status":"queued","request_id":"d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff","status_url":"https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status","cancel_url":"https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/cancel","expires_after":604800}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status
+  response:
+    body:
+      string: '{"status":"completed","request_id":"d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff","video":{"url":"https://cdn.example.com/video.mp4"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://cdn.example.com/video.mp4
+  response:
+    body:
+      string: downloaded clip bytes
+    headers:
+      content-type:
+      - video/mp4
+    status:
+      code: 200
+      message: OK
+version: 1

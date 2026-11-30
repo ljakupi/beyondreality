@@ -116,3 +116,31 @@ models:
       max_clip_s: 30
     priced_at: "2026-11-30"
     source: "https://elevenlabs.io/pricing/api"
+  # Higgsfield prices are the published starting rates; Higgsfield says rates "vary with
+  # resolution and audio" and reports no cost in its responses. The live smoke test asks
+  # Higgsfield's /estimate for the real price and fails if the one here is lower (ADR 0016).
+  #
+  # Keyframe stills: Soul V2, 720p or 1080p by the size asked for, one image per request.
+  # https://docs.higgsfield.ai/docs/models/soul-2/generate.md
+  higgsfield_image:
+    provider: higgsfield
+    model_id: "higgsfield-ai/soul/v2/standard"
+    billing: metered
+    prices:
+      image: 0.0032
+    priced_at: "2026-12-01"
+    source: "https://higgsfield.ai/blog/higgsfield-api"
+  # Image-to-video clips: Kling 3.0 standard, whole seconds from 3 to 15, sound off. Prompts up
+  # to 2,500 characters. https://docs.higgsfield.ai/docs/models/kling-3/standard-image-to-video.md
+  higgsfield_video:
+    provider: higgsfield
+    model_id: "kling-video/v3.0/std/image-to-video"
+    billing: metered
+    prices:
+      video_second: 0.112
+    limits:
+      min_clip_s: 3
+      max_clip_s: 15
+      max_chars: 2500
+    priced_at: "2026-12-01"
+    source: "https://higgsfield.ai/blog/higgsfield-api"
