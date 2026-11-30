@@ -502,7 +502,17 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
   are refused.
 
-The filesystem mirrors this layout: `library/<production-slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`. A content-addressed `library/_cache/` holds every provider response keyed by `request_hash`. A rerun never pays twice for the same prompt.
+The filesystem mirrors this layout ([ADR 0012](adr/0012-numbered-library-folders-linking-into-the-cache.md)):
+
+- **One numbered folder per video:** `library/NNNN-<slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`.
+  - NNNN is the next sequence number (0001, 0002, …), so the folders sort oldest first.
+  - `library.py:create_numbered_folder()` assigns the number under a lock, counting across all slugs.
+- **A content-addressed `library/_cache/`** holds every provider response, keyed by `request_hash`, and every media
+  file, keyed by its SHA-256. A rerun never pays twice for the same prompt.
+- **Readable names inside a video folder** (`video/sh01.mp4`, `audio/narration.wav`) are hard links to the cache
+  blobs, made by `library.py:link_into()`. They take no extra disk space, and become copies only across disks.
+- **`br demo`** runs every fake provider once ($0, offline) into its own sequence, `library/_demos/NNNN-offline-demo/`.
+  It writes named files and a `manifest.json` with each file's SHA-256.
 
 ## Pipeline stages and quality gates
 

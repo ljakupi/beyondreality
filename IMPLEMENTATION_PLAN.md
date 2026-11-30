@@ -147,7 +147,7 @@ Postgres holds state, lineage and money. The filesystem holds media. Every row t
 | `publications` | Per-platform uploads | `platform`, `external_id`, `privacy`, `published_at`, `metadata` jsonb |
 | `metrics_daily` | Analytics pulled back in | `publication_id`, `date`, `views`, `watch_hours`, `avg_view_s`, `ctr`, `retention` jsonb, `revenue_usd` |
 
-The filesystem mirrors this layout: `library/<production-slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`. A content-addressed `library/_cache/` holds every provider response keyed by `request_hash`. A rerun never pays twice for the same prompt.
+The filesystem mirrors this layout: `library/NNNN-<slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`. A content-addressed `library/_cache/` holds every provider response keyed by `request_hash`. A rerun never pays twice for the same prompt.
 
 ## Pipeline stages and quality gates
 
