@@ -114,7 +114,18 @@ def _reset_logging() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def fake_keyring() -> InMemoryKeyring:
-    """A fresh in-memory keyring for every test. Fails the test if a real backend is active."""
+def fake_keyring() -> Iterator[InMemoryKeyring]:
+    """A fresh in-memory keyring for every test.
+
+    Fails the test if a real backend is active before it (installed at import time or left behind)
+    or after it (installed by the test). The fake goes back in place either way, so one leak
+    doesn't fail every later test.
+    """
+    before = keyring.get_keyring()
+    fake = InMemoryKeyring()
+    keyring.set_keyring(fake)
+    require_fake_keyring(before)
+    yield fake
+    left = keyring.get_keyring()
     keyring.set_keyring(InMemoryKeyring())
-    return require_fake_keyring(keyring.get_keyring())
+    require_fake_keyring(left)

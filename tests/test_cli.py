@@ -189,8 +189,11 @@ def test_cli_secrets_set_rejects_an_unknown_name() -> None:
     assert result.exit_code == 2
 
 
-def test_cli_secrets_reports_a_keychain_failure_without_a_traceback() -> None:
-    keyring.set_keyring(unavailable_keyring())
+def test_cli_secrets_reports_a_keychain_failure_without_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Undone before the fake_keyring guard checks the backend at teardown.
+    monkeypatch.setattr(keyring.core, "_keyring_backend", unavailable_keyring())
 
     result = runner.invoke(app, ["secrets", "status"])
 

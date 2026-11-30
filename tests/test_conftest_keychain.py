@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import keyring
 import pytest
 
@@ -23,3 +25,57 @@ def test_require_fake_keyring_fails_for_a_real_backend() -> None:
 
 def test_in_memory_keyring_is_never_auto_detected() -> None:
     assert InMemoryKeyring not in set(InMemoryKeyring.get_viable_backends())
+
+
+# --- The guard in an isolated pytest run --------------------------------------------
+
+CONFTEST = Path(__file__).with_name("conftest.py")
+
+TEST_LEAVES_A_REAL_BACKEND = """
+import keyring
+from tests.fakes.keyring import unavailable_keyring
+
+def test_installs_a_real_backend():
+    keyring.set_keyring(unavailable_keyring())
+
+def test_after_it():
+    pass
+"""
+
+MODULE_INSTALLS_A_REAL_BACKEND = """
+import keyring
+from tests.fakes.keyring import unavailable_keyring
+
+keyring.set_keyring(unavailable_keyring())
+
+def test_anything():
+    pass
+"""
+
+
+@pytest.fixture
+def suite(pytester: pytest.Pytester) -> pytest.Pytester:
+    pytester.makeconftest(CONFTEST.read_text())
+    pytester.makeini(
+        "[pytest]\nasyncio_default_fixture_loop_scope = function\n"
+        "markers =\n    unit\n    integration\n    live\n"
+    )
+    return pytester
+
+
+def test_guard_fails_a_test_that_leaves_a_real_backend(suite: pytest.Pytester) -> None:
+    suite.makepyfile(test_suite=TEST_LEAVES_A_REAL_BACKEND)
+
+    result = suite.runpytest()
+
+    result.assert_outcomes(passed=2, errors=1)
+    result.stdout.fnmatch_lines(["*ERROR at teardown of test_installs_a_real_backend*"])
+
+
+def test_guard_fails_when_a_real_backend_is_active_before_a_test(suite: pytest.Pytester) -> None:
+    suite.makepyfile(test_suite=MODULE_INSTALLS_A_REAL_BACKEND)
+
+    result = suite.runpytest()
+
+    result.assert_outcomes(errors=1)
+    result.stdout.fnmatch_lines(["*must never touch the real Keychain*"])
