@@ -1,0 +1,43 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "body": "{\"model\": \"gpt-6.2-astra\", \"input\": [{\"role\": \"system\", \"content\": \"You are a careful science writer.\"}, {\"role\": \"user\", \"content\": \"In one sentence, why do Saturn's rings shine?\"}], \"max_output_tokens\": 32000, \"store\": false}",
+        "headers": {
+          "Accept": [
+            "*/*"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "User-Agent": [
+            "python-httpx/0.28.1"
+          ]
+        },
+        "method": "POST",
+        "uri": "https://api.openai.com/v1/responses"
+      },
+      "response": {
+        "status": {
+          "code": 200,
+          "message": "OK"
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ],
+          "openai-processing-ms": [
+            "1840"
+          ],
+          "x-request-id": [
+            "req_7f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c"
+          ]
+        },
+        "body": {
+          "string": "{\n  \"id\": \"resp_68f0c2a1b9d48190a3c1e5f7d2b4a6c80e1f3a5b7c9d1e2f\",\n  \"object\": \"response\",\n  \"created_at\": 1764500000,\n  \"status\": \"completed\",\n  \"error\": null,\n  \"incomplete_details\": null,\n  \"instructions\": null,\n  \"max_output_tokens\": 32000,\n  \"model\": \"gpt-6.2-astra\",\n  \"output\": [\n    {\n      \"id\": \"rs_68f0c2a1c0e08190b7d2\",\n      \"type\": \"reasoning\",\n      \"summary\": []\n    },\n    {\n      \"id\": \"msg_68f0c2a1d4f88190c5e3\",\n      \"type\": \"message\",\n      \"status\": \"completed\",\n      \"role\": \"assistant\",\n      \"content\": [\n        {\n          \"type\": \"output_text\",\n          \"text\": \"Saturn's rings shine because they are made mostly of water ice, which reflects sunlight far better than rock or dust.\",\n          \"annotations\": [],\n          \"logprobs\": []\n        }\n      ]\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"previous_response_id\": null,\n  \"reasoning\": {\n    \"effort\": \"medium\",\n    \"summary\": null\n  },\n  \"store\": false,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tools\": [],\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 31,\n    \"input_tokens_details\": {\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 58,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 30\n    },\n    \"total_tokens\": 89\n  },\n  \"user\": null,\n  \"metadata\": {}\n}"
+        }
+      }
+    }
+  ],
+  "version": 1
+}

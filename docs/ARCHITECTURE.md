@@ -486,18 +486,44 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   `SpeechSynthesizer`, `Aligner`, `MusicGenerator`, `SfxGenerator`, `ImageGenerator` and `VideoGenerator`. Results
   carry a `CallReceipt`, and generated media carries the `LicenceTerms` it was made under.
 - **Offline mode and fakes** ([ADR 0011](adr/0011-fake-providers-ship-in-the-package.md)).
-  `factory.py:build_providers(settings)` gives a run one provider per capability (a `Providers` bundle).
+  `factory.py:build_providers(settings, services=)` gives a run one provider per capability (a `Providers` bundle).
   - With `BR_OFFLINE=1` or `br --offline`, it returns the fakes in `providers/fakes/` and never calls a real factory.
     Every real adapter also calls `offline.require_online()` in its constructor. That's a leaf module, because
     `factory.py` imports the adapters.
-  - Online, it builds each adapter from `REAL_ADAPTERS`. Vendor issues #16–#20 fill those in. Until then, a missing
-    one raises `ProviderUnavailableError` naming what's missing.
+  - Online, it builds each adapter from `REAL_ADAPTERS`, handing each factory a `ProviderContext`: the settings,
+    the cache, the model registry and the run's `Services` (call ledger, shared `httpx.AsyncClient`, `SecretStore`,
+    clock). The caller owns the services and closes the client. Vendor issues #16–#20 fill `REAL_ADAPTERS` in; until
+    every capability has one, an online run raises `ProviderUnavailableError` naming what's missing.
   - Fakes are deterministic, record their requests, cost $0, write no ledger row and never touch the response
     cache.
   - Text and critic fakes return the contract samples, and the critic passes gates by default.
   - Media fakes make real files with FFmpeg lavfi into the blob store: 48 kHz WAV, PNG at the requested size, and
     1920×1080 30 fps `mpeg4` video.
   - Fake media has `licence=None`, so it can never be published.
+- **OpenAI** (`providers/openai/`, #16): `OpenAIText` is the `TextLLM`, on the Responses API (`POST /v1/responses`).
+  - `wire.py` maps a `TextRequest` to the request body (`store: false`; with `web_search`, the hosted `web_search`
+    tool and a `max_tool_calls` cap) and parses the response into a `Reply`: the joined `output_text`, any refusal,
+    the `url_citation` sources once each in order, and token usage. The cache stores the `Reply`, not the raw body.
+  - `schema.py` turns a Pydantic model's JSON Schema into strict structured-output form: every object closed with
+    every property required, `const` as a one-value `enum`, and keywords strict mode lacks (`minLength`,
+    `maxLength`, formats such as `uri`) dropped, since the answer is validated with the same model anyway. A
+    free-form mapping, `allOf` or a fixed-length tuple raises `UnsupportedSchemaError`, so `gate_result` and
+    `brand_bible` can't be OpenAI outputs (neither is).
+  - `costs.py` reserves an upper bound (input bytes ÷ 3 as tokens, the whole output cap, every allowed search with
+    16K tokens of search content) and records the cost from reported usage: uncached input, cached input, output
+    (which includes reasoning) and $0.01 per `web_search_call`. Prices are the `openai_text` and `openai_text_mini`
+    entries in `models.yaml`.
+  - Unusable output (fails validation, a refusal, a status other than `completed`) raises `ModelOutputError` inside
+    the pipeline call: the row is `failed` at the reported cost and nothing is cached, so a retry gets a fresh answer
+    ([ADR 0013](adr/0013-unusable-llm-output-and-live-keychain-access.md)). It's `retryable`, and carries the
+    `problems` a stage feeds back to the model.
+  - The key is read from the Keychain before the reservation, so a missing key leaves no ledger row.
+- **Cassettes** (`tests/cassettes/<vendor>/*.json`) replay through vcrpy (`tests/providers/cassettes.py`): replay
+  only, request bodies compared as JSON, `authorization`, `x-api-key` and `xi-api-key` headers filtered. A test
+  checks that no cassette holds one. The OpenAI cassettes are hand-written from the documented response shape until
+  #21 records real ones.
+- **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
+  tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
   (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
   are refused.

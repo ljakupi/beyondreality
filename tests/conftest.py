@@ -7,12 +7,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import keyring
+import keyring.core
 import pytest
 import structlog
 
 # Private API, but pytest is pinned exactly and this is the parser `-m` itself uses.
 from _pytest.mark.expression import Expression
 
+from brstudio.config.secrets import SecretStore
 from brstudio.logging import STDLIB_HANDLER_NAME
 from tests.fakes.keyring import InMemoryKeyring, require_fake_keyring
 
@@ -91,6 +93,22 @@ def live_budget_usd(request: pytest.FixtureRequest) -> Decimal:
     if budget is None:
         pytest.fail(f"live_budget_usd needs {BUDGET_OPTION}")
     return budget
+
+
+# Loaded by name for live tests, never installed as keyring's active backend (ADR 0013).
+MACOS_KEYCHAIN = "keyring.backends.macOS.Keyring"
+
+
+@pytest.fixture
+def live_secrets(request: pytest.FixtureRequest) -> SecretStore:
+    """The real Keychain, for tests marked `live` only.
+
+    The store reads through its own backend object, so keyring's active backend stays the
+    in-memory fake and the guard below still holds for every other test.
+    """
+    if request.node.get_closest_marker("live") is None:
+        pytest.fail("live_secrets reads the real Keychain: only tests marked live may use it")
+    return SecretStore(keyring.core.load_keyring(MACOS_KEYCHAIN))
 
 
 @pytest.fixture

@@ -176,6 +176,39 @@ class ProviderResponseError(ProviderError):
     """The provider answered with success, but the response isn't what the adapter expects."""
 
 
+class UnusableModelError(BrStudioError):
+    """A registry entry can't serve the call asked of it: another provider's model, or a price
+    the call needs is missing from `models.yaml`."""
+
+
+class UnsupportedSchemaError(BrStudioError):
+    """A model's JSON Schema uses something a provider's structured output can't express
+    (such as a free-form mapping); the message says what and where. A bug in the caller."""
+
+
+class ModelOutputError(ProviderResponseError):
+    """A language model answered, but the output can't be used: it doesn't match the requested
+    schema, the model refused, or it was cut short. `problems` lists what was wrong.
+
+    The call was charged (`cost_usd`), and its output is never cached. Asking again can give a
+    usable answer, so a stage treats this as a gate failure and retries with the problems as
+    feedback.
+    """
+
+    retryable = True
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider: str,
+        problems: tuple[str, ...],
+        cost_usd: Decimal | None = None,
+    ) -> None:
+        super().__init__(message, provider=provider, cost_usd=cost_usd)
+        self.problems = problems
+
+
 class LedgerError(BrStudioError):
     """A ledger row isn't in the state the caller expected (missing, finished, or has a job)."""
 
