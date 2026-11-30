@@ -1,13 +1,16 @@
 import json
 
+import keyring
 import pytest
 import typer
 from typer.testing import CliRunner
 
 from brstudio import __version__
 from brstudio.cli import app, main
+from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
 from brstudio.logging import get_logger
+from tests.fakes.keyring import InMemoryKeyring, unavailable_keyring
 
 runner = CliRunner()
 
@@ -41,7 +44,17 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
     assert result.exit_code == 2  # click's no_args_is_help: help, then a usage-error exit
 
 
-@pytest.mark.parametrize("args", [["--help"], ["config", "--help"], ["config", "show", "--help"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--help"],
+        ["config", "--help"],
+        ["config", "show", "--help"],
+        ["secrets", "--help"],
+        ["secrets", "status", "--help"],
+        ["secrets", "set", "--help"],
+    ],
+)
 def test_cli_help_works_with_invalid_settings(args: list[str]) -> None:
     result = runner.invoke(app, args, env={"BR_LOG_LEVEL": "LOUD"})
 
@@ -110,3 +123,77 @@ def test_cli_callback_sends_logs_to_stderr_before_settings_load(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "early.event" in captured.err
+
+
+# --- br secrets ---------------------------------------------------------------------
+
+KEY = "sk-test-0123456789abcdef"
+
+
+def test_cli_secrets_status_lists_every_name_as_missing() -> None:
+    result = runner.invoke(app, ["secrets", "status"])
+
+    assert result.exit_code == 0
+    assert set(result.stdout.splitlines()) == {f"{name}: missing" for name in SecretName}
+
+
+def test_cli_secrets_status_shows_a_stored_key_as_present(fake_keyring: InMemoryKeyring) -> None:
+    fake_keyring.set_password(SERVICE, "openai", KEY)
+
+    result = runner.invoke(app, ["secrets", "status"])
+
+    assert "openai: present" in result.stdout.splitlines()
+
+
+def test_cli_secrets_status_never_prints_a_value(fake_keyring: InMemoryKeyring) -> None:
+    for name in SecretName:
+        fake_keyring.set_password(SERVICE, name.value, KEY)
+
+    result = runner.invoke(app, ["-v", "secrets", "status"])
+
+    assert KEY not in result.output
+
+
+def test_cli_secrets_set_stores_the_prompted_key(fake_keyring: InMemoryKeyring) -> None:
+    result = runner.invoke(app, ["secrets", "set", "anthropic"], input=f"  {KEY}  \n")
+
+    assert result.exit_code == 0
+    assert fake_keyring.passwords == {(SERVICE, "anthropic"): KEY}
+
+
+def test_cli_secrets_set_never_echoes_the_key() -> None:
+    result = runner.invoke(app, ["-v", "secrets", "set", "openai"], input=f"{KEY}\n")
+
+    assert "Stored the openai key" in result.stdout
+    assert KEY not in result.output
+
+
+def test_cli_secrets_set_says_when_it_replaces_a_key(fake_keyring: InMemoryKeyring) -> None:
+    fake_keyring.set_password(SERVICE, "openai", "sk-old")
+
+    result = runner.invoke(app, ["secrets", "set", "openai"], input=f"{KEY}\n")
+
+    assert "Replaced the openai key" in result.stdout
+
+
+def test_cli_secrets_set_rejects_a_blank_key(fake_keyring: InMemoryKeyring) -> None:
+    result = runner.invoke(app, ["secrets", "set", "openai"], input="   \n")
+
+    assert result.exit_code == 1
+    assert fake_keyring.passwords == {}
+
+
+def test_cli_secrets_set_rejects_an_unknown_name() -> None:
+    result = runner.invoke(app, ["secrets", "set", "github"], input=f"{KEY}\n")
+
+    assert result.exit_code == 2
+
+
+def test_cli_secrets_reports_a_keychain_failure_without_a_traceback() -> None:
+    keyring.set_keyring(unavailable_keyring())
+
+    result = runner.invoke(app, ["secrets", "status"])
+
+    assert result.exit_code == 1
+    assert "Keychain" in result.stderr
+    assert "Traceback" not in result.output

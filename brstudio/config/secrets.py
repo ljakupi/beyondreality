@@ -86,8 +86,8 @@ class SecretStore:
             raise MissingSecretError(name.value)
         return secret
 
-    def store(self, name: SecretName, secret: Secret) -> None:
-        """Store the key, replacing any earlier value. Logs the name only."""
+    def store(self, name: SecretName, secret: Secret) -> bool:
+        """Store the key; True if it replaced an earlier value. Logs the name only."""
         replaced = self.has(name)
         try:
             self._backend.set_password(self._service, name.value, secret.reveal())
@@ -95,7 +95,8 @@ class SecretStore:
             raise SecretStoreError(
                 f"couldn't store the {name} key in the Keychain: {error}"
             ) from error
-        get_logger().info("secret.stored", name=name.value, replaced=replaced)
+        get_logger().debug("secret.stored", name=name.value, replaced=replaced)
+        return replaced
 
     def status(self) -> dict[SecretName, bool]:
         """Every SecretName mapped to whether it's stored. Never includes a value."""

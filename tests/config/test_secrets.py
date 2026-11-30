@@ -161,6 +161,15 @@ def test_secret_store_status_lists_every_name(fake_keyring: InMemoryKeyring) -> 
     }
 
 
+def test_secret_store_store_reports_a_replaced_key(fake_keyring: InMemoryKeyring) -> None:
+    store = SecretStore(fake_keyring)
+
+    first = store.store(SecretName.OPENAI, Secret("sk-old"))
+    second = store.store(SecretName.OPENAI, Secret(VALUE))
+
+    assert (first, second) == (False, True)
+
+
 def test_secret_store_wraps_keyring_errors() -> None:
     with pytest.raises(SecretStoreError, match="openai"):
         SecretStore(unavailable_keyring()).get(SecretName.OPENAI)

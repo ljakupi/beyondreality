@@ -3,11 +3,13 @@
 from dataclasses import dataclass, field
 from typing import Annotated
 
+import keyring
 import typer
 
 from brstudio import __version__
+from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings
-from brstudio.errors import BrStudioError, SettingsError
+from brstudio.errors import BrStudioError, SecretStoreError, SettingsError
 from brstudio.logging import (
     LogFormat,
     LogLevel,
@@ -19,6 +21,10 @@ from brstudio.logging import (
 app = typer.Typer(name="br", no_args_is_help=True, add_completion=False)
 config_app = typer.Typer(help="Inspect the configuration.", no_args_is_help=True)
 app.add_typer(config_app, name="config")
+secrets_app = typer.Typer(
+    help="Store API keys in the macOS Keychain and check which are set.", no_args_is_help=True
+)
+app.add_typer(secrets_app, name="secrets")
 
 
 @dataclass
@@ -93,3 +99,41 @@ def config_show(ctx: typer.Context) -> None:
     """Print the effective settings as BR_NAME=value lines. Secrets are never settings."""
     for name, value in describe(_settings(ctx)).items():
         typer.echo(f"{name}={value}")
+
+
+def _secret_store() -> SecretStore:
+    """The Keychain, through keyring's active backend (tests install an in-memory one)."""
+    return SecretStore(keyring.get_keyring())
+
+
+def _keychain_failed(error: SecretStoreError) -> typer.Exit:
+    """Report a Keychain failure on stderr; the caller raises the returned exit (code 1)."""
+    typer.echo(f"br: {error}", err=True)
+    return typer.Exit(code=1)
+
+
+@secrets_app.command("status")
+def secrets_status() -> None:
+    """Print each API key as present or missing. Never prints a value."""
+    try:
+        status = _secret_store().status()
+    except SecretStoreError as error:
+        raise _keychain_failed(error) from error
+    for name, present in status.items():
+        typer.echo(f"{name}: {'present' if present else 'missing'}")
+
+
+@secrets_app.command("set")
+def secrets_set(
+    name: Annotated[SecretName, typer.Argument(help="Which API key to store.")],
+) -> None:
+    """Store an API key in the Keychain. The prompt hides what you type or paste."""
+    value: str = typer.prompt(f"{name} API key", hide_input=True).strip()
+    if not value:
+        typer.echo("br: the key is empty, so nothing was stored.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        replaced = _secret_store().store(name, Secret(value))
+    except SecretStoreError as error:
+        raise _keychain_failed(error) from error
+    typer.echo(f"{'Replaced' if replaced else 'Stored'} the {name} key in the Keychain.")
