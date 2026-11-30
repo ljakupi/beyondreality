@@ -13,9 +13,13 @@ class Artifact(BaseModel):
 
     Subclasses set `kind` (the registry key and schema file name) and narrow `schema_version` to
     one `Literal["<major>.<minor>"]` with no default, so every file states its version.
+
+    Validation is strict (no "true" -> True or "0.5" -> 0.5 coercion), so a model accepts exactly
+    what its exported JSON Schema accepts. Parse files and LLM output with `model_validate_json`;
+    in Python, pass tuples for array fields. Why: docs/adr/0008-strict-versioned-contracts.md.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     kind: ClassVar[str]
     schema_version: str

@@ -1,6 +1,7 @@
 """Export each artifact's JSON Schema to `schemas/`, and detect files that drift from the models."""
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,10 +10,15 @@ from brstudio.contracts.base import Artifact, schema_major
 from brstudio.contracts.registry import ARTIFACTS
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
+_SCHEMA_FILE = re.compile(r"[a-z][a-z0-9_]*\.v\d+\.json")
 
 
 def schema_filename(model: type[Artifact]) -> str:
-    """Name the file `<kind>.v<major>.json`: a minor bump rewrites it, a major bump adds one."""
+    """Name the file `<kind>.v<major>.json`.
+
+    A minor bump rewrites the file. A major bump replaces it with the next `v<major>` file, since
+    the registry holds one version per kind; older schemas stay in git history.
+    """
     return f"{model.kind}.v{schema_major(model)}.json"
 
 
@@ -57,8 +63,15 @@ class Drift:
 
 
 def find_drift(rendered: Mapping[str, str], directory: Path) -> Drift:
-    """Compare rendered schemas with the `*.json` files in `directory`."""
-    existing = {p.name: p for p in directory.glob("*.json")} if directory.is_dir() else {}
+    """Compare rendered schemas with the files in `directory` named like `<kind>.v<major>.json`.
+
+    Other files (fixtures, notes) are never counted, so `write_schemas` can't delete them.
+    """
+    existing = (
+        {p.name: p for p in directory.iterdir() if _SCHEMA_FILE.fullmatch(p.name)}
+        if directory.is_dir()
+        else {}
+    )
     return Drift(
         missing=tuple(sorted(name for name in rendered if name not in existing)),
         changed=tuple(

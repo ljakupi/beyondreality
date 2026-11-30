@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import ClassVar, Literal
 
+import pytest
 from pydantic import Field
 
 from brstudio.contracts.base import Artifact
@@ -78,10 +79,19 @@ def test_find_drift_reports_a_stale_schema(tmp_path: Path) -> None:
     assert drift == Drift(missing=(), changed=(), stale=("old_kind.v1.json",))
 
 
-def test_find_drift_ignores_files_that_are_not_json(tmp_path: Path) -> None:
-    (tmp_path / "README.md").write_text("notes\n")
+@pytest.mark.parametrize("name", ["README.md", "notes.json", "gate_result.valid.json"])
+def test_find_drift_ignores_files_not_named_like_a_schema(tmp_path: Path, name: str) -> None:
+    (tmp_path / name).write_text("{}\n")
 
     assert not find_drift({}, tmp_path)
+
+
+def test_write_schemas_never_removes_other_json_files(tmp_path: Path) -> None:
+    (tmp_path / "gate_result.valid.json").write_text("{}\n")
+
+    write_schemas(render_schemas([GateResult]), tmp_path)
+
+    assert (tmp_path / "gate_result.valid.json").read_text() == "{}\n"
 
 
 def test_drift_describe_names_each_file_and_the_fix() -> None:

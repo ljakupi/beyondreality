@@ -1,3 +1,4 @@
+import json
 import math
 from typing import Any
 
@@ -13,7 +14,7 @@ def _fields(**overrides: Any) -> dict[str, Any]:
         "schema_version": "1.0",
         "passed": False,
         "scores": {"hook_strength": 0.62, "pacing": 0.8},
-        "feedback": ["The hook arrives at 22 s; move it into the first 15 s."],
+        "feedback": ("The hook arrives at 22 s; move it into the first 15 s.",),
         "escalate": False,
     }
     return fields | overrides
@@ -28,7 +29,7 @@ def test_gate_result_accepts_a_failed_gate_with_feedback() -> None:
 
 
 def test_gate_result_accepts_a_passed_gate_without_feedback() -> None:
-    result = GateResult.model_validate(_fields(passed=True, feedback=[]))
+    result = GateResult.model_validate(_fields(passed=True, feedback=()))
 
     assert result.passed is True
 
@@ -65,12 +66,12 @@ def test_gate_result_rejects_a_passed_gate_that_escalates() -> None:
 
 def test_gate_result_rejects_a_failed_gate_without_feedback() -> None:
     with pytest.raises(ValidationError, match="a failed gate needs at least one feedback item"):
-        GateResult.model_validate(_fields(feedback=[]))
+        GateResult.model_validate(_fields(feedback=()))
 
 
 def test_gate_result_rejects_blank_feedback_items() -> None:
     with pytest.raises(ValidationError, match="feedback"):
-        GateResult.model_validate(_fields(feedback=["  "]))
+        GateResult.model_validate(_fields(feedback=("  ",)))
 
 
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
@@ -83,6 +84,42 @@ def test_gate_result_rejects_non_finite_scores(value: float) -> None:
 def test_gate_result_rejects_score_names_that_are_not_snake_case(name: str) -> None:
     with pytest.raises(ValidationError, match="scores"):
         GateResult.model_validate(_fields(scores={name: 0.5}))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("passed", '"true"'),
+        ("escalate", "0"),
+        ("scores", '{"pacing": "0.5"}'),
+        ("scores", '{"pacing": true}'),
+        ("feedback", '"one string"'),
+    ],
+)
+def test_gate_result_json_does_not_coerce_types(field: str, value: str) -> None:
+    raw = json.dumps(_fields(**{field: None})).replace("null", value)
+
+    with pytest.raises(ValidationError, match=field):
+        GateResult.model_validate_json(raw)
+
+
+def test_gate_result_json_accepts_whole_numbers_as_scores() -> None:
+    raw = json.dumps(_fields(scores={"pacing": 1}, feedback=["Tighten chapter 2."]))
+
+    assert GateResult.model_validate_json(raw).scores == {"pacing": 1.0}
+
+
+def test_gate_result_scores_are_read_only() -> None:
+    result = GateResult.model_validate(_fields())
+
+    with pytest.raises(TypeError):
+        result.scores["pacing"] = 1.0  # type: ignore[index]
+
+
+def test_gate_result_round_trips_through_json() -> None:
+    result = GateResult.model_validate(_fields())
+
+    assert GateResult.model_validate_json(result.model_dump_json()) == result
 
 
 def test_gate_result_reports_its_kind_and_version() -> None:
