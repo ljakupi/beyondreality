@@ -64,6 +64,7 @@ class PriceUnit(StrEnum):
     IMAGE = "image"  # one generated image
     KCHAR = "kchar"  # a thousand characters of input text
     REQUEST = "request"  # one call
+    WEB_SEARCH_CALL = "web_search_call"  # one hosted web search an LLM ran
 
 
 class _Config(BaseModel):
