@@ -37,3 +37,27 @@ class ProductionState(StrEnum):
     APPROVED = "approved"
     PUBLISHED = "published"
     FAILED = "failed"
+
+
+class ProviderName(StrEnum):
+    """Vendors whose calls cost money and go through the cost ledger."""
+
+    OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    ELEVENLABS = "elevenlabs"
+    HIGGSFIELD = "higgsfield"
+
+
+class ProviderCallStatus(StrEnum):
+    """Where a provider call is. `submitted` rows hold an async job ID until it finishes."""
+
+    SUBMITTED = "submitted"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class CostSource(StrEnum):
+    """Where a call's cost came from: the provider's reported usage, or our estimate."""
+
+    ESTIMATE = "estimate"
+    REPORTED = "reported"

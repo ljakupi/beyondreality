@@ -3,6 +3,8 @@ import json
 import keyring
 import pytest
 import typer
+from sqlalchemy import URL, create_engine, text
+from sqlalchemy.pool import NullPool
 from typer.testing import CliRunner
 
 from brstudio import __version__
@@ -10,6 +12,7 @@ from brstudio.cli import app, main
 from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
 from brstudio.logging import get_logger
+from tests.db_fixtures import ThrowawayDatabase
 from tests.fakes.keyring import InMemoryKeyring, unavailable_keyring
 
 runner = CliRunner()
@@ -53,6 +56,7 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
         ["secrets", "--help"],
         ["secrets", "status", "--help"],
         ["secrets", "set", "--help"],
+        ["cost", "--help"],
     ],
 )
 def test_cli_help_works_with_invalid_settings(args: list[str]) -> None:
@@ -204,3 +208,100 @@ def test_cli_secrets_reports_a_keychain_failure_without_a_traceback(
 
 def test_cli_crash_output_never_shows_local_variables() -> None:
     assert app.pretty_exceptions_show_locals is False
+
+
+# --- br cost ------------------------------------------------------------------------
+
+
+def _url(url: URL) -> str:
+    return url.render_as_string(hide_password=False)
+
+
+def _seed(url: URL, statements: list[str]) -> None:
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with engine.begin() as connection:
+            for statement in statements:
+                connection.execute(text(statement))
+    finally:
+        engine.dispose()
+
+
+RINGS = "INSERT INTO productions (slug, title, target_minutes) VALUES ('rings', 'Rings', 1.5)"
+
+
+def _call(provider: str, model: str, cost: str) -> str:
+    return (
+        "INSERT INTO provider_calls (production_id, provider, model, request_hash, status, "
+        f"cost_usd, cost_source) SELECT id, '{provider}', '{model}', '{'d' * 64}', 'succeeded', "
+        f"{cost}, 'reported' FROM productions WHERE slug = 'rings'"
+    )
+
+
+@pytest.mark.integration
+def test_cli_cost_prints_zero_for_a_production_without_calls(
+    fresh_database_migrated: URL,
+) -> None:
+    _seed(fresh_database_migrated, [RINGS])
+
+    result = runner.invoke(
+        app, ["cost", "rings"], env={"BR_DATABASE_URL": _url(fresh_database_migrated)}
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == ["rings: $0.0000 of $20.0000 spent (0.0%), 0 calls"]
+
+
+@pytest.mark.integration
+def test_cli_cost_lists_spending_per_provider_and_model(fresh_database_migrated: URL) -> None:
+    _seed(
+        fresh_database_migrated,
+        [
+            RINGS,
+            _call("openai", "gpt-a", "0.1000"),
+            _call("openai", "gpt-a", "0.2000"),
+            _call("higgsfield", "kling", "4.5000"),
+        ],
+    )
+
+    result = runner.invoke(
+        app, ["cost", "rings"], env={"BR_DATABASE_URL": _url(fresh_database_migrated)}
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "rings: $4.8000 of $20.0000 spent (24.0%), 3 calls",
+        "  higgsfield kling: 1 call, $4.5000",
+        "  openai gpt-a: 2 calls, $0.3000",
+    ]
+
+
+@pytest.mark.integration
+def test_cli_cost_unknown_slug_exits_1(migrated_database: URL) -> None:
+    result = runner.invoke(app, ["cost", "nope"], env={"BR_DATABASE_URL": _url(migrated_database)})
+
+    assert result.exit_code == 1
+    assert "No production with slug 'nope'" in result.stderr
+
+
+@pytest.mark.integration
+def test_cli_cost_on_an_unmigrated_database_says_to_migrate(
+    fresh_database: ThrowawayDatabase,
+) -> None:
+    with fresh_database() as url:
+        result = runner.invoke(app, ["cost", "rings"], env={"BR_DATABASE_URL": _url(url)})
+
+    assert result.exit_code == 1
+    assert "uv run alembic upgrade head" in result.stderr
+    assert "Traceback" not in result.output
+
+
+def test_cli_cost_unreachable_database_exits_1_without_the_password() -> None:
+    url = "postgresql+psycopg://brstudio:hunter2@127.0.0.1:1/brstudio"
+
+    result = runner.invoke(app, ["cost", "rings"], env={"BR_DATABASE_URL": url})
+
+    assert result.exit_code == 1
+    assert "Postgres" in result.stderr
+    assert "hunter2" not in result.output
+    assert "Traceback" not in result.output

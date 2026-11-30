@@ -59,6 +59,7 @@ known-first-party = ["brstudio"] # stable even for a module that doesn't exist y
 [tool.ruff.lint.per-file-ignores]
 "brstudio/config/settings.py" = ["TID251"] # the one place allowed to read the environment
 "tests/**/conftest.py" = ["TID251"] # fixtures clear BR_* variables and detect CI
+"tests/db_fixtures.py" = ["TID251"] # the DB fixture plugin detects CI
 
 [tool.mypy]
 python_version = "3.12"

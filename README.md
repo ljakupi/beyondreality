@@ -36,6 +36,13 @@ uv run br secrets set openai     # prompts for the key without echoing it; also 
 uv run br secrets status         # each key as present or missing, never its value
 ```
 
+Every paid provider call is recorded in the cost ledger and checked against the production's budget first
+(spending pauses at 90%). See what a production has spent:
+
+```bash
+uv run br cost earth-rings       # total against the budget, then a line per provider and model
+```
+
 Logs go to stderr. They're readable on a terminal and JSON otherwise.
 Use `br -v …` for debug logs and `br --log-json …` to force JSON.
 

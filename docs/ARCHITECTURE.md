@@ -32,6 +32,8 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 - `contracts` imports nothing from `brstudio`.
 - `providers`, `media` and `editors` never import `stages` or `orchestrator`.
 - Only `cli` (and the review app's entry point) wires concrete implementations together.
+- Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
+  stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
 
 ## Configuration and logging
@@ -156,24 +158,46 @@ How it's built (`brstudio/db/`):
   - a naming convention for every constraint
 - **Migrations** run synchronously in `db/migrations/env.py`, on the same URL. `db/migrate.py` builds an Alembic
   config for any URL, which tests use and `br doctor` will.
-- **Tables today:** `ideas` and `productions`. A production's `idea_id` is nullable with `ON DELETE SET NULL`, so a
-  production can start from a command-line topic and outlive its idea. The other tables arrive with the issues that
-  need them.
+- **Tables today:** `ideas`, `productions` and `provider_calls`. A production's `idea_id` is nullable with
+  `ON DELETE SET NULL`, so a production can start from a command-line topic and outlive its idea. The other tables
+  arrive with the issues that need them.
+- **Spending** has one source of truth: the `provider_calls` ledger. A production's spend is the sum of its calls'
+  `cost_usd`; there is no `spent_usd` column to drift out of step
+  ([ADR 0007](adr/0007-ledger-is-the-only-record-of-spending.md)). A call's `production_id` is nullable with
+  `ON DELETE SET NULL`, so calls outside a production (trend scouting, live smoke tests) are recorded too, and the
+  money record outlives a deleted production.
 
 | Table | Purpose | Key columns |
 | --- | --- | --- |
 | `ideas` | Ranked content backlog | `title`, `pillar` (science, future, history), `score`, `signals` jsonb, `status` |
-| `productions` | One documentary (or short) in flight | `idea_id`, `slug`, `format`, `target_minutes`, `state`, `budget_usd`, `spent_usd` |
+| `productions` | One documentary (or short) in flight | `idea_id`, `slug`, `format`, `target_minutes`, `state`, `budget_usd` |
 | `stage_runs` | Every attempt of every stage | `production_id`, `stage`, `attempt`, `status`, `gate_result` jsonb, `cost_usd`, `error` |
 | `artifacts` | Versioned structured outputs (dossier, script, storyboard, edit plan, QC report) | `kind`, `version`, `schema_version`, `path`, `sha256` |
 | `claims` | Every factual claim in a script | `text`, `verdict` (supported, contested, removed), `sources` jsonb, `confidence` |
 | `shots` | Storyboard units | `scene_ref`, `order`, `duration_s`, `prompt`, `selected_asset_id`, `status` |
 | `assets` | Every generated or derived media file | `kind`, `provider`, `model`, `prompt`, `params` jsonb, `path`, `sha256`, `duration_s`, `resolution`, `qc_score`, `licence_id` |
 | `licences` | Provider terms captured at generation time | `provider`, `terms_url`, `terms_version`, `commercial_ok`, `captured_at` |
-| `provider_calls` | Cost ledger and idempotency cache | `provider`, `model`, `request_hash`, `cost_usd`, `latency_ms`, `status` |
+| `provider_calls` | Cost ledger and idempotency cache | `production_id`, `provider`, `model`, `request_hash`, `status`, `cost_usd`, `cost_source` (estimate, reported), `latency_ms`, `error`, `external_job_id` |
 | `approvals` | The human gate | `production_id`, `decision`, `notes`, `decided_at` |
 | `publications` | Per-platform uploads | `platform`, `external_id`, `privacy`, `published_at`, `metadata` jsonb |
 | `metrics_daily` | Analytics pulled back in | `publication_id`, `date`, `views`, `watch_hours`, `avg_view_s`, `ctr`, `retention` jsonb, `revenue_usd` |
+
+### Cost ledger and budget
+
+Red line 5 lives in `brstudio/providers/`:
+
+- `CostLedger` (`ledger.py`) works in the caller's session, and the caller commits.
+  - `record()` writes one `provider_calls` row. It rounds the cost *up* to $0.0001, so the ledger never under-counts.
+  - `spent(production_id)` sums that production's calls to 4 decimal places. Failed calls count, because a provider
+    may still charge for them.
+  - `summary()` breaks the spend down by provider and model, which is what `br cost <slug>` prints.
+- `BudgetGuard.check(production, estimate)` (`budget.py`) runs before every paid call.
+  - It raises `BudgetPausedError` once spent ≥ 90% of `budget_usd`: the stage pauses and escalates.
+  - Otherwise it raises `BudgetExceededError` if spent + estimate > budget. A call landing exactly on the budget is
+    allowed.
+  - Both derive from `BudgetError` and carry the budget, spent and estimate amounts.
+- The guard reads spending through a `SpentSource` protocol, so unit tests use a fake. It doesn't reserve the
+  estimate, so two concurrent calls could both pass the check; the call pipeline (#14) closes that gap.
 
 The filesystem mirrors this layout: `library/<production-slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`. A content-addressed `library/_cache/` holds every provider response keyed by `request_hash`. A rerun never pays twice for the same prompt.
 

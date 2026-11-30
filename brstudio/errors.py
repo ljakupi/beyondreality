@@ -1,5 +1,7 @@
 """Typed errors raised by brstudio. Every app error derives from BrStudioError."""
 
+from decimal import Decimal
+
 
 class BrStudioError(Exception):
     """Base class for every error brstudio raises, so callers can catch the app's errors as one."""
@@ -21,3 +23,30 @@ class MissingSecretError(BrStudioError):
 
 class SecretStoreError(BrStudioError):
     """The Keychain couldn't be read or written (locked, denied or unavailable)."""
+
+
+class BudgetError(BrStudioError):
+    """A paid call was refused because of its production's budget (red line 5)."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        production_id: int,
+        budget_usd: Decimal,
+        spent_usd: Decimal,
+        estimate_usd: Decimal,
+    ) -> None:
+        super().__init__(message)
+        self.production_id = production_id
+        self.budget_usd = budget_usd
+        self.spent_usd = spent_usd
+        self.estimate_usd = estimate_usd
+
+
+class BudgetPausedError(BudgetError):
+    """Spending reached the pause threshold (90%), so the production pauses and escalates."""
+
+
+class BudgetExceededError(BudgetError):
+    """The call's estimated cost would take the production over its budget."""

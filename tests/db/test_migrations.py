@@ -1,17 +1,19 @@
+from decimal import Decimal
+
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import URL, create_engine, inspect
+from sqlalchemy import URL, create_engine, inspect, text
 from sqlalchemy.pool import NullPool
 
 from brstudio.db.migrate import alembic_config
 from brstudio.db.models import Base
-from tests.db.conftest import ThrowawayDatabase
+from tests.db_fixtures import ThrowawayDatabase
 
 pytestmark = pytest.mark.integration
 
-APP_TABLES = {"ideas", "productions"}
+APP_TABLES = {"ideas", "productions", "provider_calls"}
 
 
 def _tables(url: URL) -> set[str]:
@@ -83,9 +85,47 @@ def test_models_match_migrations(migrated_database: URL) -> None:
         ("ideas", "ck_ideas_idea_status"),
         ("productions", "ck_productions_production_format"),
         ("productions", "ck_productions_production_state"),
+        ("provider_calls", "ck_provider_calls_provider_name"),
+        ("provider_calls", "ck_provider_calls_provider_call_status"),
+        ("provider_calls", "ck_provider_calls_cost_source"),
     ],
 )
 def test_migration_names_enum_check_constraints(
     migrated_database: URL, table: str, enum_check: str
 ) -> None:
     assert enum_check in _check_constraint_names(migrated_database, table)
+
+
+def test_downgrade_from_ledger_carries_spending_back_to_productions(
+    fresh_database: ThrowawayDatabase,
+) -> None:
+    with fresh_database() as url:
+        config = alembic_config(url)
+        command.upgrade(config, "head")
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with engine.begin() as connection:
+                production_id = connection.execute(
+                    text(
+                        "INSERT INTO productions (slug, title, target_minutes) "
+                        "VALUES ('rings', 'Rings', 1.5) RETURNING id"
+                    )
+                ).scalar_one()
+                for cost in ("0.2500", "1.0001"):
+                    connection.execute(
+                        text(
+                            "INSERT INTO provider_calls (production_id, provider, model, "
+                            "request_hash, status, cost_usd, cost_source) VALUES (:p, 'openai', "
+                            "'m', :h, 'succeeded', :c, 'reported')"
+                        ),
+                        {"p": production_id, "h": "b" * 64, "c": cost},
+                    )
+
+            command.downgrade(config, "c1b5fa3a11c5")
+
+            with engine.connect() as connection:
+                spent = connection.execute(text("SELECT spent_usd FROM productions")).scalar_one()
+        finally:
+            engine.dispose()
+
+        assert spent == Decimal("1.2501")

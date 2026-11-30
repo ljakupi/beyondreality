@@ -10,12 +10,11 @@ from brstudio.db.models.enums import ProductionFormat, ProductionState
 
 
 class Production(IdMixin, TimestampMixin, Base):
-    """A production and its spending. The budget is a hard cap (red line 5)."""
+    """A production and its budget, a hard cap (red line 5). Spend is in the ledger (ADR 0007)."""
 
     __tablename__ = "productions"
     __table_args__ = (
         CheckConstraint("budget_usd >= 0", name="budget_usd_non_negative"),
-        CheckConstraint("spent_usd >= 0", name="spent_usd_non_negative"),
         CheckConstraint("target_minutes > 0", name="target_minutes_positive"),
     )
 
@@ -35,4 +34,3 @@ class Production(IdMixin, TimestampMixin, Base):
         server_default=ProductionState.CREATED.value,
     )
     budget_usd: Mapped[Decimal] = mapped_column(server_default=text("20"))
-    spent_usd: Mapped[Decimal] = mapped_column(server_default=text("0"))
