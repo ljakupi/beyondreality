@@ -92,3 +92,93 @@ class ModelRegistryError(BrStudioError):
 
 class CacheError(BrStudioError):
     """The provider cache was given a bad key or holds an entry that is corrupt or was changed."""
+
+
+class ProviderError(BrStudioError):
+    """A provider call failed.
+
+    `retryable`: trying the same request again could succeed (429, 5xx, no response).
+    `rejected`: the provider answered with an error status, so it did no paid work and the
+    ledger records $0. Otherwise the provider may have charged, and the ledger keeps the
+    estimate unless `cost_usd` says what it reported.
+    `retry_after_s`: how long the provider asked us to wait (its Retry-After), if it said.
+    """
+
+    retryable: bool = False
+    rejected: bool = False
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider: str,
+        status_code: int | None = None,
+        cost_usd: Decimal | None = None,
+        retry_after_s: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.provider = provider
+        self.status_code = status_code
+        self.cost_usd = cost_usd
+        self.retry_after_s = retry_after_s
+
+
+class ProviderRequestError(ProviderError):
+    """The provider refused the request (a 4xx other than 429); sending it again won't help."""
+
+    rejected = True
+
+
+class ProviderRateLimitedError(ProviderError):
+    """429: too many requests."""
+
+    retryable = True
+    rejected = True
+
+    def __init__(self, message: str, *, provider: str, retry_after_s: float | None = None) -> None:
+        super().__init__(message, provider=provider, status_code=429, retry_after_s=retry_after_s)
+
+
+class ProviderServerError(ProviderError):
+    """The provider failed on its side (5xx)."""
+
+    retryable = True
+    rejected = True
+
+
+class ProviderTimeoutError(ProviderError):
+    """No response: the request timed out or the connection failed. It may have been charged."""
+
+    retryable = True
+
+
+class ProviderPollTimeoutError(ProviderTimeoutError):
+    """An async job wasn't done by the poll deadline. It stays recorded, so it can be resumed."""
+
+    retryable = False
+
+    def __init__(self, message: str, *, provider: str, job_id: str) -> None:
+        super().__init__(message, provider=provider)
+        self.job_id = job_id
+
+
+class ProviderJobFailedError(ProviderError):
+    """An async job finished without a result. `cost_usd` is what the provider reported, if any."""
+
+    def __init__(
+        self, message: str, *, provider: str, job_id: str, cost_usd: Decimal | None = None
+    ) -> None:
+        super().__init__(message, provider=provider, cost_usd=cost_usd)
+        self.job_id = job_id
+
+
+class ProviderResponseError(ProviderError):
+    """The provider answered with success, but the response isn't what the adapter expects."""
+
+
+class LedgerError(BrStudioError):
+    """A ledger row isn't in the state the caller expected (missing, finished, or has a job)."""
+
+
+class LicenceError(BrStudioError):
+    """Provider terms contradict what `licences` already holds for the same version."""

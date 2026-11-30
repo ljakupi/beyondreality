@@ -358,7 +358,7 @@ How it's built (`brstudio/db/`):
   - a naming convention for every constraint
 - **Migrations** run synchronously in `db/migrations/env.py`, on the same URL. `db/migrate.py` builds an Alembic
   config for any URL, which tests use and `br doctor` will.
-- **Tables today:** `ideas`, `productions` and `provider_calls`. A production's `idea_id` is nullable with
+- **Tables today:** `ideas`, `productions`, `provider_calls` and `licences`. A production's `idea_id` is nullable with
   `ON DELETE SET NULL`, so a production can start from a command-line topic and outlive its idea. The other tables
   arrive with the issues that need them.
 - **Spending** has one source of truth: the `provider_calls` ledger. A production's spend is the sum of its calls'
@@ -443,8 +443,50 @@ Red line 5 lives in `brstudio/providers/`:
   - Otherwise it raises `BudgetExceededError` if spent + estimate > budget. A call landing exactly on the budget is
     allowed.
   - Both derive from `BudgetError` and carry the budget, spent and estimate amounts.
-- The guard reads spending through a `SpentSource` protocol, so unit tests use a fake. It doesn't reserve the
-  estimate, so two concurrent calls could both pass the check; the call pipeline (#14) closes that gap.
+- The guard reads spending through a `SpentSource` protocol, so unit tests use a fake. On its own it doesn't
+  reserve anything; the call pipeline does (below).
+- `CostLedger.finish()` moves a `submitted` row to `succeeded` or `failed` with its final cost. Its latency is the
+  time since the row was written, measured by the database, so a resumed job still gets its whole duration.
+  `attach_job_id()` and `open_job()` let a rerun find an unfinished async job.
+
+### Call pipeline
+
+Every paid call takes one path (#14), in `brstudio/providers/`:
+
+```
+request hash → cache lookup → reserve (budget check) → call with retries → finish ledger row → cache write
+```
+
+- **Cache first** (`pipeline.py`, `CallPipeline`). A hit returns before the budget check, so it's free even while a
+  production is paused, and it writes no ledger row.
+- **Reservation** (`call_ledger.py`, `PostgresCallLedger`). It locks the `productions` row, runs the budget guard,
+  and commits a `submitted` row that carries the estimate. Two calls fanned out at once can't both pass, and in-flight
+  spend counts toward the 90% pause ([ADR 0010](adr/0010-budget-reservations-under-a-production-lock.md)). Each step
+  is its own short, committed transaction. `pause_fraction` is a constructor argument (default 0.90).
+- **One row per logical call.** Retries don't add rows. The final cost is the provider's reported cost
+  (`cost_source = reported`), or else the estimate. A failed call costs what the provider reported, or $0 if it
+  refused the request with an HTTP error status, or the estimate if there was no answer.
+- **Retries** (`retry.py`, `RetryingSender` around `httpx.AsyncClient`):
+  - only 429, 5xx, timeouts and connection failures are retried; a 3xx is an unexpected response
+  - `Retry-After` (seconds or an HTTP date) is waited exactly, up to `max_retry_after_s`
+  - otherwise the backoff is exponential with full jitter
+  - any other 4xx fails at once
+  - every failure becomes a typed `ProviderError` (`errors.py`), which says whether it's `retryable` and whether
+    the provider `rejected` the request
+- **Async jobs** (`jobs.py`, `CallPipeline.run_job`):
+  - submit, then commit the job id on the row before the first poll
+  - poll at a growing interval (`PollPolicy`) until a deadline
+  - once the job is accepted, only `ProviderJobFailedError` closes its row. Any other error while polling (the
+    deadline's `ProviderPollTimeoutError`, a failing status endpoint, no answer) leaves it `submitted`. Running the
+    same call again finds that open job and polls it instead of resubmitting.
+  - a `submitted` row whose job id was never saved stays counted until `br resume` (M5) reconciles it
+- **Time** comes from an injected `Clock` (`clock.py`), so tests use a fake that never sleeps.
+- **Capabilities** (`base.py`) are the protocols stages call: `TextLLM` (free and structured text), `Critic`,
+  `SpeechSynthesizer`, `Aligner`, `MusicGenerator`, `SfxGenerator`, `ImageGenerator` and `VideoGenerator`. Results
+  carry a `CallReceipt`, and generated media carries the `LicenceTerms` it was made under.
+- **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
+  (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
+  are refused.
 
 The filesystem mirrors this layout: `library/<production-slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`. A content-addressed `library/_cache/` holds every provider response keyed by `request_hash`. A rerun never pays twice for the same prompt.
 

@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from brstudio.db.models import CostSource, Production, ProviderCallStatus, ProviderName
-from brstudio.errors import BudgetPausedError
+from brstudio.errors import BudgetPausedError, LedgerError
 from brstudio.providers.budget import BudgetGuard
 from brstudio.providers.ledger import CallRecord, CostLedger, LedgerLine
 
@@ -148,3 +148,147 @@ async def test_budget_guard_with_the_ledger_pauses_at_ninety_percent(
 
     with pytest.raises(BudgetPausedError):
         await BudgetGuard(ledger).check(production, Decimal("0"))
+
+
+# --- submitted rows: finish, job ids, open jobs ----------------------------------------
+
+
+def _submitted(production_id: int | None, estimate: str = "0.5000") -> CallRecord:
+    return CallRecord(
+        production_id=production_id,
+        provider=ProviderName.HIGGSFIELD,
+        model="video-test",
+        request_hash="d" * 64,
+        status=ProviderCallStatus.SUBMITTED,
+        cost_usd=Decimal(estimate),
+        cost_source=CostSource.ESTIMATE,
+    )
+
+
+async def test_ledger_finish_moves_a_submitted_row_to_succeeded_with_cost_and_latency(
+    db_session: AsyncSession,
+) -> None:
+    ledger = CostLedger(db_session)
+    production = await _production(db_session)
+    row = await ledger.record(_submitted(production.id))
+
+    done = await ledger.finish(
+        row.id,
+        status=ProviderCallStatus.SUCCEEDED,
+        cost_usd=Decimal("0.42"),
+        cost_source=CostSource.REPORTED,
+    )
+
+    assert (done.status, done.cost_usd, done.cost_source) == (
+        ProviderCallStatus.SUCCEEDED,
+        Decimal("0.4200"),
+        CostSource.REPORTED,
+    )
+    assert done.latency_ms is not None
+    assert done.latency_ms >= 0
+    assert await ledger.spent(production.id) == Decimal("0.4200")
+
+
+async def test_ledger_finish_records_a_failure_and_its_error(db_session: AsyncSession) -> None:
+    ledger = CostLedger(db_session)
+    row = await ledger.record(_submitted(None))
+
+    done = await ledger.finish(
+        row.id,
+        status=ProviderCallStatus.FAILED,
+        cost_usd=Decimal("0"),
+        cost_source=CostSource.ESTIMATE,
+        error="ProviderRequestError: HTTP 400",
+    )
+
+    assert (done.status, done.cost_usd, done.error) == (
+        ProviderCallStatus.FAILED,
+        Decimal("0.0000"),
+        "ProviderRequestError: HTTP 400",
+    )
+
+
+async def test_ledger_finish_refuses_a_row_that_is_not_submitted(
+    db_session: AsyncSession,
+) -> None:
+    ledger = CostLedger(db_session)
+    row = await ledger.record(_record(None, "0.1000"))
+
+    with pytest.raises(LedgerError, match="not submitted"):
+        await ledger.finish(
+            row.id,
+            status=ProviderCallStatus.FAILED,
+            cost_usd=Decimal("0"),
+            cost_source=CostSource.ESTIMATE,
+        )
+
+
+async def test_ledger_finish_refuses_to_finish_as_submitted(db_session: AsyncSession) -> None:
+    ledger = CostLedger(db_session)
+    row = await ledger.record(_submitted(None))
+
+    with pytest.raises(ValueError, match="succeeded or failed"):
+        await ledger.finish(
+            row.id,
+            status=ProviderCallStatus.SUBMITTED,
+            cost_usd=Decimal("0"),
+            cost_source=CostSource.ESTIMATE,
+        )
+
+
+async def test_ledger_attach_job_id_sets_it_once(db_session: AsyncSession) -> None:
+    ledger = CostLedger(db_session)
+    row = await ledger.record(_submitted(None))
+    await ledger.attach_job_id(row.id, "job-1")
+
+    with pytest.raises(LedgerError, match="job"):
+        await ledger.attach_job_id(row.id, "job-2")
+
+
+async def test_ledger_open_job_finds_the_submitted_job_for_the_same_request(
+    db_session: AsyncSession,
+) -> None:
+    ledger = CostLedger(db_session)
+    production = await _production(db_session)
+    row = await ledger.record(_submitted(production.id))
+    await ledger.attach_job_id(row.id, "job-1")
+
+    found = await ledger.open_job(production.id, "d" * 64)
+
+    assert found is not None
+    assert (found.id, found.external_job_id) == (row.id, "job-1")
+
+
+@pytest.mark.parametrize("case", ["no-job-id", "finished", "other-production", "other-hash"])
+async def test_ledger_open_job_ignores_rows_that_cannot_be_resumed(
+    db_session: AsyncSession, case: str
+) -> None:
+    ledger = CostLedger(db_session)
+    production = await _production(db_session)
+    other = await _production(db_session, "other")
+    row = await ledger.record(_submitted(other.id if case == "other-production" else production.id))
+    if case != "no-job-id":
+        await ledger.attach_job_id(row.id, "job-1")
+    if case == "finished":
+        await ledger.finish(
+            row.id,
+            status=ProviderCallStatus.SUCCEEDED,
+            cost_usd=Decimal("0.5"),
+            cost_source=CostSource.ESTIMATE,
+        )
+    request_hash = "e" * 64 if case == "other-hash" else "d" * 64
+
+    assert await ledger.open_job(production.id, request_hash) is None
+
+
+async def test_ledger_open_job_matches_calls_without_a_production(
+    db_session: AsyncSession,
+) -> None:
+    ledger = CostLedger(db_session)
+    row = await ledger.record(_submitted(None))
+    await ledger.attach_job_id(row.id, "job-1")
+
+    found = await ledger.open_job(None, "d" * 64)
+
+    assert found is not None
+    assert found.id == row.id
