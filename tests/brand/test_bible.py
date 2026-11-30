@@ -11,11 +11,12 @@ from brstudio.brand.bible import (
     missing_files,
     placeholder_warnings,
 )
+from brstudio.contracts.samples import sample_path
 from brstudio.errors import BrandBibleError
 
 REPO = Path(__file__).resolve().parents[2]
 COMMITTED = REPO / DEFAULT_PATH
-VALID_JSON = REPO / "tests" / "fixtures" / "contracts" / "brand_bible.valid.json"
+VALID_JSON = sample_path("brand_bible")
 
 
 def _write(tmp_path: Path, text: str) -> Path:

@@ -222,8 +222,9 @@ and in this section together.
 - `br validate <kind> <file>` checks a JSON file against the model, which is the source of truth.
   - It exits 0 when the file is valid, and 1 with one `  - where: what` line per problem when it isn't.
   - An unknown kind or a missing file is a usage error (exit 2). It needs no settings.
-- Every kind has `tests/fixtures/contracts/<kind>.valid.json` and `<kind>.invalid.json`, and may have more invalid
-  ones named `<kind>.invalid.<case>.json`.
+- Every kind has a valid sample, `brstudio/contracts/samples/<kind>.json`, which ships in the package for the fake
+  providers ([ADR 0011](adr/0011-fake-providers-ship-in-the-package.md)). It also has
+  `tests/fixtures/contracts/<kind>.invalid.json`, and may have more invalid ones named `<kind>.invalid.<case>.json`.
   - A test fails if a registered kind lacks either file.
   - `INVALID_BECAUSE` in `tests/contracts/test_fixtures.py` names, per fixture file, every problem it must report.
 - How versions change (minor for additive fields, major plus an ADR for breaking ones) is in `.claude/rules/contracts.md`.
@@ -520,7 +521,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 `edit_plan.json` is the single contract between the pipeline and any editor. It's generated *deterministically* by code from the storyboard, the narration timestamps and the selected assets. No LLM writes it directly, so it is always valid and reproducible. A JSON Schema (`schemas/edit_plan.v1.json`) is exported from the Pydantic model and checked at gate 10.
 
 The v1 contract (`brstudio/contracts/edit_plan.py`, abridged; the full example is
-`tests/fixtures/contracts/edit_plan.valid.json`):
+`brstudio/contracts/samples/edit_plan.json`):
 
 ```json
 {

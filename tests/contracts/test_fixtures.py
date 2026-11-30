@@ -1,4 +1,4 @@
-"""Every contract has a valid and an invalid fixture, and each behaves as its name says."""
+"""Every contract has a packaged valid sample and an invalid fixture, each behaving as named."""
 
 from pathlib import Path
 
@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from brstudio.contracts.base import validation_problems
 from brstudio.contracts.registry import ARTIFACTS
+from brstudio.contracts.samples import SAMPLES_DIR, load_sample, sample_path
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "contracts"
 
@@ -18,15 +19,23 @@ def _fixtures(suffix: str) -> list[Path]:
 
 @pytest.mark.parametrize("kind", ARTIFACTS)
 def test_fixtures_exist_for_every_kind(kind: str) -> None:
-    assert (FIXTURES / f"{kind}.valid.json").is_file()
+    assert sample_path(kind).is_file()
     assert (FIXTURES / f"{kind}.invalid.json").is_file()
 
 
-@pytest.mark.parametrize("path", _fixtures("valid"), ids=lambda p: p.name)
-def test_valid_fixture_validates(path: Path) -> None:
-    kind = path.name.split(".")[0]
+@pytest.mark.parametrize("kind", ARTIFACTS)
+def test_sample_validates(kind: str) -> None:
+    sample = load_sample(ARTIFACTS[kind])
 
-    ARTIFACTS[kind].model_validate_json(path.read_bytes())
+    assert sample.kind == kind
+
+
+def test_samples_folder_holds_only_known_kinds() -> None:
+    assert {path.stem for path in SAMPLES_DIR.glob("*.json")} == set(ARTIFACTS)
+
+
+def test_no_valid_fixture_is_left_in_tests() -> None:
+    assert _fixtures("valid") == []
 
 
 # Why each invalid fixture fails, by file name: one text per problem it must report, and no other
