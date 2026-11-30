@@ -1,0 +1,436 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Audio": {
+      "additionalProperties": false,
+      "description": "Loudness targets for the master mix.",
+      "properties": {
+        "loudness_lufs": {
+          "description": "Integrated loudness target in LUFS (YouTube: -14).",
+          "maximum": -5,
+          "minimum": -30,
+          "title": "Loudness Lufs",
+          "type": "number"
+        }
+      },
+      "required": [
+        "loudness_lufs"
+      ],
+      "title": "Audio",
+      "type": "object"
+    },
+    "Banned": {
+      "additionalProperties": false,
+      "description": "Words that titles must avoid and claims the script must never make.",
+      "properties": {
+        "words": {
+          "description": "Words banned from titles and descriptions.",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Words",
+          "type": "array"
+        },
+        "claims": {
+          "description": "Claims the narration must never make.",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Claims",
+          "type": "array"
+        }
+      },
+      "required": [
+        "words",
+        "claims"
+      ],
+      "title": "Banned",
+      "type": "object"
+    },
+    "Font": {
+      "additionalProperties": false,
+      "description": "A font by family name, with the file to render it from once one is committed.",
+      "properties": {
+        "family": {
+          "description": "Font family name, such as Inter.",
+          "pattern": "\\S",
+          "title": "Family",
+          "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(ttf|otf)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A .ttf or .otf file, relative to the brand bible's folder.",
+          "title": "File"
+        }
+      },
+      "required": [
+        "family"
+      ],
+      "title": "Font",
+      "type": "object"
+    },
+    "Look": {
+      "additionalProperties": false,
+      "description": "Colour grade, palette, fonts and title styles.",
+      "properties": {
+        "lut": {
+          "description": "The grading LUT (.cube), relative to the bible's folder.",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.cube$",
+          "title": "Lut",
+          "type": "string"
+        },
+        "palette": {
+          "additionalProperties": false,
+          "description": "Brand colours by role, such as background, text and accent, as #RRGGBB.",
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "pattern": "^#[0-9A-Fa-f]{6}$",
+              "type": "string"
+            }
+          },
+          "title": "Palette",
+          "type": "object"
+        },
+        "fonts": {
+          "additionalProperties": false,
+          "description": "Fonts by role, such as title.",
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "$ref": "#/$defs/Font"
+            }
+          },
+          "title": "Fonts",
+          "type": "object"
+        },
+        "title_styles": {
+          "additionalProperties": false,
+          "description": "Title styles by name, such as chapter. The edit plan refers to them by name.",
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "$ref": "#/$defs/TitleStyle"
+            }
+          },
+          "title": "Title Styles",
+          "type": "object"
+        }
+      },
+      "required": [
+        "lut",
+        "palette",
+        "fonts",
+        "title_styles"
+      ],
+      "title": "Look",
+      "type": "object"
+    },
+    "Narrator": {
+      "additionalProperties": false,
+      "description": "The narrator voice, and the backup used if the primary becomes unavailable.",
+      "properties": {
+        "primary": {
+          "$ref": "#/$defs/Voice",
+          "description": "The voice every video uses."
+        },
+        "backup": {
+          "$ref": "#/$defs/Voice",
+          "description": "A different voice to fall back on."
+        }
+      },
+      "required": [
+        "primary",
+        "backup"
+      ],
+      "title": "Narrator",
+      "type": "object"
+    },
+    "Pacing": {
+      "additionalProperties": false,
+      "description": "How fast the narration and the cuts move.",
+      "properties": {
+        "words_per_minute": {
+          "description": "Target narration speed.",
+          "maximum": 220,
+          "minimum": 100,
+          "title": "Words Per Minute",
+          "type": "integer"
+        },
+        "shot_seconds": {
+          "$ref": "#/$defs/ShotLength",
+          "description": "Allowed shot duration range."
+        },
+        "hook_window_s": {
+          "description": "A long video's hook must land within this many seconds.",
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Hook Window S",
+          "type": "number"
+        },
+        "shorts_hook_window_s": {
+          "description": "A short's hook must land within this many seconds.",
+          "maximum": 10,
+          "minimum": 0.5,
+          "title": "Shorts Hook Window S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "words_per_minute",
+        "shot_seconds",
+        "hook_window_s",
+        "shorts_hook_window_s"
+      ],
+      "title": "Pacing",
+      "type": "object"
+    },
+    "Pillar": {
+      "description": "The channel's content pillars. Must match brstudio.db.models.enums.Pillar (a test checks).",
+      "enum": [
+        "science",
+        "future",
+        "history"
+      ],
+      "title": "Pillar",
+      "type": "string"
+    },
+    "Pillars": {
+      "additionalProperties": false,
+      "description": "The target content mix across pillars.",
+      "properties": {
+        "mix": {
+          "additionalProperties": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "description": "Target share of videos per pillar. Every pillar appears; shares add up to 1.",
+          "propertyNames": {
+            "$ref": "#/$defs/Pillar"
+          },
+          "title": "Mix",
+          "type": "object"
+        }
+      },
+      "required": [
+        "mix"
+      ],
+      "title": "Pillars",
+      "type": "object"
+    },
+    "ShotLength": {
+      "additionalProperties": false,
+      "description": "The range a single shot's duration must fall in.",
+      "properties": {
+        "min": {
+          "description": "Shortest shot, in seconds.",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Min",
+          "type": "number"
+        },
+        "max": {
+          "description": "Longest shot, in seconds.",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "ShotLength",
+      "type": "object"
+    },
+    "TitleStyle": {
+      "additionalProperties": false,
+      "description": "How a title or caption card looks on screen.",
+      "properties": {
+        "font": {
+          "description": "A key of `look.fonts`.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Font",
+          "type": "string"
+        },
+        "size_px": {
+          "description": "Font size in pixels at 1080p.",
+          "maximum": 400,
+          "minimum": 12,
+          "title": "Size Px",
+          "type": "integer"
+        },
+        "color": {
+          "description": "A key of `look.palette`.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Color",
+          "type": "string"
+        },
+        "position": {
+          "description": "Where it sits.",
+          "enum": [
+            "center",
+            "lower_third",
+            "top"
+          ],
+          "title": "Position",
+          "type": "string"
+        },
+        "fade_s": {
+          "description": "Fade in and out, in seconds.",
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Fade S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "font",
+        "size_px",
+        "color",
+        "position",
+        "fade_s"
+      ],
+      "title": "TitleStyle",
+      "type": "object"
+    },
+    "Voice": {
+      "additionalProperties": false,
+      "description": "One narrator voice.",
+      "properties": {
+        "voice_id": {
+          "description": "The ElevenLabs voice id, or `placeholder-…` until the voice is chosen.",
+          "pattern": "^(placeholder-[a-z0-9-]+|[A-Za-z0-9]{20})$",
+          "title": "Voice Id",
+          "type": "string"
+        },
+        "name": {
+          "description": "A human-readable name for the voice.",
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "settings": {
+          "$ref": "#/$defs/VoiceSettings",
+          "description": "Settings sent with every synthesis call."
+        }
+      },
+      "required": [
+        "voice_id",
+        "name",
+        "settings"
+      ],
+      "title": "Voice",
+      "type": "object"
+    },
+    "VoiceSettings": {
+      "additionalProperties": false,
+      "description": "ElevenLabs voice settings, pinned so every chapter sounds the same.",
+      "properties": {
+        "stability": {
+          "description": "Higher is steadier, lower more expressive.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Stability",
+          "type": "number"
+        },
+        "similarity_boost": {
+          "description": "How closely to match the voice.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Similarity Boost",
+          "type": "number"
+        },
+        "style": {
+          "description": "Style exaggeration; 0 keeps the read neutral.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Style",
+          "type": "number"
+        },
+        "use_speaker_boost": {
+          "description": "Boost similarity to the original speaker.",
+          "title": "Use Speaker Boost",
+          "type": "boolean"
+        },
+        "speed": {
+          "description": "Speaking rate; 1.0 is the voice's default.",
+          "maximum": 1.2,
+          "minimum": 0.7,
+          "title": "Speed",
+          "type": "number"
+        }
+      },
+      "required": [
+        "stability",
+        "similarity_boost",
+        "style",
+        "use_speaker_boost",
+        "speed"
+      ],
+      "title": "VoiceSettings",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The channel's identity. Generators follow it and critics grade against it.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "narrator": {
+      "$ref": "#/$defs/Narrator",
+      "description": "Narrator voice and backup."
+    },
+    "look": {
+      "$ref": "#/$defs/Look"
+    },
+    "pacing": {
+      "$ref": "#/$defs/Pacing",
+      "description": "Narration speed, shot lengths and hook windows."
+    },
+    "audio": {
+      "$ref": "#/$defs/Audio",
+      "description": "Loudness targets."
+    },
+    "pillars": {
+      "$ref": "#/$defs/Pillars",
+      "description": "Content mix across pillars."
+    },
+    "banned": {
+      "$ref": "#/$defs/Banned",
+      "description": "Banned words and claims."
+    },
+    "ai_disclosure": {
+      "description": "The AI-use disclosure added to every video description.",
+      "pattern": "\\S",
+      "title": "Ai Disclosure",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "narrator",
+    "look",
+    "pacing",
+    "audio",
+    "pillars",
+    "banned",
+    "ai_disclosure"
+  ],
+  "title": "BrandBible",
+  "type": "object"
+}

@@ -21,6 +21,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Import rules | `uv run lint-imports` (the dependency rules, declared in `pyproject.toml` under `[tool.importlinter]`) |
 | Re-export JSON Schemas (after changing a contract) | `make schemas` (writes `schemas/<kind>.v<major>.json`; a test fails if you forget) |
 | Validate an artifact file | `uv run br validate <kind> <file>` (exit 0 valid, 1 invalid with the problems listed) |
+| Check the brand bible | `uv run br brand check` (validates `brand/brand_bible.yaml` and the files it refers to; placeholder voices are warnings) |
 | Hook tests (after editing `.claude/hooks/`) | `bash .claude/hooks/tests/test_hooks.sh` |
 | One test | `uv run pytest tests/path/test_x.py::test_name -q` |
 | Lint / format | `uv run ruff check --fix .` / `uv run ruff format .` |

@@ -1,0 +1,14 @@
+# Placeholder: an identity LUT (output = input) until the real brand grade is chosen.
+# Replace this file with the graded LUT; keep the name or update look.lut in brand_bible.yaml.
+TITLE "BR cinematic (identity placeholder)"
+LUT_3D_SIZE 2
+DOMAIN_MIN 0.0 0.0 0.0
+DOMAIN_MAX 1.0 1.0 1.0
+0.0 0.0 0.0
+1.0 0.0 0.0
+0.0 1.0 0.0
+1.0 1.0 0.0
+0.0 0.0 1.0
+1.0 0.0 1.0
+0.0 1.0 1.0
+1.0 1.0 1.0

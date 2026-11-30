@@ -1,11 +1,23 @@
 import copy
+import json
 import pickle
 from collections.abc import Callable
 from typing import ClassVar, Literal
 
 import pytest
+from pydantic import ValidationError
 
-from brstudio.contracts.base import Artifact, FrozenMap, schema_major, schema_version_of
+from brstudio.contracts.base import (
+    Artifact,
+    ContractModel,
+    FrozenMap,
+    FrozenMapping,
+    NonBlank,
+    SnakeName,
+    schema_major,
+    schema_version_of,
+    validation_problems,
+)
 
 
 class _Good(Artifact):
@@ -21,6 +33,79 @@ class _NoLiteral(Artifact):
 class _BadFormat(Artifact):
     kind: ClassVar[str] = "bad_format"
     schema_version: Literal["v1"]
+
+
+class _Part(ContractModel):
+    size: int
+
+
+class _WithMappings(ContractModel):
+    shares: FrozenMapping[SnakeName, float]
+    parts: FrozenMapping[SnakeName, _Part]
+    note: NonBlank
+
+
+_RAW = '{"shares": {"a_b": 0.5}, "parts": {"x": {"size": 3}}, "note": "hi"}'
+
+
+def test_contract_model_is_strict_closed_and_frozen() -> None:
+    with pytest.raises(ValidationError, match="Extra inputs"):
+        _Part.model_validate_json('{"size": 1, "other": 2}')
+    with pytest.raises(ValidationError, match="int"):
+        _Part.model_validate_json('{"size": "1"}')
+    with pytest.raises(ValidationError, match="frozen"):
+        _Part(size=1).size = 2  # type: ignore[misc]
+
+
+def test_frozen_mapping_stores_frozen_maps_and_dumps_plain_dicts() -> None:
+    model = _WithMappings.model_validate_json(_RAW)
+
+    assert (type(model.shares), type(model.parts)) == (FrozenMap, FrozenMap)
+    assert model.model_dump(mode="json") == json.loads(_RAW)
+    assert _WithMappings.model_validate(model.model_dump()) == model
+
+
+@pytest.mark.parametrize("mode", ["validation", "serialization"])
+def test_frozen_mapping_schema_rejects_keys_outside_the_pattern(
+    mode: Literal["validation", "serialization"],
+) -> None:
+    properties = _WithMappings.model_json_schema(mode=mode)["properties"]
+
+    for field in ("shares", "parts"):
+        assert set(properties[field]["patternProperties"]) == {"^[a-z][a-z0-9_]*$"}
+        # Without this, JSON Schema would accept any key that misses the pattern.
+        assert properties[field]["additionalProperties"] is False
+
+
+@pytest.mark.parametrize("bad", ["Bad Key", "1st", ""])
+def test_snake_name_rejects_other_keys(bad: str) -> None:
+    with pytest.raises(ValidationError, match="shares"):
+        _WithMappings.model_validate_json(_RAW.replace("a_b", bad))
+
+
+def test_validation_problems_lists_where_and_what() -> None:
+    with pytest.raises(ValidationError) as caught:
+        _WithMappings.model_validate_json(
+            '{"shares": {"x": "1"}, "parts": {}, "note": "hi", "z": 1}'
+        )
+
+    assert validation_problems(caught.value) == [
+        "shares.x: Input should be a valid number",
+        "z: Extra inputs are not permitted",
+    ]
+
+
+def test_validation_problems_names_the_whole_input_and_drops_the_value_error_prefix() -> None:
+    with pytest.raises(ValidationError) as caught:
+        _Part.model_validate_json("{")
+
+    assert validation_problems(caught.value)[0].startswith("(whole file): Invalid JSON")
+
+
+@pytest.mark.parametrize("text", ["", "   ", "\n"])
+def test_non_blank_rejects_blank_text(text: str) -> None:
+    with pytest.raises(ValidationError, match="note"):
+        _WithMappings.model_validate_json(_RAW.replace('"hi"', json.dumps(text)))
 
 
 def test_frozen_map_reads_like_the_dict_it_wraps() -> None:

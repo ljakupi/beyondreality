@@ -52,6 +52,6 @@ The user approved the required version in the #8 plan, and strict mode with read
   - Code passes `schema_version="1.0"` when it builds an artifact.
   - Python construction needs tuples for array fields, because strict Python mode rejects lists. JSON input still
     accepts arrays, and whole numbers for floats.
-  - Each mapping field needs `AfterValidator(FrozenMap)` and a serializer (`PlainSerializer(dict)`).
+  - Mapping fields use the `FrozenMapping[K, V]` type from `contracts/base.py` (added in #9), which stores a `FrozenMap` and serializes a plain dict.
 - Revisit when: an LLM provider's structured output routinely sends values that only coercion would accept, or
   building artifacts in code becomes a burden. A builder helper would fix the latter without loosening validation.

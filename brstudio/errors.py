@@ -1,6 +1,7 @@
 """Typed errors raised by brstudio. Every app error derives from BrStudioError."""
 
 from decimal import Decimal
+from pathlib import Path
 
 
 class BrStudioError(Exception):
@@ -50,3 +51,12 @@ class BudgetPausedError(BudgetError):
 
 class BudgetExceededError(BudgetError):
     """The call's estimated cost would take the production over its budget."""
+
+
+class BrandBibleError(BrStudioError):
+    """The brand bible can't be read or isn't valid; `problems` lists each one as `where: what`."""
+
+    def __init__(self, path: Path, problems: tuple[str, ...]) -> None:
+        super().__init__(f"{path} is not a valid brand bible")
+        self.path = path
+        self.problems = problems

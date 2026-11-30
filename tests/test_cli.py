@@ -62,6 +62,8 @@ def test_cli_without_arguments_exits_with_usage_error() -> None:
         ["cost", "--help"],
         ["doctor", "--help"],
         ["validate", "--help"],
+        ["brand", "--help"],
+        ["brand", "check", "--help"],
         ["export-schemas", "--help"],
     ],
 )
@@ -475,7 +477,7 @@ def test_cli_validate_unknown_kind_is_a_usage_error() -> None:
     result = runner.invoke(app, ["validate", "dossier_v9", str(path)], env={"COLUMNS": "200"})
 
     assert result.exit_code == 2
-    assert "Unknown artifact kind 'dossier_v9'. Known: gate_result" in result.output
+    assert "Unknown artifact kind 'dossier_v9'. Known: brand_bible, gate_result" in result.output
 
 
 def test_cli_validate_missing_file_is_a_usage_error(tmp_path: Path) -> None:
@@ -497,7 +499,7 @@ def test_cli_export_schemas_writes_every_schema(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert not find_drift(render_schemas(), tmp_path)
-    assert result.stdout == f"wrote {tmp_path / 'gate_result.v1.json'}\n"
+    assert result.stdout.splitlines() == [f"wrote {tmp_path / name}" for name in render_schemas()]
 
 
 def test_cli_export_schemas_says_when_nothing_changed(tmp_path: Path) -> None:

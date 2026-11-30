@@ -2,11 +2,26 @@
 
 import re
 from collections.abc import Iterator, Mapping
-from typing import ClassVar, Literal, get_args, get_origin
+from typing import Annotated, Any, ClassVar, Literal, TypeVar, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
+    StringConstraints,
+    ValidationError,
+)
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema, core_schema
 
 _MAJOR_MINOR = re.compile(r"(\d+)\.(\d+)")
+
+# A key or name such as `hook_strength`. Also the shape of an artifact's `kind`.
+SnakeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
+# Text with at least one non-space character. A pattern (rather than strip + min_length) keeps
+# the exported schema as strict as the model.
+NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
 
 
 class FrozenMap[K, V](Mapping[K, V]):
@@ -36,7 +51,50 @@ class FrozenMap[K, V](Mapping[K, V]):
         return f"FrozenMap({self._data!r})"
 
 
-class Artifact(BaseModel):
+class _AsFrozenMap:
+    """Validate as the annotated mapping, store a FrozenMap, and serialize it as a plain dict."""
+
+    # `source` is whatever type Pydantic hands the hook; it's only passed back to the handler.
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        mapping = handler(source)
+        return core_schema.no_info_after_validator_function(
+            FrozenMap,
+            mapping,
+            serialization=core_schema.plain_serializer_function_ser_schema(
+                dict, return_schema=mapping
+            ),
+        )
+
+    def __get_pydantic_json_schema__(
+        self, schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        # Pydantic exports a constrained key type as patternProperties only, which JSON Schema
+        # reads as "other keys are unchecked". Closing the object keeps the schema as strict as
+        # the model, which rejects those keys.
+        json_schema = handler(schema)
+        if "patternProperties" in json_schema:
+            json_schema["additionalProperties"] = False
+        return json_schema
+
+
+_K = TypeVar("_K")
+_V = TypeVar("_V")
+
+# The field type for a mapping in a contract: `FrozenMapping[SnakeName, float]`. Type checkers
+# see a Mapping, so callers may pass a dict; the model stores a FrozenMap that can't change.
+# The exported schema is the plain mapping schema in both validation and serialization modes.
+FrozenMapping = Annotated[Mapping[_K, _V], _AsFrozenMap()]
+
+
+class ContractModel(BaseModel):
+    """A part of a contract: strict, closed to unknown fields and immutable, like Artifact."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+
+class Artifact(ContractModel):
     """A typed, versioned stage output that is never mutated after it's built.
 
     Subclasses set `kind` (the registry key and schema file name) and narrow `schema_version` to
@@ -46,8 +104,6 @@ class Artifact(BaseModel):
     what its exported JSON Schema accepts. Parse files and LLM output with `model_validate_json`;
     in Python, pass tuples for array fields. Why: docs/adr/0008-strict-versioned-contracts.md.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     kind: ClassVar[str]
     schema_version: str
@@ -67,6 +123,15 @@ def schema_version_of(model: type[Artifact]) -> str:
             f"{model.__name__}.schema_version {version!r} is not <major>.<minor>, like '1.0'"
         )
     return version
+
+
+def validation_problems(error: ValidationError) -> list[str]:
+    """One `where: what` line per problem, in words a person can act on."""
+    problems = []
+    for problem in error.errors(include_url=False):
+        where = ".".join(str(part) for part in problem["loc"]) or "(whole file)"
+        problems.append(f"{where}: {problem['msg'].removeprefix('Value error, ')}")
+    return problems
 
 
 def schema_major(model: type[Artifact]) -> int:

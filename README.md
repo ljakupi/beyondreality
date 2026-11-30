@@ -57,6 +57,7 @@ Use `br -v …` for debug logs and `br --log-json …` to force JSON.
 | Lint / format | `make lint` / `make format` |
 | Re-export JSON Schemas after a contract change | `make schemas` |
 | Check an artifact file against its contract | `uv run br validate gate_result path/to/file.json` |
+| Check the brand bible (voice, look, pacing, banned claims) | `uv run br brand check` |
 | Live tests (paid APIs, only on purpose) | `uv run pytest -m live --budget-usd 2` |
 
 A plain `uv run pytest` never runs live tests. Selecting them with `-m live` without `--budget-usd` refuses to start.
