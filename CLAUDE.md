@@ -33,6 +33,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | See what the fakes make | `uv run br demo` (writes `library/_demos/NNNN-offline-demo/`) |
 | Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. Ends with a free auth check per vendor (skipped offline). |
 | Start a production | `uv run br new "<topic>" --minutes N [--pillar science] [--slug x]` (rows + `library/NNNN-<slug>/`) |
+| Run the pipeline | `uv run br run "<topic>" --minutes N [--offline]` (finds or starts the production, runs each stage, prints the cost; a rerun reuses saved stages, ADR 0019) |
 | Production status | `uv run br status <slug>` (folder, saved artifact versions, asset count) |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
