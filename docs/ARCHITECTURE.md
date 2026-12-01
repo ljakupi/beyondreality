@@ -938,8 +938,12 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v1`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v2`), with the brand bible's shot
     lengths kept inside the video model's clip limits
+  - v2 (#123) asks for each keyframe `prompt` to be written as a real photograph: literal nouns, camera and lens,
+    real light, daylight or twilight where the narration allows, one style phrase per film. Anything the image
+    model tends to add (aurora, beams, flares, text) is ruled out in the prompt itself, because neither Kling model
+    has a negative-prompt field. Each `motion` line says what moves, at what pace, and what stays rigid
   - **gate:** `find_problems` checks, deterministically:
     - every script line is shown by a shot, in the script's order, using only the script's line ids
     - each shot fits `higgsfield_video`'s `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes every
@@ -950,7 +954,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
     order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v1`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v2`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
