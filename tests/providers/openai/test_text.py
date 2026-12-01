@@ -29,6 +29,7 @@ from brstudio.providers.openai.text import (
     DEFAULT_TIMEOUT_S,
     OpenAIConfig,
     OpenAIText,
+    estimate_cost,
 )
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender, RetryPolicy
@@ -476,3 +477,14 @@ async def test_a_cache_entry_of_another_shape_raises_a_typed_error(harness: Harn
 
     with pytest.raises(ProviderResponseError, match=key):
         await harness.adapter(Vendor().transport()).generate_structured(_request(), RingFacts)
+
+
+async def test_estimate_cost_is_the_call_the_adapter_reserves(harness: Harness) -> None:
+    request = _request("State the facts about Saturn's rings.", max_output_tokens=2000)
+
+    with VCR.use_cassette("structured.json"):
+        await harness.adapter().generate_structured(request, RingFacts)
+
+    assert estimate_cost(OpenAIConfig(registry=REGISTRY), request, RingFacts) == (
+        harness.only_row().spec
+    )

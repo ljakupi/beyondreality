@@ -20,6 +20,7 @@ from brstudio.errors import (
 from brstudio.hashing import sha256_file
 from brstudio.providers.base import SpeechRequest
 from brstudio.providers.elevenlabs.common import SPEECH_TERMS
+from brstudio.providers.elevenlabs.speech import estimate_cost
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
 from tests.providers.elevenlabs.samples import (
@@ -256,3 +257,10 @@ async def test_elevenlabs_synthesize_refuses_unusable_audio_without_caching_it(
     row = harness.only_row()
     assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal("0.0029"))
     assert harness.cache_is_empty()
+
+
+async def test_elevenlabs_estimate_cost_is_the_call_synthesize_reserves(harness: Harness) -> None:
+    with VCR.use_cassette("speech.yaml"):
+        await harness.speech().synthesize(_request())
+
+    assert estimate_cost(harness.config, _request()) == harness.only_row().spec
