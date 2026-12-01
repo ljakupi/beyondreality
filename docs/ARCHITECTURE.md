@@ -98,14 +98,18 @@ and in this section together.
   `providers/<vendor>/auth.py` (`AuthCheck` in `providers/auth.py`, assembled by `providers/auth_checks.py`)
   and skip the call pipeline: nothing is generated, so nothing is reserved, recorded or cached
   ([ADR 0017](adr/0017-doctor-auth-outside-the-pipeline-and-smoke-runs-in-the-dev-ledger.md)). Each request
-  has a 3 s timeout and one retry, and answers are reported without their bodies.
+  has a 3 s timeout per phase and one retry, and each check an 8 s deadline (a `warn` when missed, so a silent
+  network never becomes the doctor's 10 s `fail`). Answers are reported without their bodies.
+  - A `models.yaml` row comes first: `ok` with the model count, or `fail` with each problem, in which case the
+    auth rows are `skip` instead of crashing the doctor.
   - OpenAI and Anthropic: `GET /models/{id}` for each of their models in `models.yaml`. A 404 fails, naming
     the model.
   - ElevenLabs: `GET /user` shows plan usage. A key without the User permission still passes, since its
     `missing_permissions` answer proves it's valid. Then one request per permission the adapters use, each
     built to fail validation: an unknown voice (Text to Speech), a non-audio file (Forced Alignment), and a
     length below the minimum (Music, Sound Effects). `missing_permissions` or `insufficient_permissions` fails,
-    naming the permission. Only the text-to-speech probe is known to hit the permission check first; for the
+    naming the permission. A probe that is *accepted* (2xx) is a `warn`: it may have generated audio and been
+    charged, and the probes need revisiting (ADR 0017). Only the text-to-speech probe is known to hit the permission check first; for the
     others that's inferred.
     - Observed with a fully permitted key (2026-12-01): text to speech 404 `voice_not_found`, alignment 400
       `invalid_audio`, sound effects 400 `invalid_generation_settings` (handler checks), music 422 (schema
@@ -681,13 +685,19 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     - keeps only `content-type` among response headers
     - replaces account fields in JSON bodies (`xi_api_key_preview`, `user_id`, ...) with `FILTERED`
     - strips the query string from any URL to a host other than a vendor's API (signed CDN and storage
-      links), in requests and inside JSON bodies, so a replayed request still matches
+      links), in request URIs and inside JSON request and response bodies, so a replayed request still matches
+    - on storage hosts (`*.cloudfront.net`, `*.amazonaws.com`) also replaces the first path segment, the
+      account's id, with `FILTERED`
     - replaces any image or video body over 64 KB, sent or received, with a tiny stand-in of its kind (a 1x1
       PNG, a few bytes for a clip). Higgsfield's first recording was 12 MB, its 2.4 MB still stored twice.
       Audio stays real, because its length is checked against its bytes.
   - Each vendor's `smoke.py` holds the smoke steps and checks. The live test runs them for real, and
     `test_recorded.py` replays them offline (`live_cassette_vcr`); Higgsfield's replay reads sizes from a fake
     FFprobe. The music tests replay the recorded 3 s bed, the API's minimum.
+  - `tests/providers/test_recorded_auth.py` replays the doctor's auth checks against the recorded real answers
+    (the alignment probe's multipart boundary is fixed so its bytes repeat).
+  - `higgsfield/live/estimates.yaml` is kept as a reference only: its quotes upload a keyframe FFmpeg draws,
+    whose bytes vary with the FFmpeg build, so it can't replay byte for byte.
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
   tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
   - `make smoke-live` runs all of them with `--budget-usd 2`. The first live test creates a

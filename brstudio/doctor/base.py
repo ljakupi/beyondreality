@@ -40,6 +40,20 @@ class Check(Protocol):
     async def run(self) -> CheckResult: ...
 
 
+@dataclass(frozen=True, slots=True)
+class FixedCheck:
+    """A check whose result is known before it runs, such as a row skipped for a stated reason."""
+
+    result: CheckResult
+
+    @property
+    def name(self) -> str:
+        return self.result.name
+
+    async def run(self) -> CheckResult:
+        return self.result
+
+
 class CheckRegistry:
     """The checks `br doctor` runs, in the order they were added. Names are unique."""
 

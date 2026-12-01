@@ -6,8 +6,10 @@ record into `tests/cassettes/<vendor>/live/` (`recording_vcr`) through the same 
 
 - Responses keep only their `content-type` header (no cookies, organisation or request ids).
 - JSON response bodies lose account fields (`SCRUBBED_FIELDS`), and URLs to anything but a
-  vendor's API (signed CDN and storage links) lose their query string. Requests to those hosts
-  lose theirs too, so a replayed request still matches the recording.
+  vendor's API (signed CDN and storage links) lose their query string. On storage hosts
+  (`STORAGE_HOSTS`), whose first path segment is the account's id, that segment becomes
+  `FILTERED` too. Request URIs and URLs inside JSON request bodies (Higgsfield's `image_url`)
+  get the same treatment, so a replayed request still matches the recording.
 - An image or video body over MEDIA_LIMIT, sent or received, becomes a tiny stand-in of its
   kind (a 1x1 PNG, a few bytes for a clip), so Higgsfield's stills and clips don't put
   megabytes in git. Replays of them read sizes from a fake FFprobe. Audio stays real: its
@@ -53,6 +55,8 @@ SCRUBBED_FIELDS = frozenset(
     {"xi_api_key_preview", "user_id", "workspace_id", "email", "first_name", "organization_id"}
 )
 SCRUBBED = "FILTERED"
+# Storage and CDN hosts whose paths start with the account's id (Higgsfield's outputs and uploads).
+STORAGE_HOSTS = (".cloudfront.net", ".amazonaws.com")
 MEDIA_LIMIT = 64 * 1024
 # The smallest valid PNG (1x1), standing in for any recorded image.
 STAND_IN_IMAGE = base64.b64decode(
@@ -62,12 +66,18 @@ STAND_IN_VIDEO = b"brstudio cassette stand-in for a recorded clip"
 _URL = re.compile(r"https://[^\s\"'<>]+")
 
 
-def _without_query(url: str) -> str:
-    """`url` without its query string, unless it points at a vendor's API."""
+def public_url(url: str) -> str:
+    """`url` as a cassette keeps it: unchanged for a vendor's API; otherwise without its query,
+    and on a storage host without the account id that starts its path."""
     parts = urlsplit(url)
-    if parts.hostname in API_HOSTS or not parts.query:
+    host = parts.hostname or ""
+    if host in API_HOSTS:
         return url
-    return urlunsplit(parts._replace(query=""))
+    parts = parts._replace(query="")
+    segments = parts.path.split("/")  # "/<account>/<rest>" -> ["", "<account>", "<rest>"]
+    if host.endswith(STORAGE_HOSTS) and len(segments) > 2:
+        parts = parts._replace(path="/".join(["", SCRUBBED, *segments[2:]]))
+    return urlunsplit(parts)
 
 
 def stand_in(content_type: str, body: bytes) -> tuple[str, bytes] | None:
@@ -82,13 +92,24 @@ def stand_in(content_type: str, body: bytes) -> tuple[str, bytes] | None:
 
 
 def _scrub_request(request: Request) -> Request:
-    request.uri = _without_query(request.uri)
+    request.uri = public_url(request.uri)
     body = request.body
     content_type = str(request.headers.get("content-type", ""))
     if isinstance(body, bytes) and (small := stand_in(content_type, body)) is not None:
         request.headers["content-type"], request.body = small
         request.headers["content-length"] = str(len(small[1]))
+    elif body and "json" in content_type:
+        request.body = scrub_json(body)
     return request
+
+
+def scrub_json(body: bytes | str) -> bytes | str:
+    """A JSON body with account fields and URLs scrubbed; anything else unchanged."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return body
+    return json.dumps(_scrub(data), separators=(",", ":")).encode()
 
 
 def _scrub(value: Any) -> Any:  # a JSON value of any shape
@@ -97,7 +118,7 @@ def _scrub(value: Any) -> Any:  # a JSON value of any shape
     if isinstance(value, list):
         return [_scrub(item) for item in value]
     if isinstance(value, str):
-        return _URL.sub(lambda match: _without_query(match.group(0)), value)
+        return _URL.sub(lambda match: public_url(match.group(0)), value)
     return value
 
 
@@ -113,11 +134,7 @@ def _scrub_response(response: dict[str, Any]) -> dict[str, Any]:
         response["body"]["string"] = small[1]
         return response
     if body and "json" in content_type:
-        try:
-            data = json.loads(body)
-        except ValueError:
-            return response
-        response["body"]["string"] = json.dumps(_scrub(data), separators=(",", ":")).encode()
+        response["body"]["string"] = scrub_json(body)
     return response
 
 

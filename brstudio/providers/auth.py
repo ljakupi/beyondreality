@@ -2,8 +2,10 @@
 
 They skip the call pipeline on purpose (ADR 0017): nothing is generated or charged, so there is
 nothing to reserve or record, and a cached "the key works" would defeat the check. They still
-send through RetryingSender, with a short timeout and one retry, so each fits inside the
-doctor's per-check limit. Answers are reported without their bodies, which could echo a key.
+send through RetryingSender, with a short timeout and one retry. httpx's timeout applies to
+each phase of a request, and a probe may send several, so each check also has an overall
+deadline below the doctor's own 10 s: a vendor that doesn't answer in time is a warning, not a
+failure. Answers are reported without their bodies, which could echo a key.
 """
 
 import asyncio
@@ -25,8 +27,9 @@ from brstudio.errors import (
 from brstudio.providers.clock import Clock
 from brstudio.providers.retry import RetryingSender, RetryPolicy
 
-# Two tries of at most 3 s and a short wait fit inside the doctor's 10 s per check.
+# Each phase (connect, write, read) of each try; the deadline bounds the whole check.
 AUTH_TIMEOUT_S: Final = 3.0
+AUTH_DEADLINE_S: Final = 8.0
 AUTH_RETRY: Final = RetryPolicy(max_attempts=2, base_delay_s=0.5, max_delay_s=1.0)
 _REJECTED: Final = frozenset({401, 403})
 
@@ -82,6 +85,7 @@ class AuthCheck:
     store: SecretStore
     sender: RetryingSender
     offline: bool
+    deadline_s: float = AUTH_DEADLINE_S
 
     @property
     def name(self) -> str:
@@ -109,7 +113,14 @@ class AuthCheck:
         if isinstance(key, Finding):
             return key
         try:
-            return await self.probe(self.sender, key)
+            async with asyncio.timeout(self.deadline_s):
+                return await self.probe(self.sender, key)
+        except TimeoutError:
+            return Finding(
+                Status.WARN,
+                f"no answer within {self.deadline_s:g} s",
+                f"Check the network and {self.provider.value}'s status page, then rerun.",
+            )
         except MalformedSecretError as error:
             return Finding(Status.FAIL, str(error))
         except ProviderRequestError as error:

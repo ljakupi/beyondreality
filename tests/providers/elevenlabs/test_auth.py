@@ -14,17 +14,42 @@ USER = {
     "subscription": {"tier": "creator", "character_count": 12000, "character_limit": 100000},
 }
 TTS = f"/v1/text-to-speech/{PROBE_VOICE_ID}"
-# What each probe gets from a key holding the permission: a validation refusal.
+# What each probe got from a key holding every permission (recorded 2026-12-01, trimmed).
 ALLOWED: dict[tuple[str, str], Answer] = {
     ("GET", "/v1/user"): httpx.Response(200, json=USER),
-    ("POST", TTS): refused(400, {"detail": {"status": "voice_not_found"}}),
-    ("POST", "/v1/forced-alignment"): refused(400, {"detail": {"status": "invalid_audio"}}),
-    ("POST", "/v1/music"): refused(422, {"detail": [{"loc": ["body", "music_length_ms"]}]}),
-    ("POST", "/v1/sound-generation"): refused(422, {"detail": [{"loc": ["body", "duration"]}]}),
+    ("POST", TTS): refused(
+        404,
+        {"detail": {"type": "not_found", "code": "voice_not_found", "status": "voice_not_found"}},
+    ),
+    ("POST", "/v1/forced-alignment"): refused(
+        400,
+        {
+            "detail": {
+                "type": "validation_error",
+                "code": "invalid_audio",
+                "status": "invalid_content",
+            }
+        },
+    ),
+    ("POST", "/v1/music"): refused(
+        422, {"detail": [{"type": "greater_than_equal", "loc": ["body", "music_length_ms"]}]}
+    ),
+    ("POST", "/v1/sound-generation"): refused(
+        400, {"detail": {"status": "invalid_generation_settings"}}
+    ),
 }
+# A key without a permission (recorded for User, on GET /user).
 MISSING = refused(
     401,
-    {"detail": {"status": "missing_permissions", "message": "missing the permission music"}},
+    {
+        "detail": {
+            "type": "authentication_error",
+            "code": "unauthorized",
+            "message": "The API key you used is missing the permission user_read to execute this "
+            "operation.",
+            "status": "missing_permissions",
+        }
+    },
 )
 INSUFFICIENT = refused(
     403, {"detail": {"type": "authorization_error", "code": "insufficient_permissions"}}
@@ -100,3 +125,10 @@ async def test_elevenlabs_probe_asks_for_nothing_that_could_be_generated() -> No
     assert b'"music_length_ms":1' in bodies["/v1/music"]
     assert b'"duration_seconds":0.01' in bodies["/v1/sound-generation"]
     assert b"not audio" in bodies["/v1/forced-alignment"]
+
+
+async def test_elevenlabs_probe_warns_when_a_probe_is_accepted() -> None:
+    _, status, detail = await _probe({**ALLOWED, ("POST", "/v1/music"): httpx.Response(200)})
+
+    assert status is Status.WARN
+    assert detail.startswith("the Music probe was accepted")

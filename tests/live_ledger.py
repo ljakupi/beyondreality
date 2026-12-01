@@ -65,15 +65,20 @@ async def _create(database_url: str, budget: Decimal) -> SmokeProduction:
         await engine.dispose()
 
 
-@pytest.fixture(scope="session")
-def smoke_production(request: pytest.FixtureRequest) -> SmokeProduction:
-    """The run's smoke production, created on first use with the run's budget."""
-    budget = request.config.stash[BUDGET_KEY]
+async def _smoke_production(config: pytest.Config) -> SmokeProduction:
+    """The run's smoke production, created by the first live test with the run's budget.
+
+    Not a fixture, so nothing but `live_ledger` (after its live-only check) can create it.
+    """
+    existing = config.stash.get(_SMOKE_KEY, None)
+    if existing is not None:
+        return existing
+    budget = config.stash[BUDGET_KEY]
     if budget is None:
         pytest.fail("live tests need --budget-usd")
     url = str(load_settings().database_url)
     try:
-        production = asyncio.run(_create(url, budget))
+        production = await _create(url, budget)
     except (OperationalError, ProgrammingError) as error:
         pytest.fail(
             f"live tests record their spending in the ledger at {mask_url_password(url)}, "
@@ -81,20 +86,19 @@ def smoke_production(request: pytest.FixtureRequest) -> SmokeProduction:
             "`uv run alembic upgrade head` (docs/setup.md).",
             pytrace=False,
         )
-    request.config.stash[_SMOKE_KEY] = production
+    config.stash[_SMOKE_KEY] = production
     return production
 
 
 @pytest.fixture
-async def live_ledger(
-    request: pytest.FixtureRequest, smoke_production: SmokeProduction
-) -> AsyncIterator[LiveLedger]:
+async def live_ledger(request: pytest.FixtureRequest) -> AsyncIterator[LiveLedger]:
     """The smoke production's Postgres ledger, for tests marked `live` only."""
     if request.node.get_closest_marker("live") is None:
         pytest.fail("live_ledger writes to the dev database: only tests marked live may use it")
-    engine = create_async_engine(smoke_production.database_url, poolclass=NullPool)
+    production = await _smoke_production(request.config)
+    engine = create_async_engine(production.database_url, poolclass=NullPool)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
-    yield LiveLedger(smoke_production.production_id, PostgresCallLedger(sessions), sessions)
+    yield LiveLedger(production.production_id, PostgresCallLedger(sessions), sessions)
     await engine.dispose()
 
 

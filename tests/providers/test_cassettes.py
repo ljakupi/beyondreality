@@ -1,6 +1,7 @@
 """No cassette may hold an API key (CLAUDE.md red line 2)."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
@@ -18,6 +19,7 @@ from tests.providers.cassettes import (
     STAND_IN_IMAGE,
     cassette_vcr,
     live_cassette_vcr,
+    public_url,
     recording_vcr,
     stand_in,
 )
@@ -254,3 +256,52 @@ def test_recording_vcr_swaps_a_large_uploaded_image_the_same_way() -> None:
     )
 
     assert before_record(request).body == STAND_IN_IMAGE
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        (
+            "https://d1.cloudfront.net/acct-uuid/req/out.mp4?Signature=s",
+            "https://d1.cloudfront.net/FILTERED/req/out.mp4",
+        ),
+        (
+            "https://b.s3.amazonaws.com/acct-uuid/up.png",
+            "https://b.s3.amazonaws.com/FILTERED/up.png",
+        ),
+        (
+            "https://science.nasa.gov/mission/cassini?x=1",
+            "https://science.nasa.gov/mission/cassini",
+        ),
+        (
+            "https://api.higgsfield.ai/requests/r1/status?v=1",
+            "https://api.higgsfield.ai/requests/r1/status?v=1",
+        ),
+    ],
+)
+def test_public_url_drops_queries_and_storage_account_ids(url: str, kept: str) -> None:
+    assert public_url(url) == kept
+
+
+def test_recording_vcr_scrubs_urls_inside_a_json_request_body() -> None:
+    before_record = recording_vcr("higgsfield", serializer="yaml").get_merged_config()[
+        "before_record_request"
+    ]
+    body = json.dumps({"image_url": "https://d1.cloudfront.net/acct-uuid/in.png"}).encode()
+    request = Request(
+        "POST", "https://api.higgsfield.ai/kling", body, {"content-type": "application/json"}
+    )
+
+    sent = json.loads(before_record(request).body)
+
+    assert sent == {"image_url": "https://d1.cloudfront.net/FILTERED/in.png"}
+
+
+_STORAGE_ACCOUNT = re.compile(
+    r"https://[^/\s\"']*(?:cloudfront\.net|amazonaws\.com)/(?!FILTERED/)[^/\s\"']+/"
+)
+
+
+@pytest.mark.parametrize("path", _LIVE, ids=_id)
+def test_live_cassette_holds_no_storage_account_id(path: Path) -> None:
+    assert not _STORAGE_ACCOUNT.search(path.read_text(encoding="utf-8")), _id(path)

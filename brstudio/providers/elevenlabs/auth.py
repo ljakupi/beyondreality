@@ -15,8 +15,9 @@ ElevenLabs validated a body before checking the permission, a key without it wou
 and fail on its first real call (docs/ARCHITECTURE.md, "Doctor auth checks").
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from typing import Final
 
 import httpx
@@ -34,6 +35,7 @@ _PERMISSION_ERRORS: Final = ("missing_permissions", "insufficient_permissions")
 PROBE_VOICE_ID: Final = "brstudioDoctorProbe0"
 PROBE_TEXT: Final = "doctor"
 _NOT_AUDIO: Final = b"not audio"
+PROBE_BOUNDARY: Final = "brstudio-doctor-probe"
 
 type Build = Callable[[str, Mapping[str, str]], httpx.Request]
 
@@ -56,7 +58,11 @@ def _tts(base: str, headers: Mapping[str, str]) -> httpx.Request:
 def _align(base: str, headers: Mapping[str, str]) -> httpx.Request:
     files = {"file": ("probe.wav", _NOT_AUDIO, "audio/wav")}
     data = {"text": PROBE_TEXT}
-    return auth_request("POST", f"{base}/forced-alignment", headers=headers, data=data, files=files)
+    # A fixed boundary keeps the request bytes the same every time, so a recording replays.
+    multipart = {**headers, "content-type": f"multipart/form-data; boundary={PROBE_BOUNDARY}"}
+    return auth_request(
+        "POST", f"{base}/forced-alignment", headers=multipart, data=data, files=files
+    )
 
 
 def _music(base: str, headers: Mapping[str, str]) -> httpx.Request:
@@ -98,6 +104,14 @@ def lacks_permission(error: ProviderRequestError) -> bool:
     )
 
 
+class Answer(Enum):
+    """How ElevenLabs answered a permission probe."""
+
+    REFUSED = "refused"  # past the permission check, then refused: the key holds it
+    MISSING = "missing"  # refused for want of the permission
+    ACCEPTED = "accepted"  # taken: it may have generated something, and been charged
+
+
 @dataclass(frozen=True, slots=True)
 class ElevenLabsAuthProbe:
     """The key is valid and may use Text to Speech, Forced Alignment, Music and Sound Effects."""
@@ -107,14 +121,22 @@ class ElevenLabsAuthProbe:
     async def __call__(self, sender: RetryingSender, key: Secret) -> Finding:
         headers = {KEY_HEADER: key.reveal()}
         usage = await self._usage(sender, headers)  # raises if the key itself is refused
-        allowed = await run_all([self._allowed(sender, p, headers) for p in PERMISSIONS])
-        missing = [p.label for p, ok in zip(PERMISSIONS, allowed, strict=True) if not ok]
+        answers = await run_all([self._answer(sender, p, headers) for p in PERMISSIONS])
+        missing = _labelled(answers, Answer.MISSING)
         if missing:
             return Finding(
                 Status.FAIL,
-                f"the key works, but lacks: {', '.join(missing)}",
+                f"the key works, but lacks: {missing}",
                 "Give the key those permissions (elevenlabs.io, Developers, API keys), "
                 f"or store a new one: uv run br secrets set {SecretName.ELEVENLABS.value}",
+            )
+        accepted = _labelled(answers, Answer.ACCEPTED)
+        if accepted:
+            return Finding(
+                Status.WARN,
+                f"the {accepted} probe was accepted: it may have generated audio and been charged",
+                "ElevenLabs now takes a request the doctor relies on it refusing: revisit the "
+                "probes (ADR 0017).",
             )
         return Finding(Status.OK, f"key works; {_labels()} allowed; {usage}")
 
@@ -134,17 +156,22 @@ class ElevenLabsAuthProbe:
             f"{plan.tier} plan, {plan.character_count:,} of {plan.character_limit:,} credits used"
         )
 
-    async def _allowed(
+    async def _answer(
         self, sender: RetryingSender, permission: Permission, headers: Mapping[str, str]
-    ) -> bool:
+    ) -> Answer:
         try:
             await sender.send(permission.build(self.base_url.rstrip("/"), headers))
         except ProviderRequestError as error:
-            return not lacks_permission(error)
-        return True
+            return Answer.MISSING if lacks_permission(error) else Answer.REFUSED
+        return Answer.ACCEPTED
 
     def _url(self, path: str) -> str:
         return f"{self.base_url.rstrip('/')}{path}"
+
+
+def _labelled(answers: Sequence[Answer], which: Answer) -> str:
+    """The labels of the permissions whose probe got `which`, joined with commas."""
+    return ", ".join(p.label for p, a in zip(PERMISSIONS, answers, strict=True) if a is which)
 
 
 def _labels() -> str:

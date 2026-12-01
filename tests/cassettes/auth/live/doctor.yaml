@@ -111,14 +111,14 @@ interactions:
       code: 400
       message: Bad Request
 - request:
-    body: "--dc2dce6a6be71c67142f5bf649036475\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\ndoctor\r\n--dc2dce6a6be71c67142f5bf649036475\r\nContent-Disposition:
+    body: "--brstudio-doctor-probe\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\ndoctor\r\n--brstudio-doctor-probe\r\nContent-Disposition:
       form-data; name=\"file\"; filename=\"probe.wav\"\r\nContent-Type: audio/wav\r\n\r\nnot
-      audio\r\n--dc2dce6a6be71c67142f5bf649036475--\r\n"
+      audio\r\n--brstudio-doctor-probe--\r\n"
     headers:
       content-length:
-      - '270'
+      - '237'
       content-type:
-      - multipart/form-data; boundary=dc2dce6a6be71c67142f5bf649036475
+      - multipart/form-data; boundary=brstudio-doctor-probe
       host:
       - api.elevenlabs.io
     method: POST

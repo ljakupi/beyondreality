@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -41,6 +43,7 @@ def _check(
     *,
     offline: bool = False,
     probe: Probe | None = None,
+    deadline_s: float = 8.0,
 ) -> AuthCheck:
     return AuthCheck(
         provider=Provider.OPENAI,
@@ -49,6 +52,7 @@ def _check(
         store=secrets,
         sender=sender(router, Provider.OPENAI),
         offline=offline,
+        deadline_s=deadline_s,
     )
 
 
@@ -190,3 +194,21 @@ async def test_auth_checks_all_skip_offline_without_sending(fake_keyring: InMemo
     results = [await check.run() for check in checks]
 
     assert ({r.status for r in results}, router.requests) == ({Status.SKIP}, [])
+
+
+class Hangs:
+    """A probe whose vendor never answers (a network that silently drops packets)."""
+
+    async def __call__(self, sender: RetryingSender, key: Secret) -> Finding:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+
+async def test_auth_check_warns_when_the_vendor_does_not_answer_in_time(
+    fake_keyring: InMemoryKeyring,
+) -> None:
+    check = _check(Router({}), _with_key(fake_keyring), probe=Hangs(), deadline_s=0.01)
+
+    result = await check.run()
+
+    assert (result.status, result.detail) == (Status.WARN, "no answer within 0.01 s")
