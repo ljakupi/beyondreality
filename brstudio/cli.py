@@ -391,11 +391,13 @@ def status(
 
 @dataclass(frozen=True, slots=True)
 class _RunConfig:
-    """The hand-edited config a run reads: brand bible, gate config and model registry."""
+    """The hand-edited config a run reads: brand bible (and its folder), gate config and model
+    registry."""
 
     brand: BrandBible
     gates: GatesConfig
     registry: ModelRegistry
+    brand_dir: Path
 
 
 async def _run_pipeline(
@@ -419,6 +421,7 @@ async def _run_pipeline(
             config.gates,
             config.registry,
             offline=settings.offline,
+            brand_dir=config.brand_dir,
         )
         return await run_production(setup, new)
 
@@ -468,7 +471,7 @@ def run(  # noqa: PLR0913, PLR0917
         raise _problems_found(str(error), error.problems) from error
     new = NewProduction(topic, minutes, pillar, slug)
     try:
-        config = _RunConfig(bible, load_gates(), load_models())
+        config = _RunConfig(bible, load_gates(), load_models(), brand.parent)
         report = _with_sessions(
             str(settings.database_url),
             lambda sessions: _run_pipeline(sessions, settings, new, config),

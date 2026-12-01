@@ -66,6 +66,7 @@ class RunSetup:
     """What a run's stages work with: the database, the library, providers and config.
 
     `offline` says the providers are the fakes, so the media they make has no licence.
+    `brand_dir` is the brand bible's folder, which the files it names are relative to.
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -75,6 +76,7 @@ class RunSetup:
     gates: GatesConfig
     registry: ModelRegistry
     offline: bool = False
+    brand_dir: Path = Path("brand")
 
 
 class StageRunner:
@@ -143,6 +145,7 @@ class StageRunner:
             slug=production.slug,
             title=production.title,
             target_minutes=production.target_minutes,
+            folder=production_folder(self._setup.library_root, production),
         )
         return StageContext(
             production=brief,
@@ -153,6 +156,7 @@ class StageRunner:
             registry=self._setup.registry,
             upstream=upstream,
             offline=self._setup.offline,
+            brand_dir=self._setup.brand_dir,
         )
 
     async def _saved(

@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from brstudio.cli import app
 from brstudio.contracts.base import Artifact
+from brstudio.contracts.edit_plan import EditPlan
 from brstudio.contracts.music import Music
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.script import Script
@@ -35,6 +36,7 @@ ARTIFACTS: tuple[tuple[str, str, type[Artifact]], ...] = (
     ("narration", "audio/narration.v1.json", Narration),
     ("visuals", "video/visuals.v1.json", Visuals),
     ("music", "audio/music.v1.json", Music),
+    ("edit_plan", "edit/edit_plan.v1.json", EditPlan),
 )
 
 
@@ -177,6 +179,33 @@ def test_br_run_offline_registers_a_music_bed_covering_the_narration(
     )
     assert rows == [(bed.audio.path, bed.audio.sha256, "audio", None, None)]
     assert sha256_file(folder / bed.audio.path) == bed.audio.sha256
+
+
+@pytest.mark.integration
+def test_br_run_offline_compiles_an_edit_plan_whose_files_all_match(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+
+    code, _, stderr = _run(
+        fresh_database_migrated, library, "run", RINGS, "--minutes", "1.5", "--offline"
+    )
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    plan = EditPlan.model_validate_json((folder / "edit/edit_plan.v1.json").read_bytes())
+    narration = Narration.model_validate_json((folder / "audio/narration.v1.json").read_bytes())
+    assert [clip.id for clip in plan.tracks.v1] == [shot.id for shot in narration.shots]
+    assert plan.duration_s == pytest.approx(narration.duration_s)
+    refs = [
+        *(clip.asset for clip in plan.tracks.v1),
+        *(ref for clip in plan.tracks.a1_narration for ref in (clip.asset, clip.alignment)),
+        *(clip.asset for clip in plan.tracks.a2_music),
+        plan.captions.source,
+    ]
+    assert all(sha256_file(folder / ref.path) == ref.sha256 for ref in refs)
+    assert sha256_file(REPO / plan.brand.lut.path) == plan.brand.lut.sha256
+    assert plan.captions.source == narration.alignment_file
 
 
 @pytest.mark.integration

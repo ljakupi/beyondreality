@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0",
+  "production": {
+    "slug": "what-if-earth-had-rings",
+    "title": "What if Earth had rings",
+    "fps": 30.0,
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    }
+  },
+  "brand": {
+    "lut": {
+      "path": "brand/br_cinematic.cube",
+      "sha256": "abababababababababababababababababababababababababababababababab"
+    },
+    "loudness_lufs": -14.0
+  },
+  "tracks": {
+    "v1": [
+      {
+        "id": "sh1",
+        "asset": {
+          "path": "video/sh1-c11915c4.mp4",
+          "sha256": "c11915c449a01a847b4e8a73dc25a5acca60a3ee3523dbc69dbcc5ab25be2b7e"
+        },
+        "in_s": 0.0,
+        "out_s": 3.851,
+        "at_s": 0.0,
+        "motion": "static",
+        "transition_out": null
+      },
+      {
+        "id": "sh2",
+        "asset": {
+          "path": "video/sh2-bf1a7f69.mp4",
+          "sha256": "bf1a7f69833022c00fbe2f08d113f4472cddf2cef519a0eb3eb8c3792edd8910"
+        },
+        "in_s": 0.0,
+        "out_s": 2.888,
+        "at_s": 3.851,
+        "motion": "static",
+        "transition_out": {
+          "type": "crossfade",
+          "duration_s": 0.5
+        }
+      },
+      {
+        "id": "sh3",
+        "asset": {
+          "path": "video/sh3-c11915c4.mp4",
+          "sha256": "c11915c449a01a847b4e8a73dc25a5acca60a3ee3523dbc69dbcc5ab25be2b7e"
+        },
+        "in_s": 0.25,
+        "out_s": 4.101,
+        "at_s": 6.739,
+        "motion": "static",
+        "transition_out": {
+          "type": "crossfade",
+          "duration_s": 0.5
+        }
+      },
+      {
+        "id": "sh4",
+        "asset": {
+          "path": "video/sh4-d2429691.mp4",
+          "sha256": "d24296913c298a6313211f123bd363800bb007d1f1117bf660489724053241b4"
+        },
+        "in_s": 0.25,
+        "out_s": 2.657,
+        "at_s": 10.59,
+        "motion": "static",
+        "transition_out": {
+          "type": "dip_to_black",
+          "duration_s": 1.0
+        }
+      }
+    ],
+    "a1_narration": [
+      {
+        "asset": {
+          "path": "audio/narration-hook-38072a20.wav",
+          "sha256": "38072a2024d2c182453c15fb07cdbf4059ae62a1255b0c9b584ceabd56f44e53"
+        },
+        "at_s": 0.0,
+        "duration_s": 3.851,
+        "alignment": {
+          "path": "audio/align-hook-670e8a52.json",
+          "sha256": "670e8a5213ef9cbfbb6c3e10ded419d847b7e72c3ade856d0eb4b92c133ee0e9"
+        }
+      },
+      {
+        "asset": {
+          "path": "audio/narration-ch1-22207540.wav",
+          "sha256": "222075400563a17815ce0db20a67d049912cee289c6376a7d3c18968d8980f85"
+        },
+        "at_s": 3.851,
+        "duration_s": 6.739,
+        "alignment": {
+          "path": "audio/align-ch1-7852247f.json",
+          "sha256": "7852247fc6d563a1283fe76066ff53095250fbf79814ccb19917fc2ea9eea0d4"
+        }
+      },
+      {
+        "asset": {
+          "path": "audio/narration-ch2-c81954dc.wav",
+          "sha256": "c81954dcbdeff7947dcf79780548c93e7502181ff33fbee3601e67e5fd52f916"
+        },
+        "at_s": 10.59,
+        "duration_s": 2.407,
+        "alignment": {
+          "path": "audio/align-ch2-225ff3cf.json",
+          "sha256": "225ff3cf7d2e806b9d2760a310383f3d71c337841869054cda39581e6d5ec9f2"
+        }
+      }
+    ],
+    "a2_music": [
+      {
+        "asset": {
+          "path": "audio/music-bed-973d8f07.wav",
+          "sha256": "973d8f0799c4cf80380450c5067305e12dc5f91fb3ce67d3f0d0b070c085e6c1"
+        },
+        "at_s": 0.0,
+        "duration_s": 12.997,
+        "duck_db": -12.0
+      }
+    ],
+    "a3_sfx": [],
+    "t1_titles": []
+  },
+  "captions": {
+    "source": {
+      "path": "audio/align-full-3423ab73.json",
+      "sha256": "3423ab73107e799531d47907ac7320e5f1227b2ebb70a0118ebed0df70667821"
+    },
+    "burn_in": false,
+    "sidecar": "srt"
+  },
+  "chapters": [
+    {
+      "at_s": 0.0,
+      "title": "Intro"
+    },
+    {
+      "at_s": 3.851,
+      "title": "What rings are made of"
+    },
+    {
+      "at_s": 10.59,
+      "title": "Our sky, changed"
+    }
+  ],
+  "exports": [
+    {
+      "name": "master",
+      "aspect": "16:9",
+      "from_s": null,
+      "to_s": null,
+      "reframe": null
+    }
+  ]
+}

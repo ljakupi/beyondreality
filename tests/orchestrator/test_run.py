@@ -34,7 +34,7 @@ from brstudio.stages.base import (
     schema_gate,
 )
 from brstudio.store.productions import NewProduction
-from tests.orchestrator.conftest import MakeSetup
+from tests.orchestrator.conftest import REPO, MakeSetup
 
 pytestmark = pytest.mark.integration
 
@@ -57,6 +57,7 @@ def test_pipeline_runs_each_m3_stage_in_order() -> None:
         "narration",
         "visuals",
         "music",
+        "edit_plan",
     ]
 
 
@@ -476,3 +477,23 @@ async def test_run_production_writes_no_derived_file_when_the_gate_fails(
         await run_production(_gates(make_setup(new_fakes()), 1), RINGS, stages=(stage,))
 
     assert not (library_root / FOLDER / "audio" / "align-hook-1a2b3c4d.json").exists()
+
+
+async def test_run_production_tells_each_stage_its_folder_and_the_brands(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders], library_root: Path
+) -> None:
+    seen: list[StageContext] = []
+
+    async def run(ctx: StageContext, inputs: None) -> Script:
+        seen.append(ctx)
+        return load_sample(Script)
+
+    stage = StageSpec(
+        name="script", output=Script, inputs=lambda ctx, upstream: None, run=run, gate=script.gate
+    )
+
+    await run_production(make_setup(new_fakes()), RINGS, stages=(stage,))
+
+    (ctx,) = seen
+    assert ctx.production.folder == library_root / FOLDER
+    assert ctx.brand_dir == REPO / "brand"

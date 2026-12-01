@@ -49,5 +49,12 @@ def make_setup(sessions: async_sessionmaker[AsyncSession], library_root: Path) -
     brand = load_brand_bible(REPO / "brand" / "brand_bible.yaml")
     gates, registry = load_gates(), load_models()
     return lambda fakes: RunSetup(
-        sessions, library_root, fakes.providers(), brand, gates, registry, offline=True
+        sessions,
+        library_root,
+        fakes.providers(),
+        brand,
+        gates,
+        registry,
+        offline=True,
+        brand_dir=REPO / "brand",
     )

@@ -16,7 +16,11 @@ from brstudio.stages.base import ProductionBrief, StageContext, Upstream
 
 REPO = Path(__file__).resolve().parents[2]
 RINGS = ProductionBrief(
-    id=7, slug="what-if-earth-had-rings", title="What if Earth had rings", target_minutes=1.5
+    id=7,
+    slug="what-if-earth-had-rings",
+    title="What if Earth had rings",
+    target_minutes=1.5,
+    folder=Path("library/0007-what-if-earth-had-rings"),
 )
 
 type MakeContext = Callable[..., StageContext]

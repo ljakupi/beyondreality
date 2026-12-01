@@ -8,6 +8,7 @@ derived from it, returns them in a `Made`, for the runner to save with the artif
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import MappingProxyType
 
 from pydantic import ValidationError
@@ -26,12 +27,14 @@ from brstudio.providers.base import GeneratedMedia, Providers
 
 @dataclass(frozen=True, slots=True)
 class ProductionBrief:
-    """What a stage may know about its production: who it is and what it's asked to make."""
+    """What a stage may know about its production: who it is, what it's asked to make, and
+    its library folder (`NNNN-<slug>/`), which a gate may read but a stage never writes."""
 
     id: int
     slug: str
     title: str
     target_minutes: float
+    folder: Path
 
 
 class Upstream:
@@ -97,7 +100,8 @@ class StageContext:
     `upstream` holds the earlier stages' artifacts, so a gate can check against them. On a
     retry, `feedback` is the failed gate's notes, `previous` what that attempt made and
     `previous_media` the files it made, so a stage can keep the parts that passed. `offline` is
-    set when the providers are the fakes, whose media has no licence (ADR 0022).
+    set when the providers are the fakes, whose media has no licence (ADR 0022). `brand_dir` is
+    the brand bible's folder, which the files it names (such as the LUT) are relative to.
     """
 
     production: ProductionBrief
@@ -112,6 +116,7 @@ class StageContext:
     previous: Artifact | None = None
     previous_media: tuple[NamedMedia, ...] = ()
     offline: bool = False
+    brand_dir: Path = Path("brand")
 
     @property
     def log(self) -> FilteringBoundLogger:
