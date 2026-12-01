@@ -12,7 +12,7 @@ from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Sto
 from brstudio.contracts.visuals import Visuals
 from brstudio.errors import BudgetPausedError, StageInputError
 from brstudio.hashing import sha256_file
-from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoRequest
+from brstudio.providers.base import GeneratedMedia, ImageGenerator, ImageRequest, VideoRequest
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import visuals
 from brstudio.stages.base import Made, StageContext, Upstream
@@ -205,7 +205,7 @@ async def test_visuals_run_never_exceeds_the_providers_concurrency_limit(
 class _PausesOn:
     """A fake image provider whose budget pauses on one prompt."""
 
-    def __init__(self, inner: object, prompt: str) -> None:
+    def __init__(self, inner: ImageGenerator, prompt: str) -> None:
         self._inner, self._prompt = inner, prompt
 
     async def generate(self, request: ImageRequest) -> GeneratedMedia:
@@ -217,8 +217,7 @@ class _PausesOn:
                 spent_usd=Decimal(18),
                 estimate_usd=Decimal("0.006"),
             )
-        result: GeneratedMedia = await self._inner.generate(request)  # type: ignore[attr-defined]
-        return result
+        return await self._inner.generate(request)
 
 
 async def test_visuals_run_raises_a_budget_pause_as_itself(
@@ -287,9 +286,22 @@ async def test_visuals_refuses_a_shot_longer_than_the_longest_clip_before_any_ca
     ctx = _context(make_context, _setup(_shot("sh1"), _shot("sh2", "Dusk."), fitted_s=17.0))
 
     with pytest.raises(StageInputError, match=r"sh1 \(17\.00 s\), sh2 \(17\.00 s\)\. Split"):
-        visuals.inputs(ctx, ctx.upstream)
+        await visuals.STAGE.attempt(ctx)
 
     assert (fakes.image.requests, fakes.video.requests) == ([], [])
+
+
+async def test_visuals_measures_a_long_shot_against_the_longest_whole_second_clip(
+    make_context: MakeContext,
+) -> None:
+    ctx = _context(make_context, _setup(_shot("sh1"), fitted_s=15.3))
+    spec = ctx.registry.get("higgsfield_video")
+    limits = spec.limits.model_copy(update={"max_clip_s": 15.5})
+    models = {**ctx.registry.models, "higgsfield_video": spec.model_copy(update={"limits": limits})}
+    registry = ctx.registry.model_copy(update={"models": models})
+
+    with pytest.raises(StageInputError, match="longer than the 15 s clip"):
+        visuals.inputs(replace(ctx, registry=registry), ctx.upstream)
 
 
 async def test_visuals_gate_fails_clips_that_arent_the_fitted_shots(
@@ -369,6 +381,23 @@ async def test_visuals_retry_asks_a_second_longer_for_a_clip_that_fell_short(
 
     assert [r.duration_s for r in fakes.video.requests] == [4.0]
     assert made.artifact.shots[1].requested_s == 4.0
+
+
+async def test_visuals_retry_cant_ask_past_the_longest_clip(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    upstream = _setup(_shot("sh1"), fitted_s=14.6)  # already asks the longest clip, 15 s
+    first = await _run(_context(make_context, upstream))
+    short = _with_spec(first.artifact, 0, duration_s=14.0)
+    fakes.video.requests.clear()
+    ctx = replace(
+        _context(make_context, upstream, attempt=2, feedback=("short",), previous=short),
+        previous_media=first.media,
+    )
+
+    await _run(ctx)
+
+    assert [r.duration_s for r in fakes.video.requests] == [15.0]
 
 
 # --- helpers ------------------------------------------------------------------------------

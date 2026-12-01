@@ -85,12 +85,13 @@ def inputs(ctx: StageContext, upstream: Upstream) -> VisualsInputs:
     if missing:
         raise StageInputError(f"the narration fits shots the storyboard lacks: {missing}")
     model = ctx.registry.get(VIDEO_MODEL_KEY).limits
-    too_long = [t for t in narration.shots if model.max_clip_s and t.duration_s > model.max_clip_s]
+    longest = math.floor(model.max_clip_s) if model.max_clip_s is not None else None
+    too_long = [t for t in narration.shots if longest is not None and t.duration_s > longest]
     if too_long:
         named = ", ".join(f"{t.id} ({t.duration_s:.2f} s)" for t in too_long)
         raise StageInputError(
-            f"shots on screen longer than the {model.max_clip_s:g} s clip the video model can "
-            f"make: {named}. Split them in the storyboard."
+            f"shots on screen longer than the {longest} s clip the video model can make (whole "
+            f"seconds): {named}. Split them in the storyboard."
         )
     lengths = {
         t.id: clip_length(t.duration_s, model.min_clip_s, model.max_clip_s) for t in narration.shots
@@ -217,17 +218,19 @@ async def _make(ctx: StageContext, plans: list[ShotPlan], seed: int | None) -> d
     )
     paths = [media.path for media in videos.values()]
     specs = await fan_out(paths, probe_clip, asyncio.Semaphore(PROBES_AT_ONCE))
-    return {
-        plan.shot.id: _entry(
+    made: dict[str, Made1] = {}
+    for plan in plans:
+        still, video = stills[plan.shot.id], clips[plan.shot.id]
+        clip = videos[video]
+        made[plan.shot.id] = _entry(
             plan.shot.id,
-            still=stills[plan.shot.id],
-            video=clips[plan.shot.id],
-            keyframe=keyframes[stills[plan.shot.id]],
-            clip=videos[clips[plan.shot.id]],
-            spec=specs[videos[clips[plan.shot.id]].path],
+            still=still,
+            video=video,
+            keyframe=keyframes[still],
+            clip=clip,
+            spec=specs[clip.path],
         )
-        for plan in plans
-    }
+    return made
 
 
 async def _keyframes(

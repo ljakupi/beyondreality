@@ -34,8 +34,10 @@ plan (#28) to hold the last frame.
 
 The limit goes in `models.yaml` (option 1), with a default of one call at a time for a provider without an
 entry. `stages/fanout.py` sends each distinct request once and hands every caller the same result, under one
-semaphore per provider for each attempt of the stage. A shot longer than the model's longest clip fails the gate with
-`escalate`, naming the shot to split. The user chose all three.
+semaphore per provider for each attempt of the stage. A shot longer than the model's longest whole-second clip
+stops the stage, naming the shot to split: `inputs()` refuses it before any call is paid for, and the gate
+escalates it as a backstop. The user chose all three (the refusal before spending came out of review, and keeps
+the choice to fail rather than freeze a frame).
 
 ## Consequences
 

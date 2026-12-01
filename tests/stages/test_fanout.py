@@ -75,6 +75,35 @@ async def test_fan_out_raises_an_untyped_failure_as_its_group() -> None:
     assert caught.group_contains(ValueError, match="a bug")
 
 
+def _paused() -> BudgetPausedError:
+    return BudgetPausedError(
+        "spending paused at 90% of the budget",
+        production_id=7,
+        budget_usd=Decimal(20),
+        spent_usd=Decimal(18),
+        estimate_usd=Decimal("0.21"),
+    )
+
+
+async def test_fan_out_never_hides_a_bug_behind_a_typed_error() -> None:
+    async def call(request: str) -> str:
+        raise _paused() if request == "paused" else ValueError("a bug")
+
+    with pytest.raises(ExceptionGroup) as caught:
+        await fan_out(["paused", "bug"], call, asyncio.Semaphore(2))
+
+    assert caught.group_contains(ValueError, match="a bug")
+    assert caught.group_contains(BudgetPausedError)
+
+
+async def test_fan_out_unwraps_a_typed_error_from_a_nested_group() -> None:
+    async def call(request: str) -> str:
+        raise ExceptionGroup("inner", [_paused()])
+
+    with pytest.raises(BudgetPausedError, match="paused at 90%"):
+        await fan_out(["a"], call, asyncio.Semaphore(1))
+
+
 def test_provider_semaphores_share_one_per_provider() -> None:
     semaphores = ProviderSemaphores(load_models())
 

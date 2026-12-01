@@ -35,9 +35,9 @@ async def fan_out[R: Hashable, T](
 ) -> Mapping[R, T]:
     """Each distinct request's result, by request. At most `limit`'s value run at once.
 
-    Equal requests are sent once. If any call fails, the others are cancelled. The first typed
-    error (a BrStudioError, such as a budget pause) is raised alone, so the CLI can report it;
-    anything else is raised as the TaskGroup's ExceptionGroup.
+    Equal requests are sent once. If any call fails, the others are cancelled. When every
+    failure is a typed error (a BrStudioError, such as a budget pause), the first is raised
+    alone, so the CLI can report it; otherwise the TaskGroup's ExceptionGroup is raised whole.
     """
 
     async def one(request: R) -> T:
@@ -49,8 +49,8 @@ async def fan_out[R: Hashable, T](
             unique = dict.fromkeys(requests)
             tasks = {request: group.create_task(one(request)) for request in unique}
     except ExceptionGroup as failed:
-        typed = failed.subgroup(BrStudioError)
-        if typed is None:
+        typed, rest = failed.split(BrStudioError)
+        if typed is None or rest is not None:  # a bug is never hidden behind a typed error
             raise
         raise _first(typed) from failed
     return {request: task.result() for request, task in tasks.items()}
