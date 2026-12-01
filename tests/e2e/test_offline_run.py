@@ -275,6 +275,7 @@ def test_br_run_offline_renders_an_mp4_master_ffprobe_matches_to_the_plan(
     spec = asyncio.run(probe_render(master))  # `br run` ran its own loop, so this test is sync
     assert (spec.resolution.width, spec.resolution.height) == (1920, 1080)
     assert spec.fps == pytest.approx(plan.production.fps, abs=0.01)
+    assert spec.fps == pytest.approx(24, abs=0.01)  # the clip models' rate (#133)
     assert spec.duration_s == pytest.approx(plan.duration_s, abs=0.1)
     assert (spec.video_codec, spec.audio_codec, spec.sample_rate_hz) == ("h264", "aac", 48000)
     assert spec == render.spec

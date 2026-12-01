@@ -167,7 +167,7 @@ async def test_ffmpeg_adapter_renders_a_five_second_plan_ffprobe_accepts(tmp_pat
         pytest.param("libx264", "-crf", "16", id="libx264-quality"),
     ],
 )
-def test_ffmpeg_adapter_encodes_the_master_well_above_the_clips_bitrate_loss(
+def test_ffmpeg_adapter_encoder_options_pin_bitrate_and_crf(
     tmp_path: Path, encoder: str, option: str, value: str
 ) -> None:
     adapter = FFmpegAdapter(tmp_path / "prod")
