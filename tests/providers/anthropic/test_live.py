@@ -4,8 +4,10 @@ Run it only on request (it costs money, about $0.05):
 
     uv run pytest -m live --budget-usd 0.5 tests/providers/anthropic/test_live.py
 
-It needs the key in the Keychain (`uv run br secrets set anthropic`). Its spending is held to
-the lower of --budget-usd and SMOKE_CAP_USD by an in-memory ledger, and asserted at the end.
+It needs the key in the Keychain (`uv run br secrets set anthropic`) and Postgres. Its call is
+recorded in the run's smoke production (`tests/live_ledger.py`), capped at --budget-usd for
+the whole run; this test's own share is asserted under SMOKE_CAP_USD at the end. The call is
+recorded into `tests/cassettes/anthropic/live/`.
 """
 
 import base64
@@ -26,13 +28,15 @@ from brstudio.providers.cache import ResponseCache
 from brstudio.providers.clock import SystemClock
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender
-from tests.fakes.call_ledger import InMemoryCallLedger
+from tests.live_ledger import LiveLedger
+from tests.providers.cassettes import recording_vcr
 
 pytestmark = pytest.mark.live
 
 SMOKE_CAP_USD = Decimal("0.50")
 MODEL_KEY = "anthropic_critic"
-PRODUCTION = 1
+CASSETTE = "critique_image.json"
+RECORD = recording_vcr("anthropic")
 # One transparent pixel: the cheapest image there is.
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
@@ -47,11 +51,13 @@ SUBJECT = "Caption: Saturn's rings are made of solid rock."
 
 
 async def test_live_anthropic_critique_with_an_image(
-    tmp_path: Path, live_budget_usd: Decimal, live_secrets: SecretStore
+    tmp_path: Path, live_ledger: LiveLedger, live_secrets: SecretStore
 ) -> None:
-    ledger = InMemoryCallLedger(budgets={PRODUCTION: min(live_budget_usd, SMOKE_CAP_USD)})
+    before = await live_ledger.spent()
     clock = SystemClock()
-    pipeline = CallPipeline(cache=ResponseCache(tmp_path / "_cache"), ledger=ledger, clock=clock)
+    pipeline = CallPipeline(
+        cache=ResponseCache(tmp_path / "_cache"), ledger=live_ledger.ledger, clock=clock
+    )
     frame = tmp_path / "frame.png"
     frame.write_bytes(PNG)
     request = CriticRequest(
@@ -59,23 +65,24 @@ async def test_live_anthropic_critique_with_an_image(
         RUBRIC,
         SUBJECT,
         images=(frame,),
-        production_id=PRODUCTION,
+        production_id=live_ledger.production_id,
         max_output_tokens=4000,
     )
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
-        critic = AnthropicCritic(
-            settings=Settings(offline=False, _env_file=None),
-            secrets=live_secrets,
-            pipeline=pipeline,
-            sender=RetryingSender(client, provider=Provider.ANTHROPIC, clock=clock),
-            config=AnthropicConfig(registry=load_models(), effort="low"),
-        )
-        result = await critic.critique(request, GateResult)
+    with RECORD.use_cassette(CASSETTE):
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
+            critic = AnthropicCritic(
+                settings=Settings(offline=False, _env_file=None),
+                secrets=live_secrets,
+                pipeline=pipeline,
+                sender=RetryingSender(client, provider=Provider.ANTHROPIC, clock=clock),
+                config=AnthropicConfig(registry=load_models(), effort="low"),
+            )
+            result = await critic.critique(request, GateResult)
 
     gate = result.value
     assert not gate.passed  # the caption is wrong and the image shows nothing
     assert gate.scores
     assert gate.feedback
     assert result.receipt.cost_source is CostSource.REPORTED
-    assert await ledger.spent(PRODUCTION) < SMOKE_CAP_USD
+    assert await live_ledger.spent() - before < SMOKE_CAP_USD

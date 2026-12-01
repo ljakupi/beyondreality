@@ -13,7 +13,11 @@ from tests.providers.cassettes import (
     CASSETTES,
     FILTERED_HEADERS,
     FILTERED_QUERY,
+    KEPT_RESPONSE_HEADERS,
+    SCRUBBED_FIELDS,
     cassette_vcr,
+    live_cassette_vcr,
+    recording_vcr,
 )
 
 _FILES = sorted([*CASSETTES.rglob("*.json"), *CASSETTES.rglob("*.yaml")])
@@ -101,3 +105,107 @@ def test_cassette_vcr_strips_keys_from_a_request_before_recording_higgsfield() -
 
 def test_cassette_vcr_never_records() -> None:
     assert cassette_vcr("openai").record_mode == "none"
+
+
+def test_recording_vcr_records_every_call_into_the_vendor_live_folder() -> None:
+    recorder = recording_vcr("elevenlabs", serializer="yaml")
+
+    assert (recorder.record_mode, recorder.cassette_library_dir) == (
+        "all",
+        str(CASSETTES / "elevenlabs" / "live"),
+    )
+
+
+def test_live_cassette_vcr_never_records() -> None:
+    assert live_cassette_vcr("openai").record_mode == "none"
+
+
+def _before_record_response() -> Any:  # vcrpy's hook takes and returns a response dict
+    return recording_vcr("elevenlabs", serializer="yaml").get_merged_config()[
+        "before_record_response"
+    ]
+
+
+def test_recording_vcr_keeps_only_the_content_type_of_a_response() -> None:
+    response = {
+        "status": {"code": 200, "message": "OK"},
+        "headers": {"Content-Type": ["audio/wav"], "Set-Cookie": ["s=1"], "request-id": ["r"]},
+        "body": {"string": b"RIFF"},
+    }
+
+    kept = _before_record_response()(response)
+
+    assert (set(kept["headers"]), kept["body"]["string"]) == ({"Content-Type"}, b"RIFF")
+
+
+def test_recording_vcr_scrubs_account_fields_and_signed_links_from_json() -> None:
+    signed = "https://cdn.example.com/out.mp4?X-Amz-Signature=abc&X-Amz-Credential=def"
+    api = "https://api.higgsfield.ai/requests/r1/status?verbose=1"
+    body = {"xi_api_key_preview": "sk_...abcd", "outputs": [{"url": signed}], "status_url": api}
+    response = {
+        "status": {"code": 200, "message": "OK"},
+        "headers": {"content-type": ["application/json"]},
+        "body": {"string": json.dumps(body).encode()},
+    }
+
+    kept = json.loads(_before_record_response()(response)["body"]["string"])
+
+    assert kept == {
+        "xi_api_key_preview": "FILTERED",
+        "outputs": [{"url": "https://cdn.example.com/out.mp4"}],
+        "status_url": api,
+    }
+
+
+def test_recording_vcr_drops_the_query_of_a_request_to_a_cdn() -> None:
+    before_record = recording_vcr("higgsfield", serializer="yaml").get_merged_config()[
+        "before_record_request"
+    ]
+    request = Request("GET", "https://cdn.example.com/out.mp4?Signature=s&Key-Pair-Id=k", b"", {})
+
+    assert before_record(request).uri == "https://cdn.example.com/out.mp4"
+
+
+_LIVE = [p for p in _FILES if p.parent.name == "live"]
+
+
+@pytest.mark.parametrize("path", _LIVE, ids=_id)
+def test_live_cassette_keeps_only_allowed_response_headers(path: Path) -> None:
+    for interaction in _load(path)["interactions"]:
+        names = {name.lower() for name in interaction["response"].get("headers", {})}
+        assert names <= KEPT_RESPONSE_HEADERS, _id(path)
+
+
+def _fields(value: Any) -> set[tuple[str, Any]]:  # every (key, value) pair in a JSON value
+    if isinstance(value, dict):
+        return {(k, v) for k, v in value.items() if not isinstance(v, dict | list)} | {
+            pair for v in value.values() for pair in _fields(v)
+        }
+    if isinstance(value, list):
+        return {pair for item in value for pair in _fields(item)}
+    return set()
+
+
+def _json_bodies(path: Path) -> list[Any]:
+    bodies = []
+    for interaction in _load(path)["interactions"]:
+        raw = interaction["response"]["body"]["string"]
+        try:
+            bodies.append(json.loads(raw))
+        except (ValueError, UnicodeDecodeError):
+            continue  # audio, images, video
+    return bodies
+
+
+@pytest.mark.parametrize("path", _LIVE, ids=_id)
+def test_live_cassette_holds_no_account_field(path: Path) -> None:
+    pairs = {pair for body in _json_bodies(path) for pair in _fields(body)}
+
+    assert {(k, v) for k, v in pairs if k in SCRUBBED_FIELDS and v != "FILTERED"} == set()
+
+
+@pytest.mark.parametrize("path", _LIVE, ids=_id)
+def test_live_cassette_holds_no_signed_link(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+
+    assert "Signature=" not in text, _id(path)

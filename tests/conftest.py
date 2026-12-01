@@ -17,12 +17,13 @@ from _pytest.mark.expression import Expression
 from brstudio.config.secrets import SecretStore
 from brstudio.logging import STDLIB_HANDLER_NAME
 from tests.fakes.keyring import InMemoryKeyring, require_fake_keyring
+from tests.live_budget import BUDGET_KEY
 
-# Database fixtures live in a plugin so every test package (db, providers, cli) can use them.
-pytest_plugins = ("tests.db_fixtures",)
+# Database fixtures live in a plugin so every test package (db, providers, cli) can use them;
+# the live-run plugin holds the ledger every live test records its spending in.
+pytest_plugins = ("tests.db_fixtures", "tests.live_ledger")
 
 BUDGET_OPTION = "--budget-usd"
-_budget_key = pytest.StashKey[Decimal | None]()
 
 
 def _parse_budget(raw: str) -> Decimal:
@@ -64,7 +65,7 @@ def pytest_configure(config: pytest.Config) -> None:
     # Before any test module or fixture runs, so nothing can reach the real Keychain.
     keyring.set_keyring(InMemoryKeyring())
     raw: str | None = config.getoption(BUDGET_OPTION)
-    config.stash[_budget_key] = None if raw is None else _parse_budget(raw)
+    config.stash[BUDGET_KEY] = None if raw is None else _parse_budget(raw)
     markexpr: str = config.getoption("markexpr")
     if raw is None and _markexpr_selects_live(markexpr):
         _refuse_without_budget(f"`-m {markexpr}` selects live tests")
@@ -79,7 +80,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 def pytest_collection_finish(session: pytest.Session) -> None:
     """Refuse to start when a live test is selected without a budget."""
-    if session.config.stash[_budget_key] is not None:
+    if session.config.stash[BUDGET_KEY] is not None:
         return
     live = [item.nodeid for item in session.items if item.get_closest_marker("live")]
     if live:
@@ -89,7 +90,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 @pytest.fixture
 def live_budget_usd(request: pytest.FixtureRequest) -> Decimal:
     """The --budget-usd cap, for live tests to hand to the cost ledger."""
-    budget = request.config.stash[_budget_key]
+    budget = request.config.stash[BUDGET_KEY]
     if budget is None:
         pytest.fail(f"live_budget_usd needs {BUDGET_OPTION}")
     return budget

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check check-fast test lint format schemas
+.PHONY: help check check-fast test smoke-live lint format schemas
 
 UV := uv run --quiet
 
@@ -22,6 +22,9 @@ check-fast: ## Quick gate for the Stop hook: lint, import rules, types, unit tes
 
 test: ## Offline tests (no paid APIs)
 	$(UV) pytest -m "not live"
+
+smoke-live: ## Every live smoke test, capped at 2 USD in all (COSTS MONEY; needs keys and Postgres)
+	$(UV) pytest -m live --budget-usd 2
 
 lint: ## Lint and fix what ruff can
 	$(UV) ruff check --fix .
