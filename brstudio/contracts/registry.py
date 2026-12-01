@@ -17,6 +17,7 @@ from brstudio.contracts.research import Dossier
 from brstudio.contracts.script import Script
 from brstudio.contracts.sound import SoundPlan
 from brstudio.contracts.storyboard import Storyboard
+from brstudio.contracts.visuals import Visuals
 
 _MODELS: tuple[type[Artifact], ...] = (
     Alignment,
@@ -32,6 +33,7 @@ _MODELS: tuple[type[Artifact], ...] = (
     Script,
     SoundPlan,
     Storyboard,
+    Visuals,
 )
 
 ARTIFACTS: Mapping[str, type[Artifact]] = MappingProxyType({m.kind: m for m in _MODELS})
