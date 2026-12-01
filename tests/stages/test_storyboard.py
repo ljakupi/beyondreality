@@ -147,6 +147,8 @@ def test_find_problems_skips_a_limit_the_model_doesnt_set() -> None:
         pytest.param((2.0, 20.0), ClipLimits(3.0, 15.0), (3.0, 15.0), id="clip-narrows-it"),
         pytest.param((1.0, 2.0), ClipLimits(3.0, 15.0), (3.0, 15.0), id="no-overlap-uses-clip"),
         pytest.param((3.0, 8.0), ClipLimits(None, None), (3.0, 8.0), id="no-clip-limits"),
+        pytest.param((20.0, 30.0), ClipLimits(None, 15.0), (15.0, 15.0), id="only-max-no-overlap"),
+        pytest.param((3.0, 8.0), ClipLimits(25.0, None), (25.0, 25.0), id="only-min-no-overlap"),
     ],
 )
 def test_shot_range_keeps_the_brand_lengths_inside_the_clip_limits(

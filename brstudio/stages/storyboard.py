@@ -3,7 +3,8 @@
 The gate is deterministic (`find_problems`): every script line is shown, in order, by shots
 that fit the video model's clip limits, and the shots add up to the narration's length within
 a tolerance from `gates.yaml`. A retry regenerates only the scenes with problems, and splices
-them back in; a problem of the whole storyboard (its length) regenerates all of it.
+them back in; a problem of the whole storyboard (its length, or lines out of order)
+regenerates all of it.
 """
 
 import re
@@ -77,11 +78,14 @@ def shot_range(brand_min: float, brand_max: float, limits: ClipLimits) -> tuple[
 
     If the two don't overlap, the model's limits win: a shot it can't make is no use.
     """
-    low = max(brand_min, limits.min_s or brand_min)
-    high = min(brand_max, limits.max_s or brand_max)
-    if low > high:
-        return limits.min_s or brand_min, limits.max_s or brand_max
-    return low, high
+    low = brand_min if limits.min_s is None else max(brand_min, limits.min_s)
+    high = brand_max if limits.max_s is None else min(brand_max, limits.max_s)
+    if low <= high:
+        return low, high
+    # No overlap: fill in an unset side from the set one, so the range is never inverted.
+    floor = limits.min_s if limits.min_s is not None else min(brand_min, high)
+    ceiling = limits.max_s if limits.max_s is not None else max(brand_max, low)
+    return floor, ceiling
 
 
 def inputs(ctx: StageContext, upstream: Upstream) -> StoryboardInputs:
