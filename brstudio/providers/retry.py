@@ -4,6 +4,11 @@ A 429 or 503 that says `Retry-After` is waited out exactly; otherwise the wait b
 drawn uniformly from [0, min(max_delay, base * 2^(n-1))] ("full jitter"), so parallel calls that
 failed together don't retry together. Any other 4xx means the request itself is wrong, so it
 fails at once. Every failure becomes a typed ProviderError the call pipeline knows how to cost.
+
+A request that failed before it left (no connection) is always safe to send again. One that may
+have reached the vendor (a read timeout, a connection dropped mid-answer) may already be running
+or charged: a policy with `resend_unanswered=False` gives up on those instead, for generation
+calls that carry no idempotency key.
 """
 
 import random
@@ -25,6 +30,8 @@ from brstudio.errors import (
 from brstudio.logging import get_logger
 from brstudio.providers.clock import Clock
 
+# Failures that happen before any of the request is sent: the vendor never saw it.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 # Enough of an error body to say what went wrong, without dumping a large payload into logs.
 ERROR_BODY_CHARS = 300
 
@@ -38,6 +45,8 @@ class RetryPolicy:
     max_delay_s: float = 60.0
     # A longer Retry-After isn't waited out: the call fails, and its stage decides what to do.
     max_retry_after_s: float = 300.0
+    # False: don't resend a request that may have reached the vendor but got no answer.
+    resend_unanswered: bool = True
 
     def __post_init__(self) -> None:
         if self.max_attempts < 1 or self.base_delay_s < 0 or self.max_delay_s <= 0:
@@ -84,6 +93,11 @@ class RetryingSender:
         self._clock = clock
         self._policy = policy or RetryPolicy()
         self._rng = rng or random.Random()
+
+    @property
+    def policy(self) -> RetryPolicy:
+        """How this sender retries."""
+        return self._policy
 
     async def send(self, request: httpx.Request) -> httpx.Response:
         """The first successful (2xx) response, or the typed error of the last try."""
@@ -134,11 +148,14 @@ class RetryingSender:
             return ProviderServerError(
                 message, provider=name, status_code=status, retry_after_s=retry_after
             )
-        return ProviderRequestError(message, provider=name, status_code=status)
+        body = response.text[:ERROR_BODY_CHARS]
+        return ProviderRequestError(message, provider=name, status_code=status, body=body)
 
     def _wait_before_retry(self, error: ProviderError, attempt: int) -> float | None:
         """How long to wait before trying again, or None to give up and raise `error`."""
         if not error.retryable or attempt >= self._policy.max_attempts:
+            return None
+        if not self._policy.resend_unanswered and _may_have_arrived(error):
             return None
         retry_after = error.retry_after_s
         if retry_after is None:
@@ -146,3 +163,8 @@ class RetryingSender:
         if retry_after > self._policy.max_retry_after_s:
             return None
         return retry_after
+
+
+def _may_have_arrived(error: ProviderError) -> bool:
+    """Whether a no-response failure happened after the request may have reached the vendor."""
+    return isinstance(error, ProviderTimeoutError) and not isinstance(error.__cause__, _NEVER_SENT)

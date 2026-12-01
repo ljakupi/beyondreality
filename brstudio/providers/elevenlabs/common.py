@@ -25,6 +25,7 @@ from brstudio.providers.calls import CallReceipt
 from brstudio.providers.elevenlabs.costs import require_price
 from brstudio.providers.elevenlabs.wire import API_BASE
 from brstudio.providers.licences import LicenceTerms
+from brstudio.providers.retry import RetryPolicy
 
 PROVIDER: Final = Provider.ELEVENLABS
 SPEECH_TERMS: Final = LicenceTerms(
@@ -48,7 +49,12 @@ SFX_TERMS: Final = LicenceTerms(
 # Long narration takes a while to speak and to align. A read timeout shorter than the work
 # would make the sender retry a call ElevenLabs is still doing (and may charge for).
 DEFAULT_TIMEOUT_S: Final = 300.0
+# Music runs up to 300 s of audio, the slowest thing ElevenLabs makes for us.
+MUSIC_TIMEOUT_S: Final = 600.0
 CONNECT_TIMEOUT_S: Final = 10.0
+# ElevenLabs takes no idempotency key, so a request that may have reached it is never resent:
+# it could be generated, and charged, twice. Connection failures are still retried.
+RETRY_POLICY: Final = RetryPolicy(resend_unanswered=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,14 +67,16 @@ class ElevenLabsConfig:
     music_terms: LicenceTerms = MUSIC_TERMS
     sfx_terms: LicenceTerms = SFX_TERMS
     timeout_s: float = DEFAULT_TIMEOUT_S
+    music_timeout_s: float = MUSIC_TIMEOUT_S
 
     def url(self, path: str) -> str:
         """The full URL of an endpoint path such as `/forced-alignment`."""
         return f"{self.base_url.rstrip('/')}{path}"
 
-    def timeout(self) -> dict[str, float | None]:
-        """The per-request timeout, as an httpx request extension."""
-        return httpx.Timeout(self.timeout_s, connect=CONNECT_TIMEOUT_S).as_dict()
+    def timeout(self, seconds: float | None = None) -> dict[str, float | None]:
+        """The per-request timeout (`timeout_s` unless given), as an httpx request extension."""
+        total = self.timeout_s if seconds is None else seconds
+        return httpx.Timeout(total, connect=CONNECT_TIMEOUT_S).as_dict()
 
     def model(self, key: str, unit: PriceUnit) -> ModelSpec:
         """The ElevenLabs model for `key`, priced in `unit`, or UnusableModelError."""

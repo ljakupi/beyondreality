@@ -5,8 +5,9 @@ adapter calls `offline.require_online()` in its constructor, so one can't be bui
 either. Adapters never import this module; it imports them.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields
+from typing import Final
 
 import httpx
 
@@ -31,6 +32,7 @@ from brstudio.providers.cache import ResponseCache
 from brstudio.providers.call_ledger import CallLedger
 from brstudio.providers.clock import Clock, SystemClock
 from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
+from brstudio.providers.elevenlabs.common import RETRY_POLICY as ELEVENLABS_RETRY_POLICY
 from brstudio.providers.elevenlabs.common import ElevenLabsConfig
 from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
@@ -40,9 +42,13 @@ from brstudio.providers.higgsfield.image import HiggsfieldImage
 from brstudio.providers.higgsfield.video import HiggsfieldVideo
 from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
 from brstudio.providers.pipeline import CallPipeline
-from brstudio.providers.retry import RetryingSender
+from brstudio.providers.retry import RetryingSender, RetryPolicy
 
 CACHE_DIR = "_cache"
+# Vendors that don't use the default retry policy (each policy's comment says why).
+RETRY_POLICIES: Final[Mapping[Provider, RetryPolicy]] = {
+    Provider.ELEVENLABS: ELEVENLABS_RETRY_POLICY
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,8 +77,13 @@ class ProviderContext:
         )
 
     def sender(self, provider: Provider) -> RetryingSender:
-        """A retrying sender for `provider` on the shared HTTP client."""
-        return RetryingSender(self.services.http, provider=provider, clock=self.services.clock)
+        """A retrying sender for `provider` on the shared HTTP client, with its retry policy."""
+        return RetryingSender(
+            self.services.http,
+            provider=provider,
+            clock=self.services.clock,
+            policy=RETRY_POLICIES.get(provider),
+        )
 
 
 type Factory[T] = Callable[[ProviderContext], T]

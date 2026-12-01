@@ -129,9 +129,18 @@ class ProviderError(BrStudioError):
 
 
 class ProviderRequestError(ProviderError):
-    """The provider refused the request (a 4xx other than 429); sending it again won't help."""
+    """The provider refused the request (a 4xx other than 429); sending it again won't help.
+
+    `body` is the start of the provider's answer, so a caller can tell its error codes apart.
+    """
 
     rejected = True
+
+    def __init__(
+        self, message: str, *, provider: str, status_code: int | None = None, body: str = ""
+    ) -> None:
+        super().__init__(message, provider=provider, status_code=status_code)
+        self.body = body
 
 
 class ProviderRateLimitedError(ProviderError):

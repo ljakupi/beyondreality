@@ -1,0 +1,177 @@
+interactions:
+- request:
+    body: ''
+    headers:
+      host:
+      - api.openai.com
+    method: GET
+    uri: https://api.openai.com/v1/models/gpt-6-luna
+  response:
+    body:
+      string: '{"id":"gpt-6-luna","object":"model","created":1789406102,"owned_by":"system","shutdown_date":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.openai.com
+    method: GET
+    uri: https://api.openai.com/v1/models/gpt-6.2-astra
+  response:
+    body:
+      string: '{"id":"gpt-6.2-astra","object":"model","created":1793430042,"owned_by":"system","shutdown_date":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      anthropic-version:
+      - '2026-10-21'
+      host:
+      - api.anthropic.com
+    method: GET
+    uri: https://api.anthropic.com/v1/models/claude-opus-5-5
+  response:
+    body:
+      string: '{"type":"model","id":"claude-opus-5-5","display_name":"Claude Opus
+        5.5","created_at":"2026-09-21T16:24:00Z","line":"opus","max_input_tokens":1000000,"max_tokens":128000,"capabilities":{"batch":{"supported":true},"citations":{"supported":true},"code_execution":{"supported":true},"context_management":{"supported":true,"clear_tool_uses_20250919":{"supported":true},"clear_thinking_20251015":{"supported":true},"compact_20260112":{"supported":true}},"effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},"high":{"supported":true},"xhigh":{"supported":true},"max":{"supported":true}},"image_input":{"supported":true},"pdf_input":{"supported":true},"server_tools":{"supported":true,"code_execution":{"supported":true},"web_search":{"supported":true}},"structured_outputs":{"supported":true},"thinking":{"supported":true,"types":{"enabled":{"supported":false},"adaptive":{"supported":true},"disabled":{"supported":false},"between_tools":{"supported":false}}}},"lifecycle":"active","deprecated_at":null,"retires_at":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.elevenlabs.io
+    method: GET
+    uri: https://api.elevenlabs.io/v1/user
+  response:
+    body:
+      string: '{"detail":{"type":"authentication_error","code":"unauthorized","message":"The
+        API key you used is missing the permission user_read to execute this operation.","status":"missing_permissions","request_id":"4beb225ce11a174148621e9329fd919f"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 401
+      message: Unauthorized
+- request:
+    body: '{"prompt":"doctor","music_length_ms":1,"force_instrumental":true}'
+    headers:
+      content-length:
+      - '65'
+      content-type:
+      - application/json
+      host:
+      - api.elevenlabs.io
+    method: POST
+    uri: https://api.elevenlabs.io/v1/music
+  response:
+    body:
+      string: '{"detail":[{"type":"greater_than_equal","loc":["body","music_length_ms"],"msg":"Input
+        should be greater than or equal to 3000","input":1,"ctx":{"ge":3000}}]}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 422
+      message: unknown
+- request:
+    body: '{"text":"doctor","duration_seconds":0.01}'
+    headers:
+      content-length:
+      - '41'
+      content-type:
+      - application/json
+      host:
+      - api.elevenlabs.io
+    method: POST
+    uri: https://api.elevenlabs.io/v1/sound-generation
+  response:
+    body:
+      string: '{"detail":{"status":"invalid_generation_settings","message":"Invalid
+        setting for duration_seconds received, expected to be greater or equal to
+        0.5 and less or equal to 30, received 0.01."}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 400
+      message: Bad Request
+- request:
+    body: "--brstudio-doctor-probe\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\ndoctor\r\n--brstudio-doctor-probe\r\nContent-Disposition:
+      form-data; name=\"file\"; filename=\"probe.wav\"\r\nContent-Type: audio/wav\r\n\r\nnot
+      audio\r\n--brstudio-doctor-probe--\r\n"
+    headers:
+      content-length:
+      - '237'
+      content-type:
+      - multipart/form-data; boundary=brstudio-doctor-probe
+      host:
+      - api.elevenlabs.io
+    method: POST
+    uri: https://api.elevenlabs.io/v1/forced-alignment
+  response:
+    body:
+      string: '{"detail":{"type":"validation_error","code":"invalid_audio","message":"File
+        is corrupted. Please ensure it is playable audio.","status":"invalid_content","request_id":"4af148b43b889c9f94ab789baaab5f04","param":"audio_file"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 400
+      message: Bad Request
+- request:
+    body: '{"text":"doctor"}'
+    headers:
+      content-length:
+      - '17'
+      content-type:
+      - application/json
+      host:
+      - api.elevenlabs.io
+    method: POST
+    uri: https://api.elevenlabs.io/v1/text-to-speech/brstudioDoctorProbe0
+  response:
+    body:
+      string: '{"detail":{"type":"not_found","code":"voice_not_found","message":"A
+        voice with voice_id ''brstudioDoctorProbe0'' was not found.","status":"voice_not_found","request_id":"e92cbb34a6e7c35748621e9329fd9438"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 404
+      message: Not Found
+- request:
+    body: '{"prompt":"doctor","aspect_ratio":"16:9","resolution":"720p","enhance_prompt":false,"style_id":"3db34ab5-3439-4317-9e03-08dc30852e69","batch_size":1}'
+    headers:
+      content-length:
+      - '149'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/higgsfield-ai/soul/v2/standard
+  response:
+    body:
+      string: '{"type":"estimate","credits":"0.050","usd":"0.004","discount":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -20,3 +20,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0014](0014-anthropic-mappings-as-entries-and-no-refusal-fallbacks.md) | Anthropic structured output sends mappings as entry lists; refusals aren't re-run on another model | Accepted |
 | [0015](0015-subscription-calls-cost-notionally-against-the-budget.md) | Subscription calls are recorded at a notional price that counts toward the budget | Accepted |
 | [0016](0016-higgsfield-starting-rates-checked-against-estimate.md) | Higgsfield prices are its published starting rates, checked against `/estimate` live | Accepted |
+| [0017](0017-doctor-auth-outside-the-pipeline-and-smoke-runs-in-the-dev-ledger.md) | Doctor auth checks skip the call pipeline; live smoke runs record in the dev ledger | Accepted |

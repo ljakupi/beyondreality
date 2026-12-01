@@ -13,11 +13,12 @@ DEFAULT_TIMEOUT_S = 10.0
 
 
 class Status(StrEnum):
-    """A check's outcome. Only FAIL makes `br doctor` exit 1."""
+    """A check's outcome. Only FAIL makes `br doctor` exit 1. SKIP: not checked, and why."""
 
     OK = "ok"
     WARN = "warn"
     FAIL = "fail"
+    SKIP = "skip"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +38,20 @@ class Check(Protocol):
     def name(self) -> str: ...
 
     async def run(self) -> CheckResult: ...
+
+
+@dataclass(frozen=True, slots=True)
+class FixedCheck:
+    """A check whose result is known before it runs, such as a row skipped for a stated reason."""
+
+    result: CheckResult
+
+    @property
+    def name(self) -> str:
+        return self.result.name
+
+    async def run(self) -> CheckResult:
+        return self.result
 
 
 class CheckRegistry:

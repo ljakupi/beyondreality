@@ -1,0 +1,101 @@
+{
+    "version": 1,
+    "interactions": [
+        {
+            "request": {
+                "method": "POST",
+                "uri": "https://api.openai.com/v1/responses",
+                "body": "{\"model\":\"gpt-6-luna\",\"input\":[{\"role\":\"user\",\"content\":\"In one sentence: why do Saturn's rings shine?\"}],\"max_output_tokens\":2000,\"store\":false}",
+                "headers": {
+                    "host": [
+                        "api.openai.com"
+                    ],
+                    "content-length": [
+                        "145"
+                    ],
+                    "content-type": [
+                        "application/json"
+                    ]
+                }
+            },
+            "response": {
+                "status": {
+                    "code": 200,
+                    "message": "OK"
+                },
+                "headers": {
+                    "content-type": [
+                        "application/json"
+                    ]
+                },
+                "body": {
+                    "string": "{\"access_programs\":null,\"background\":false,\"billing\":{\"payer\":\"developer\"},\"completed_at\":1796112489,\"created_at\":1796112488,\"error\":null,\"frequency_penalty\":0.0,\"id\":\"resp_059ebd90d776bce4016b0e8067baa087d2b691cbdbececbb51\",\"image\":{\"context_compression\":\"disabled\"},\"incomplete_details\":null,\"input_transformations\":[],\"instructions\":null,\"max_output_tokens\":2000,\"max_tool_calls\":null,\"model\":\"gpt-6-luna\",\"moderation\":null,\"object\":\"response\",\"output\":[{\"content\":[],\"encrypted_content\":\"gAAAAABrDoBo0VT7oAeoassr1r6tsAUlZ-ly_MPLBXUBPESjn31isBRLDutHHjdti0CKi6zybdpgfBVeA2LduvqMCCudUyUtlBI6B-D_8GHfJkkWuiDmOGNEVDluMeIT1xlvPHN9Q8do2CqepHrv07ungSPD01fC2dwe9WxAnD0ZNNrvwj_g9j0RmT88UuY3-b0UJqHjll_mSMXekM1NvluAO8Eqw8nYSSarbKYN1mAoOWVf9VHBWyf4DCJDl-pfHPWvJwNUvslUF0U2mQnj_o9-CE6P6Avc5CT6Vx5tsx_ik3lki5MSnwXbcHVv9FKimqKirlt3n0w-uPNTWzQ2YvamqLxMijImBBu1eUjy4AMxM9WOIUPcFO1iQj7SaiBnI1MgOBAWDC6lG2yxNI5UMbZIdLRGwmBWI1sCy0MxEyRkcbptcPb-nYITWpKkWqCt5MRfTwL0FmBkePxAnySiRPaan666w0sn_7U0PzCxbiv7ylk0xwjb5etGnwkLfUNOY0YxLhL_Vxj-g9hVuCNL_aCICyO14xEtdJWw_ZJaWhjQHqRHCdsELyNbd0S9UybnlHHenlyQQklgGCs109cWwV2YJMVSMYbEej5ulPv9oOxiJxTqVEziZPmyTPxfs_iVN9DyyTDK-WtNHnpYaVrxYHHrjVg4aHsT7cuNG53WtYbfCZ_SEIoHhVh32usjuc3eli0J_yqvExI9ROzgLU_sbtYXzIWrUKQ36bL52lrve7sQU2-2QOFpMfIg79n7jF_33dAdnMvEmLw3-kgrgQWjfdBK9_87oKaieshZoAgpFtcwRZpV-GI3GI82Jh1nqA21O6lHPzQaB0R-hMewbSktd4P-0ksa6PmxOC1KrJbZfZ59oX5HgvdnqFVAW8LQ7zKy54avtiGv_I4AGPJtVnJG__XgMIoXY84YkCxYs7bWpJp6M4dFBB_zZHttMqIrX3FI3IEpnEg5CzmPH34XgMzpgEXlXqlR2WWuw-Hcx-_L2IDVeYDJUWe9UECX8UVypGcT611ED5Uu39VAFk5X7YOX6qjut8vvPANxMli4Df2jQmsDIKAuFD_AU6qekqzi4pAoNpxE4uuuNW-hWHntYfzPtQLfw5Gn1bOp10s64RwSS0n9e5_fP7F6QI_Og687KfPcHZXI_LTgVicvUabYOxKrWl1Isozt3yLICzb32N2AXCKyzSUpmHiVxvQmMhH7CLGmfa_-HddbLXhhwg1CN3gxQRwzz2RMstlhaDF6-s5pFpccMoPpkJrvNApR7ZZwZp--Z11KqBe85ZB0SFxvSLttqhqJ2FIFRXUvTtBfoJoBU0i1apjag2yKiw7Sltj9Y8b1DD_gXFjwAMgEsLabWwH3xxZ3elxa3sCQdQnMMGTG6cV3sPVhbYAEUIntcZjUAOcaAoUTrk15Ztw-LDVU3a_HE2fjWgXfDDoqDCQ8FX5_qpbfCVAxC68y0yiGBAMTgQHqSgsdjhRQAJW_Q3km7NWuAtQRJLkvxo3vh2LyiGCq-rCMDpEixPJZR9IVTEXR6DTCf5uBABeWqv0XHefN-5Ptw0nzfnyFtWoTV_UsWOJVkNYb64fFy1ke1_zEA49Rr1i_8GblBLvQl4R9aYBM0Tyz2aCrjaCNyo7P00brD3hxxpz3OyGWDCsKXOdjMIUc9tjqkmghtQUuXD7_ty10LkpcvOq9yqbYQUm0Oj_U-OFEGuTzNGxIjQ-L19ht_Rc5N9AAuibhIWypFveHkUIt9z5qDtm61RHH1NBTfp-0X-hC0NQzBVXvOrVhxzIERmLZRQzlNvA8pK5zRGhg6QrrITeqrG_C8vwU3zNSWodQeN_PSKQfXjii6j2UET3QusrPCm1C-aatCFaJ1GJAPe5B13LjoFgm193clRHaMSwdH5ZS_Qalj6Q28AVuoq0aXEIhMT_vJufV6tG0qAx-uZ5vNU-1eF-OaIYEgX1PpOyCLt7d16bQTs-Qhl7OTQHPvOrnxQQAJ-DtpjD_HCqXBvLxkLR1P8eE7YB2YOQLFMVdvtWBaruMZS5caqxkqvVV29Rbc3UFM0YpZzBgdSJ-VDXW-p8LP3ZQ9kbifL6iLgydvqtzUkgL4oXLrH8Z4AcCCRVQQuKVpLc-MyyajdPpBaupbCjEpc8lTqqTTvik1QPV1KWj0vM_Y8NLUGi7NuC5nPKFI_A04KgV--OJqt0QkoQzyadtjiXRdgXAGnAE_n0mioDX_Y1-dF8axAeytHZWTpVEAW7DXP_lEB5wQoweRgc_HHAmxtumnYPQG1UtEy77aKnY8jyNzjHfHOsnIKDb_8BZe3O69dGxPx0J-IwdPM2q0MOluX2YOxcSDhav8_DcdiOSvdOpCQ5_yOxLy-F89rIDQ6tJYPtVuuNAlGgXJ0kNw1Om1LVymLfhBkd04rrGqlgaD_hVcfDP79H9jNj7fKF5nMuYL1_AaFh14zX1OJ6EWCyYyXJPjdIyC3QKSE1h_9A4-vHedbKOTxidGLxrhyBXsi-e1CEPmwT9Ln4xGX5xgQXlfM21rdsc1fEsc7X54d6-WmufLDBC0nGmtPl3dJLwG1IHjYqULNG0AcmcujrZ-Ij9LK5mdTg30lsM4nqKqkOo7OADXmCFK6qufJllEdfeFGUXEmMBfAxhfNya\",\"id\":\"rs_059ebd90d776bce4016b0e8068ee7487d2b8a9529814e19ed1\",\"summary\":[],\"type\":\"reasoning\"},{\"content\":[{\"annotations\":[],\"logprobs\":[],\"text\":\"Saturn\\u2019s rings shine because their countless icy particles reflect sunlight back toward us.\",\"type\":\"output_text\"}],\"id\":\"msg_059ebd90d776bce4016b0e8068f71887d2afaed86d3f1ec0c3\",\"phase\":\"final_answer\",\"role\":\"assistant\",\"status\":\"completed\",\"type\":\"message\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"reasoning\":{\"context\":\"all_turns\",\"effort\":\"medium\",\"mode\":\"standard\",\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"completed\",\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":\"auto\",\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"total_tokens\":0},\"web_search\":{\"num_requests\":0}},\"tools\":[],\"top_logprobs\":0,\"top_p\":0.98,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":17,\"input_tokens_details\":{\"cache_write_tokens\":0,\"cache_write_tokens_details\":{\"ttl_12h_tokens\":0,\"ttl_30m_tokens\":0},\"cached_tokens\":0},\"output_tokens\":38,\"output_tokens_details\":{\"reasoning_tokens\":16},\"total_tokens\":55},\"user\":null,\"metadata\":{}}"
+                }
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "uri": "https://api.openai.com/v1/responses",
+                "body": "{\"model\":\"gpt-6-luna\",\"input\":[{\"role\":\"user\",\"content\":\"Give the planet and its number of main rings for Saturn.\"}],\"max_output_tokens\":2000,\"store\":false,\"text\":{\"format\":{\"type\":\"json_schema\",\"name\":\"RingFacts\",\"schema\":{\"description\":\"Facts about a planet's rings.\",\"properties\":{\"planet\":{\"description\":\"The planet the rings belong to.\",\"type\":\"string\"},\"ring_count\":{\"description\":\"How many main rings it has.\",\"minimum\":0,\"type\":\"integer\"}},\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"planet\",\"ring_count\"]},\"strict\":true}}}",
+                "headers": {
+                    "host": [
+                        "api.openai.com"
+                    ],
+                    "content-length": [
+                        "545"
+                    ],
+                    "content-type": [
+                        "application/json"
+                    ]
+                }
+            },
+            "response": {
+                "status": {
+                    "code": 200,
+                    "message": "OK"
+                },
+                "headers": {
+                    "content-type": [
+                        "application/json"
+                    ]
+                },
+                "body": {
+                    "string": "{\"access_programs\":null,\"background\":false,\"billing\":{\"payer\":\"developer\"},\"completed_at\":1796112492,\"created_at\":1796112489,\"error\":null,\"frequency_penalty\":0.0,\"id\":\"resp_0872a71b5f39dbdc016b0e80696d1487d286b9ca242246ec12\",\"image\":{\"context_compression\":\"disabled\"},\"incomplete_details\":null,\"input_transformations\":[],\"instructions\":null,\"max_output_tokens\":2000,\"max_tool_calls\":null,\"model\":\"gpt-6-luna\",\"moderation\":null,\"object\":\"response\",\"output\":[{\"content\":[],\"encrypted_content\":\"gAAAAABrDoBsXy1SBpveSOA0nedj6vvdupB4uttC5b4f7IdHhIt9er4o34_jN11z7M7jYAQXa_-wogzDm7tGx6rhLpHq4UmsZvi28p0tn0BLBJ3hdhPzzQtgRCQaMa_doM5JTBJz0snraF3ffRamFfzq9nrlWBPPKK__5o7G38toELsN7WJ3WQIcPuHqa1jcVhG_o4dmCNWXPnwW_Dt-3KO2Uy2mZOooj-jIUVFQvu4IAYuh7hMI13KFC4atLErYtHtWQSuMzoIgv3AiWWYgJUNov3_Gr0nRkvwHyEQgfh6G-8yIi47Zn_3-c2NYw1dxi5RJs6aCz0oYq0jKENWss9LijmoZZZ1RKTsTv6jybQwPhvTe8BveXGuKbBLBczbCt4xPVRmL6ulaCi2XG3dkew-mm2l4AiAnfskHc95qFWzmRopxvgZoKatvPD8oq3TMMSMKufi6zs1g1ndqXDE5VyisNn87qOUHEBiB-950QhzzPZ4duxAQCLBQj7oKUwJldZ3RS_AWFTdCIRxrmLTJOxVY3MIQzCQOb_4bV6A8BjgyoXhIGrhDBv68SP4Jzqttow1F6UmB-5kr1TbW4fC_TmlXe2NDwGm2rnabWbYSaOWlaadjXu5_wzKB3nRxayxfeIWNvRL2ZSvQSkW4BVta8Vp5IDn0TTzB8TcfOqiqCo11Mh7wBfK09VjFjy7vk1jPnYY4WIuKmZXXhGIt6UXJmmYnk6--DOkdtCcxKtCxHlbgc0DrlqCVP8xy4Qp4hP7pzheqRxHqXSf-7PeUaFLXDFTNTlH--iz9Q548DHhxKr4ZWMm0F522_ldWYc52JkCo7RG7-ef6AMT6QaolYRmIUJpwsdX2iy_5aCoURSD-x21NUtjYdHP3bdCeUtAEw_DRLIoekKHciWEraEuzpKrVLMGPTtgWob5nYB9gMEDfzIDvQppcn5uNyqfY6Tz_OqBleFdN0KlcVTgGfsNxj9N-vUtBeSrxl_gIH93UrtxelIwCstwi5irgjGstbtWW-_SapIMf2RWppCMvWrzLls9VLKc9Pib7axKdC153UHXsjSjQajobBdjyd5MZ6c9xOeg00Dq16j_5SwMEMMQpDXo5aB3Av6UKeZ9eWLHpgLy7bHkEx0InIPb8B8akAIEL22eeA2cd0DePA8_5w53EJ0SkYm6XMoopXrfwtIkrq9yGjBO2zKMbA1JIAgYTdsYasynLBBCr9Yywq0wG29ayjjO_2yZ-Zet2uPm3kkakttCtyTyPthv_ydLG-Wi9HuYsKXRWoWE7uWrtdrL47dyDYOCTOrBxQJCni485mVOVztgNdc54TmCGmdAM7mRW4ZETPps9t0UNMxmYHyeH_AtOa6ocvoAO1Tzfp9XgUzL0r1qT2UvPf_LBREFIHwmr7NXVuEu8Evt7ewaGFG5fWOxhRHUat51s1V_61A8a--dFDZHSaWxnmd_znZY8-ka7hDDdFbo2VIEC6x0fiHpF7zoUW6EjkknfQmecfYvXnkajG22gWcsKKafHbkNYBtCkKdgrPME6fwSE1a8PbirathnQu1Th-XdRBbiug18Et4Gk76itFx7J-NqM0H5OFg6HymwQHFpDUNZ48a-rpdu7E0v_7nnmwTnFOYekAbKRDZa0AbRgBO1Djmcza5jS8CERLsFcmceV0v3KuFSXxDKEY7kYFQz4hFwRRmENRqqdTRbq9rrmWFfTNygbMgv1EEzOOoyhvNpqwIm2xnYDb7N30TSog_ydTx86jF6eAgo2iWvbPv4OPmyT_ER7nHRWEh2fiQGbpSqiDpRfeLaXCdxyiVOnwbrlZvP6VcUjuc-bsDCgwjvcc2_yNIxYhsyHkxjA4nv4VZEF6fJknkPrcnLwuDHfPcKKskKFxowcJtliZECFmaXkVOOHfBMVj1erNO2vq842u6qL0lR9uVIzBpYO9LTXbNVuSb_eD00Jp2Do8EMo2SMCyOb5gWM3NLiFN_cERqhUSMft49L7V8X1ihRdBKjzsy_APgzsSdLIEE4KtlCqLGKF1WZ7zJF5ZKhaNdGIfKJBS0cshUDqtk_u36AjRhSoFlB6l1tjiyDcwV8PiTVpvjUZ8Z1VMBEUl7yt2HdYBPsbZGynsXzL76drq2q0YlHribORRHvHMybQRD39oR5_RWY5eFz4fDRwRG1A7qto0U-bU7fzi5Vpf_56wXuGqqlU3AJNB29Ot_iy0Kl0OCwIzgOcbJ-mYfi2hGlvoAFAVo0aJrtADGiIDLsxM2H2KNMw4U3uVt_XXORZMEz1WFLF-4W05TeDltiydLWyMHoBvHCkn3Vz69IRnJuDvVGr3RS3Jl-Y5X6xWrWaBMsd5_oyHY6ATJyL4JJwd2aCh3RwbI_8YQsTD0Mqsgiu8VPHoK7K9tn8CTqrIH3Dd1xxs912SUBmAIIuudVyTXIwVykTUrdkk6xFizb6D0SYmu9h4eDlh4D_bmtKH1kinBAfNnKrERYJA5Wjr8zFl3uoUMI7YdXJGDOSiM0YAwkPa6auxelSGTq6B-mzJRY4a0tDp4zhiVKwUtkJuRQM5xDeFH7yBF63bZaT4gyXg1GPXSKp_2u1Vosa9jflO1HRRa5FiFkMuMMmxE7FsugplI7IujvpbrGXWONKUfupoAsqZq6eAR0TV0n7KKQyGbtsh363AykdKcnar0uUQETDbgHxxDosXlr2ALarVIkmGaW_-oU0rwKTBDRuveqNdXID_T_zddq7hxJenX1v2L_YYzHT5UTZFLlOQIB2UyIDleyCfqe3i--VhhwW59P3sYPTkBD-TEuBGvwIUTPJ47AO2JvJYm1LQU8CeUyIS0mZ0J7SuNcYriicQjvK2wGUS3Jue8xYDs6oPvj1Khzr8sSp4xplvHCwa5WpKaaFK9QkZC4qXPEg\",\"id\":\"rs_0872a71b5f39dbdc016b0e806c0fc487d2aba3ed2fac0bfd98\",\"summary\":[],\"type\":\"reasoning\"},{\"content\":[{\"annotations\":[],\"logprobs\":[],\"text\":\"{\\\"planet\\\":\\\"Saturn\\\",\\\"ring_count\\\":7}\",\"type\":\"output_text\"}],\"id\":\"msg_0872a71b5f39dbdc016b0e806c532887d2aaaafcf6cf3f9060\",\"phase\":\"final_answer\",\"role\":\"assistant\",\"status\":\"completed\",\"type\":\"message\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"reasoning\":{\"context\":\"all_turns\",\"effort\":\"medium\",\"mode\":\"standard\",\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"completed\",\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"description\":null,\"name\":\"RingFacts\",\"schema\":{\"description\":\"Facts about a planet's rings.\",\"properties\":{\"planet\":{\"description\":\"The planet the rings belong to.\",\"type\":\"string\"},\"ring_count\":{\"description\":\"How many main rings it has.\",\"minimum\":0,\"type\":\"integer\"}},\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"planet\",\"ring_count\"]},\"strict\":true,\"type\":\"json_schema\"},\"verbosity\":\"medium\"},\"tool_choice\":\"auto\",\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"total_tokens\":0},\"web_search\":{\"num_requests\":0}},\"tools\":[],\"top_logprobs\":0,\"top_p\":0.98,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":75,\"input_tokens_details\":{\"cache_write_tokens\":0,\"cache_write_tokens_details\":{\"ttl_12h_tokens\":0,\"ttl_30m_tokens\":0},\"cached_tokens\":0},\"output_tokens\":60,\"output_tokens_details\":{\"reasoning_tokens\":39},\"total_tokens\":135},\"user\":null,\"metadata\":{}}"
+                }
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "uri": "https://api.openai.com/v1/responses",
+                "body": "{\"model\":\"gpt-6-luna\",\"input\":[{\"role\":\"user\",\"content\":\"Find one NASA web page about Cassini's study of Saturn's rings and cite it.\"}],\"max_output_tokens\":4000,\"store\":false,\"tools\":[{\"type\":\"web_search\"}],\"max_tool_calls\":2}",
+                "headers": {
+                    "host": [
+                        "api.openai.com"
+                    ],
+                    "content-length": [
+                        "226"
+                    ],
+                    "content-type": [
+                        "application/json"
+                    ]
+                }
+            },
+            "response": {
+                "status": {
+                    "code": 200,
+                    "message": "OK"
+                },
+                "headers": {
+                    "content-type": [
+                        "application/json"
+                    ]
+                },
+                "body": {
+                    "string": "{\"id\":\"resp_0b71a1c5df85a5c4016b0e806ccb7487d28d3c4fed656904b7\",\"object\":\"response\",\"created_at\":1796112493,\"status\":\"completed\",\"access_programs\":null,\"background\":false,\"billing\":{\"payer\":\"developer\"},\"completed_at\":1796112496,\"error\":null,\"frequency_penalty\":0.0,\"image\":{\"context_compression\":\"disabled\"},\"incomplete_details\":null,\"input_transformations\":[],\"instructions\":null,\"max_output_tokens\":4000,\"max_tool_calls\":2,\"model\":\"gpt-6-luna\",\"moderation\":null,\"output\":[{\"id\":\"ws_0b71a1c5df85a5c4016b0e806daa0c87d2a1011496a1fbfcd7\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\",\"queries\":[\"site:nasa.gov Cassini study Saturn's rings NASA page\"],\"query\":\"site:nasa.gov Cassini study Saturn's rings NASA page\"}},{\"id\":\"msg_0b71a1c5df85a5c4016b0e806fe09c87d2a2169acd720454fe\",\"type\":\"message\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"annotations\":[{\"type\":\"url_citation\",\"end_index\":294,\"start_index\":199,\"title\":\"Rings - NASA Science\",\"url\":\"https://science.nasa.gov/mission/cassini/science/rings/\"}],\"logprobs\":[],\"text\":\"NASA Science\\u2019s **[\\u201cRings\\u201d](https://science.nasa.gov/mission/cassini/science/rings/)** page describes Cassini\\u2019s study of Saturn\\u2019s rings, including ring structure and interactions with Saturn\\u2019s moons. ([science.nasa.gov](https://science.nasa.gov/mission/cassini/science/rings/\"}],\"phase\":\"final_answer\",\"role\":\"assistant\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"reasoning\":{\"context\":\"all_turns\",\"effort\":\"medium\",\"mode\":\"standard\",\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"default\",\"store\":false,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":\"auto\",\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"total_tokens\":0},\"web_search\":{\"num_requests\":1}},\"tools\":[{\"type\":\"web_search\",\"return_token_budget\":\"default\",\"search_content_types\":[\"text\"],\"search_context_size\":\"medium\",\"user_location\":{\"type\":\"approximate\",\"city\":null,\"country\":\"US\",\"region\":null,\"timezone\":null}}],\"top_logprobs\":0,\"top_p\":0.98,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":8585,\"input_tokens_details\":{\"cache_write_tokens\":4457,\"cache_write_tokens_details\":{\"ttl_12h_tokens\":0,\"ttl_30m_tokens\":4457},\"cached_tokens\":0},\"output_tokens\":102,\"output_tokens_details\":{\"reasoning_tokens\":35},\"total_tokens\":8687},\"user\":null,\"metadata\":{}}"
+                }
+            }
+        }
+    ]
+}

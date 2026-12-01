@@ -26,12 +26,12 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | One test | `uv run pytest tests/path/test_x.py::test_name -q` |
 | Lint / format | `uv run ruff check --fix .` / `uv run ruff format .` |
 | Types | `uv run mypy brstudio tests` |
-| Live tests (cost money, only when asked) | `uv run pytest -m live --budget-usd 2` (a plain `pytest` deselects them; `-m live` without a budget refuses) |
+| Live tests (cost money, only when asked) | `make smoke-live` (every live test, capped at $2 in all; needs Postgres, records spend under a `smoke-live-*` production and cassettes under `tests/cassettes/<vendor>/live/`). One file: `uv run pytest -m live --budget-usd 2 <file>`. A plain `pytest` deselects them; `-m live` without a budget refuses. |
 | Migrations | `uv run alembic revision --autogenerate -m "<msg>"`, then `uv run alembic upgrade head` |
 | Effective settings | `uv run br config show` (every setting is documented in `.env.example`) |
 | Offline (fake providers, $0) | `uv run br --offline <command>` or `BR_OFFLINE=1` |
 | See what the fakes make | `uv run br demo` (writes `library/_demos/NNNN-offline-demo/`) |
-| Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. |
+| Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. Ends with a free auth check per vendor (skipped offline). |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
 

@@ -20,11 +20,12 @@ from brstudio.providers.retry import RetryingSender, RetryPolicy
 from tests.fakes.call_ledger import InMemoryCallLedger, Row
 from tests.fakes.clock import FakeClock
 from tests.fakes.keyring import InMemoryKeyring
-from tests.providers.cassettes import cassette_vcr
+from tests.providers.cassettes import cassette_vcr, live_cassette_vcr
 
 PRODUCTION = 3
 TEST_KEY = "el-test-not-a-real-key"
 VCR = cassette_vcr("elevenlabs", serializer="yaml")
+LIVE_VCR = live_cassette_vcr("elevenlabs", serializer="yaml")  # recorded by `make smoke-live`
 
 _SOURCE = "https://elevenlabs.io/pricing/api"
 REGISTRY = ModelRegistry.model_validate_json(
@@ -49,13 +50,12 @@ REGISTRY = ModelRegistry.model_validate_json(
                     "priced_at": "2026-11-30",
                     "source": _SOURCE,
                 },
-                # The real minimum is 3 s; the test entry allows 0.1 s so cassettes stay small.
                 "elevenlabs_music": {
                     "provider": "elevenlabs",
                     "model_id": "music_v2_5",
                     "billing": "subscription",
                     "prices": {"audio_second": "0.0025"},
-                    "limits": {"min_clip_s": 0.1, "max_clip_s": 300},
+                    "limits": {"min_clip_s": 3, "max_clip_s": 300},
                     "priced_at": "2026-11-30",
                     "source": _SOURCE,
                 },

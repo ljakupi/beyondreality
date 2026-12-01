@@ -21,10 +21,17 @@ from brstudio.providers.base import GeneratedMedia, SoundRequest
 from brstudio.providers.elevenlabs.audio import read_wav_info
 from brstudio.providers.elevenlabs.common import MUSIC_TERMS, SFX_TERMS
 from tests.fakes.keyring import InMemoryKeyring
-from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
+from tests.providers.elevenlabs import smoke
+from tests.providers.elevenlabs.harness import (
+    LIVE_VCR,
+    PRODUCTION,
+    TEST_KEY,
+    VCR,
+    Harness,
+    Vendor,
+)
 from tests.providers.elevenlabs.samples import (
     MUSIC_PROMPT,
-    MUSIC_SECONDS,
     SFX_PROMPT,
     SFX_SECONDS,
     silent_pcm,
@@ -32,7 +39,7 @@ from tests.providers.elevenlabs.samples import (
 )
 
 
-def _music(duration_s: float = 2.0, **extra: Any) -> SoundRequest:
+def _music(duration_s: float = 3.0, **extra: Any) -> SoundRequest:
     extra.setdefault("model_key", "elevenlabs_music")
     extra.setdefault("prompt", MUSIC_PROMPT)
     return SoundRequest(duration_s=duration_s, production_id=PRODUCTION, **extra)
@@ -44,7 +51,7 @@ def _sfx(duration_s: float = 1.5, **extra: Any) -> SoundRequest:
     return SoundRequest(duration_s=duration_s, production_id=PRODUCTION, **extra)
 
 
-def _pcm(seconds: float = 2.0, channels: int = 2) -> httpx.Response:
+def _pcm(seconds: float = 3.0, channels: int = 2) -> httpx.Response:
     return httpx.Response(200, content=silent_pcm(seconds, channels=channels))
 
 
@@ -69,13 +76,18 @@ def _info(media: GeneratedMedia) -> tuple[int, int, float]:
 # --- request mapping and response parsing (cassettes) --------------------------------------
 
 
-async def test_elevenlabs_compose_wraps_the_pcm_as_48_khz_wav(harness: Harness) -> None:
-    with VCR.use_cassette("music.yaml"):
-        media = await harness.music().compose(_music(MUSIC_SECONDS))
+def _recorded_music() -> SoundRequest:
+    """What the live smoke run asked for, so its recording answers."""
+    return _music(smoke.MUSIC_SECONDS, prompt=smoke.MUSIC_PROMPT)
 
-    assert _info(media) == (48_000, 2, MUSIC_SECONDS)
+
+async def test_elevenlabs_compose_wraps_the_pcm_as_48_khz_wav(harness: Harness) -> None:
+    with LIVE_VCR.use_cassette(smoke.SOUND_CASSETTE):
+        media = await harness.music().compose(_recorded_music())
+
+    assert _info(media) == (48_000, 2, smoke.MUSIC_SECONDS)
     assert media.sha256 == sha256_file(media.path)
-    assert media.duration_s == pytest.approx(MUSIC_SECONDS)
+    assert media.duration_s == pytest.approx(smoke.MUSIC_SECONDS)
 
 
 async def test_elevenlabs_generate_sfx_returns_the_wav_from_the_blob_cache(
@@ -90,8 +102,8 @@ async def test_elevenlabs_generate_sfx_returns_the_wav_from_the_blob_cache(
 
 
 async def test_elevenlabs_compose_carries_the_music_terms(harness: Harness) -> None:
-    with VCR.use_cassette("music.yaml"):
-        media = await harness.music().compose(_music(MUSIC_SECONDS))
+    with LIVE_VCR.use_cassette(smoke.SOUND_CASSETTE):
+        media = await harness.music().compose(_recorded_music())
 
     assert media.licence == MUSIC_TERMS
     assert media.licence.terms_url == "https://elevenlabs.io/music-terms"
@@ -109,7 +121,7 @@ async def test_elevenlabs_generate_sfx_carries_the_creative_terms(harness: Harne
 async def test_elevenlabs_compose_sends_an_instrumental_request_for_pcm(harness: Harness) -> None:
     vendor = Vendor(_pcm())
 
-    await harness.music(vendor.transport()).compose(_music(2.0))
+    await harness.music(vendor.transport()).compose(_music(3.0))
 
     [sent] = vendor.requests
     assert sent.url.path == "/v1/music"
@@ -117,7 +129,7 @@ async def test_elevenlabs_compose_sends_an_instrumental_request_for_pcm(harness:
     assert sent.headers["xi-api-key"] == TEST_KEY
     assert json.loads(sent.content) == {
         "prompt": MUSIC_PROMPT,
-        "music_length_ms": 2000,
+        "music_length_ms": 3000,
         "model_id": "music_v2_5",
         "force_instrumental": True,
     }
@@ -146,16 +158,16 @@ async def test_elevenlabs_generate_sfx_sends_text_length_and_pinned_influence(
 async def test_elevenlabs_compose_reads_mono_pcm_too(harness: Harness) -> None:
     vendor = Vendor(_pcm(channels=1))
 
-    media = await harness.music(vendor.transport()).compose(_music(2.0))
+    media = await harness.music(vendor.transport()).compose(_music(3.0))
 
-    assert _info(media) == (48_000, 1, 2.0)
+    assert _info(media) == (48_000, 1, 3.0)
 
 
 # --- cost ------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("kind", "seconds", "usd"), [("music", 2.0, "0.0050"), ("sfx", 1.5, "0.0030")]
+    ("kind", "seconds", "usd"), [("music", 3.0, "0.0075"), ("sfx", 1.5, "0.0030")]
 )
 async def test_elevenlabs_sound_records_the_notional_cost_per_second(
     harness: Harness, kind: str, seconds: float, usd: str
@@ -231,7 +243,7 @@ async def test_elevenlabs_sound_budget_blocks_before_any_http_call(
     ("kind", "request_", "error", "problem"),
     [
         ("music", _music(301.0), UnusableInputError, "longer than 'elevenlabs_music' makes"),
-        ("music", _music(0.05), UnusableInputError, "shorter than 'elevenlabs_music' makes"),
+        ("music", _music(2.9), UnusableInputError, "shorter than 'elevenlabs_music' makes"),
         ("music", _music(prompt="  "), UnusableInputError, "needs a prompt"),
         ("music", _music(model_key="elevenlabs_tts"), UnusableModelError, "no price for audio"),
         ("sfx", _sfx(30.5), UnusableInputError, "longer than 'elevenlabs_sfx' makes"),
@@ -298,13 +310,13 @@ async def test_elevenlabs_sound_does_not_retry_a_refused_request(
 
 
 async def test_elevenlabs_compose_refuses_pcm_of_the_wrong_length(harness: Harness) -> None:
-    vendor = Vendor(_pcm(2.8, channels=1))  # 1.4x the 2 s asked for: neither mono nor stereo
+    vendor = Vendor(_pcm(4.2, channels=1))  # 1.4x the 3 s asked for: neither mono nor stereo
 
     with pytest.raises(ProviderResponseError, match="fits neither mono nor stereo"):
-        await harness.music(vendor.transport()).compose(_music(2.0))
+        await harness.music(vendor.transport()).compose(_music(3.0))
 
     row = harness.only_row()
-    assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal("0.0050"))
+    assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal("0.0075"))
     assert harness.cache_is_empty()
 
 
@@ -325,3 +337,16 @@ async def test_elevenlabs_generate_sfx_refuses_unusable_audio_without_caching_it
 
     assert harness.only_row().status is ProviderCallStatus.FAILED
     assert harness.cache_is_empty()
+
+
+@pytest.mark.parametrize(("kind", "read_s"), [("music", 600.0), ("sfx", 300.0)])
+async def test_sound_waits_longer_for_music_than_for_an_effect(
+    tmp_path: Path, fake_keyring: InMemoryKeyring, kind: str, read_s: float
+) -> None:
+    vendor = Vendor(_pcm(3.0) if kind == "music" else _wav(1.5))
+    request = _music() if kind == "music" else _sfx()
+
+    await _make(Harness(tmp_path, fake_keyring), kind, request, vendor.transport())
+
+    [sent] = vendor.requests
+    assert sent.extensions["timeout"]["read"] == read_s

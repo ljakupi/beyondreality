@@ -99,13 +99,19 @@ class AudioRunner:
         self._config = config
 
     async def run(
-        self, call: AudioCall, spec: CallSpec, decode: Decode, terms: LicenceTerms
+        self,
+        call: AudioCall,
+        spec: CallSpec,
+        decode: Decode,
+        terms: LicenceTerms,
+        *,
+        timeout_s: float | None = None,
     ) -> GeneratedMedia:
-        """The audio for `call`, from the cache or from ElevenLabs."""
+        """The audio for `call`, from the cache or from ElevenLabs (waiting up to `timeout_s`)."""
         key = self._secrets.require(SecretName.ELEVENLABS)
 
         async def send() -> CallOutcome:
-            return await self._send(call, key, decode)
+            return await self._send(call, key, decode, timeout_s)
 
         result = await self._pipeline.run(spec, send)
         audio = _cached_audio(result.response, result.receipt)
@@ -119,7 +125,9 @@ class AudioRunner:
             path, audio.sha256, result.receipt, terms, duration_s=audio.duration_s
         )
 
-    async def _send(self, call: AudioCall, key: Secret, decode: Decode) -> CallOutcome:
+    async def _send(
+        self, call: AudioCall, key: Secret, decode: Decode, timeout_s: float | None
+    ) -> CallOutcome:
         """POST the request; check the audio and store it before the pipeline caches the answer."""
         response = await self._sender.send(
             httpx.Request(
@@ -128,7 +136,7 @@ class AudioRunner:
                 params=dict(call.query),
                 json=call.body,
                 headers={KEY_HEADER: key.reveal()},
-                extensions={"timeout": self._config.timeout()},
+                extensions={"timeout": self._config.timeout(timeout_s)},
             )
         )
         wav = decode(response.content)
