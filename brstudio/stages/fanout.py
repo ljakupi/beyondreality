@@ -3,7 +3,7 @@
 Two equal requests started together would each reserve budget and each submit before the cache
 could answer the second (#14), so a fan-out sends each distinct request once and hands every
 caller of it the same result. A semaphore per provider keeps the calls in flight within the
-account's `max_concurrent` (models.yaml).
+account's `max_concurrent` (models.yaml, ADR 0021).
 """
 
 import asyncio

@@ -47,6 +47,6 @@ bytes. Media from a fake (no licence) is registered without a maker, as `AssetSt
   audio they came from.
 - Bad / accepted costs: visuals and the edit plan read two artifacts (storyboard for prompts, narration for
   timings). A retimed shot can stretch past the video model's clip limit, which the storyboard gate no longer
-  sees; visuals (#26) or a later gate has to handle it.
+  sees; the visuals gate (#26) escalates such a shot.
 - Revisit when: M5's `stage_runs` (#35) records attempts and their media, or a stage needs to save more than
   one artifact.

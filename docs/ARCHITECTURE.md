@@ -40,7 +40,8 @@ cli ──▶ orchestrator ──▶ stages ────────────
 - Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
   stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
-- `media` holds deterministic measurements our own code takes of files (`media/audio.py`: `peak_dbfs`). It sits in
+- `media` holds deterministic measurements our own code takes of files (`media/audio.py`: `peak_dbfs`;
+  `media/video.py`: `probe_clip`, FFprobe's size, frame rate and length; `media/image.py`: `image_suffix`). It sits in
   the layer with `providers` and `editors`, and imports neither.
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
   The checks themselves may read `config`, `db` and `media`.
@@ -218,6 +219,9 @@ and in this section together.
       ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md)).
     - `combined_alignment()` puts every word on the narration's one timeline, for captions.
     - `FileRef` lives in `contracts/base.py`, shared with the edit plan.
+  - `visuals.py`: `Visuals` 1.0 (stage 8) holds one entry per fitted shot, in screen order: the `keyframe` and
+    `clip` (`FileRef`s), the `keyframe_seed`, the clip length asked for (`requested_s`), and the clip's `spec`
+    (`resolution`, `fps`, `duration_s`) as FFprobe read it. Shot ids are unique.
   - `asset.py`: `AssetRef` 1.0 records one media file. It holds `media` (a `MediaKind`: image, video or audio; it
     isn't called `kind`, because `kind` is the artifact's registry key), a library-relative `path`, `sha256`,
     `duration_s`, `resolution` {width, height}, `fps`, `provider` and `model`.
@@ -452,6 +456,9 @@ hash, cache lookup, budget check, call, ledger, cache write.
     - optional `limits`: clip seconds, output tokens, characters, images per request (`max_images`) and the
       most tokens one image costs (`max_image_tokens`)
     - `priced_at` and the pricing page's `source`
+  - An optional `providers:` section holds account limits per provider: `max_concurrent`, the calls in flight at
+    once across all its models (Higgsfield: 2 until its plan's limit is checked). `registry.max_concurrent(p)`
+    gives 1 for a provider without an entry. Stages that fan out size their semaphores from it.
   - Prices are exact `Decimal`s, and the file is strict: unknown fields, bad units and negative prices fail with
     `where: what` problems.
   - `registry.get(key)` raises `UnknownModelError`, naming the keys that exist.
@@ -847,7 +854,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
      and maker (none for a fake's media). A failed gate registers nothing
      ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md)).
   3. A failed gate gets **one retry** if the stage's `max_attempts` is 2 or more and the gate didn't escalate.
-     The retry's context carries the feedback and the previous artifact. If that also fails, `StageGateError`
+     The retry's context carries the feedback, the previous artifact and the media it made (`previous_media`), so a
+     stage can keep the parts that passed. If that also fails, `StageGateError`
      stops the run and nothing is saved.
      - Running it again makes the same requests, which the response cache answers with the same outputs, so it
        fails the same way at no cost.
@@ -909,6 +917,25 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     re-synthesizes every track at its speed × (narration ÷ storyboard), within the voice's 0.7–1.2; a clipped
     track is taken again with the attempt number as its `seed` (`SpeechRequest.seed`, sent to ElevenLabs only
     when set). Unchanged takes repeat their request, so the cache answers them.
+- **Visuals v0** (`stages/visuals.py`, `stages/visual_checks.py`, `stages/fanout.py`), no prompt template:
+  - every fitted shot (the narration's `shots`, joined to the storyboard's by id) is an image-to-video clip on
+    `higgsfield_video` until tiers arrive (M7)
+  - keyframes first (`higgsfield_image`, 1920×1080, the shot's prompt plus its atmosphere), then clips from them
+    (the shot's prompt plus its camera move). A clip is asked for the fitted length plus a 0.5 s crossfade handle
+    (ADR 0009), in whole seconds within the model's `min_clip_s`/`max_clip_s` (3–15 s)
+  - **fan-out** ([ADR 0021](adr/0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md)): each phase runs in a `TaskGroup` behind the provider's semaphore (`models.yaml`
+    `max_concurrent`, shared by image and video since both are Higgsfield). `fan_out` sends each distinct
+    request once and hands every shot that asked for it the same result, so identical shots make one submit
+    and pay once (the race #14 found in `CallPipeline.run_job`)
+  - `run` reads each clip's spec with FFprobe (`probe_clip`) into the artifact; the media goes to the runner in a
+    `Made`, as `images/kf-<shot>-<sha8>.<png|jpg|webp>` and `video/<shot>-<sha8>.mp4`
+  - **gate** (`find_problems`): every fitted shot has a clip, in order; each clip is 16:9 within
+    `aspect_tolerance`, at least `min_height` (720p, Kling's output) and `min_fps`–`max_fps` (23.9–60), and at
+    least as long as its shot is on screen. A shot longer than the model's longest clip **escalates**, since no
+    retry can make a longer clip: split it in the storyboard. Score: `clips_within_spec`.
+  - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a keyframe with the
+    attempt number as its seed (Higgsfield's video endpoint takes no seed, so a new clip needs a new keyframe).
+    The other shots keep their entries and files from `previous_media`, with no provider call.
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
   13 s). The offline run passes every gate; narration on its retry, since the fake voice reads the 27 words in
   10.8 s at speed 1.0 and in 13.0 s at the corrected 0.831 (the fake honours `speed`), which exercises the retry

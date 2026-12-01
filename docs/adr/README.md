@@ -24,3 +24,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0018](0018-production-records-folder-number-versioned-artifacts-store-layer.md) | Production records: the folder number on the row, versioned artifact files, a store layer | Accepted |
 | [0019](0019-br-run-reuses-the-production-and-skips-saved-stages.md) | `br run` reuses a production by slug and skips stages whose artifact is saved | Accepted |
 | [0020](0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md) | Stages hand media to the runner in `Made`; the narration artifact holds the fitted shots | Accepted |
+| [0021](0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md) | Provider concurrency lives in the registry; fan-outs send each request once | Accepted |
