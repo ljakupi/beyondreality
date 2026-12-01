@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from brstudio.errors import MediaProbeError, MediaToolMissingError
-from brstudio.media.video import parse_clip_probe, probe_clip
+from brstudio.media.video import parse_clip_probe, parse_render_probe, probe_clip, probe_render
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.fakes.media import MediaMaker
 
@@ -67,3 +67,53 @@ async def test_probe_clip_refuses_a_file_that_isnt_video(tmp_path: Path) -> None
 async def test_probe_clip_says_when_ffprobe_is_missing(tmp_path: Path) -> None:
     with pytest.raises(MediaToolMissingError, match="install FFmpeg"):
         await probe_clip(tmp_path / "x.mp4", ffprobe="no-such-ffprobe-here")
+
+
+def _render_json(*, video: bool = True, audio: bool = True, sample_rate: str = "48000") -> bytes:
+    streams: list[dict[str, object]] = []
+    if audio:
+        streams.append({"codec_type": "audio", "codec_name": "aac", "sample_rate": sample_rate})
+    if video:
+        streams.append(
+            {
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": 1920,
+                "height": 1080,
+                "avg_frame_rate": "30/1",
+                "r_frame_rate": "30/1",
+            }
+        )
+    return json.dumps({"streams": streams, "format": {"duration": "5.0"}}).encode()
+
+
+def test_parse_render_probe_reads_picture_sound_and_length() -> None:
+    spec = parse_render_probe(_render_json())
+
+    assert (spec.resolution.width, spec.resolution.height, spec.fps) == (1920, 1080, 30)
+    assert (spec.video_codec, spec.audio_codec, spec.sample_rate_hz) == ("h264", "aac", 48000)
+    assert spec.duration_s == pytest.approx(5.0)
+
+
+@pytest.mark.parametrize(
+    ("data", "problem"),
+    [
+        (_render_json(video=False), "no picture"),
+        (_render_json(audio=False), "no sound"),
+        (_render_json(sample_rate="N/A"), "sample rate"),
+        (b"[]", "JSON object"),
+    ],
+)
+def test_parse_render_probe_refuses_output_without_picture_and_sound(
+    data: bytes, problem: str
+) -> None:
+    with pytest.raises(ValueError, match=problem):
+        parse_render_probe(data)
+
+
+@pytest.mark.integration
+async def test_probe_render_refuses_a_clip_without_sound(tmp_path: Path) -> None:
+    clip = await MediaMaker(ResponseCache(tmp_path / "_cache")).clip(1.0)
+
+    with pytest.raises(MediaProbeError, match="no sound"):
+        await probe_render(clip.path)
