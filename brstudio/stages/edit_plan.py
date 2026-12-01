@@ -8,9 +8,10 @@ after its outgoing clip (`edit_checks`). A plan that fails is a bug in the compi
 library, not something a retry fixes, so the gate raises EditPlanError and the run stops.
 """
 
+import asyncio
 from pathlib import Path
 
-from brstudio.contracts.edit_plan import EditPlan, LutFile
+from brstudio.contracts.edit_plan import EditPlan, LutFile, TransitionType
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.music import Music
 from brstudio.contracts.narration import Narration
@@ -61,7 +62,11 @@ async def run(ctx: StageContext, inputs: EditSources) -> EditPlan:
     ctx.log.info(
         "edit_plan.compiled",
         clips=len(plan.tracks.v1),
-        crossfades=sum(1 for c in plan.tracks.v1 if c.transition_out is not None),
+        crossfades=sum(
+            1
+            for c in plan.tracks.v1
+            if c.transition_out is not None and c.transition_out.type is TransitionType.CROSSFADE
+        ),
         duration_s=round(plan.duration_s, 2),
     )
     return plan
@@ -74,7 +79,10 @@ async def gate(ctx: StageContext, artifact: EditPlan) -> GateResult:
     if not schema.passed:
         raise EditPlanError(schema.feedback)
     lengths = {s.clip.path: s.spec.duration_s for s in ctx.upstream.require(Visuals).shots}
-    problems = find_problems(artifact, ctx.production.folder, REPO_ROOT, lengths)
+    # Hashing every clip and audio file reads a lot: off the event loop.
+    problems = await asyncio.to_thread(
+        find_problems, artifact, ctx.production.folder, REPO_ROOT, lengths
+    )
     if problems:
         raise EditPlanError(problems)
     return GateResult(

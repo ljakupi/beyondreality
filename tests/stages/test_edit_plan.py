@@ -177,3 +177,28 @@ async def test_edit_plan_gate_fails_loudly_on_a_plan_that_breaks_its_schema(
 
     with pytest.raises(EditPlanError, match="schema:"):
         await edit_plan.gate(ctx, broken)
+
+
+async def test_edit_plan_gate_fails_a_clip_that_runs_past_the_end_of_its_file(
+    make_context: MakeContext, tmp_path: Path
+) -> None:
+    ctx = _context(make_context, tmp_path)
+    plan = await _plan(ctx)
+    first = plan.tracks.v1[0]  # sh1 cuts straight to sh2, so only the length check applies
+    visuals = ctx.upstream.require(Visuals)
+    shots = tuple(
+        s.model_copy(update={"spec": s.spec.model_copy(update={"duration_s": first.out_s - 0.5})})
+        if s.id == "sh1"
+        else s
+        for s in visuals.shots
+    )
+    shorter = replace(
+        ctx, upstream=ctx.upstream.adding(visuals.model_copy(update={"shots": shots}))
+    )
+
+    with pytest.raises(
+        EditPlanError, match=r"clip 'sh1' ends at out_s .* past the end of"
+    ) as caught:
+        await edit_plan.gate(shorter, plan)
+
+    assert len(caught.value.problems) == 1

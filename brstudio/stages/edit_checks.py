@@ -15,6 +15,7 @@ from brstudio.contracts.edit_plan import EditPlan, TransitionType
 from brstudio.errors import LibraryError
 from brstudio.hashing import sha256_file
 from brstudio.library import safe_relative_path
+from brstudio.stages.visual_checks import LENGTH_TOLERANCE_S
 
 
 def find_problems(
@@ -30,7 +31,7 @@ def find_problems(
     lut_ref = FileRef(path=lut.path, sha256=lut.sha256)
     if (problem := file_problem(repo_root, "the LUT", lut_ref)) is not None:
         problems.append(problem)
-    problems.extend(handle_problems(plan, source_lengths))
+    problems.extend(source_problems(plan, source_lengths))
     return tuple(problems)
 
 
@@ -66,17 +67,23 @@ def file_problem(root: Path, label: str, ref: FileRef) -> str | None:
     return None
 
 
-def handle_problems(plan: EditPlan, source_lengths: Mapping[str, float]) -> list[str]:
-    """Each crossfade whose outgoing clip has less than half the crossfade of source after
-    `out_s`. `source_lengths` maps each clip file's path to its length in seconds."""
+def source_problems(plan: EditPlan, source_lengths: Mapping[str, float]) -> list[str]:
+    """Each clip that runs past the end of its file, and each crossfade whose outgoing clip has
+    less than half the crossfade of source after `out_s`. `source_lengths` maps each clip
+    file's path to its length in seconds, as visuals measured it."""
     problems = []
     for clip in plan.tracks.v1:
-        transition = clip.transition_out
-        if transition is None or transition.type is not TransitionType.CROSSFADE:
-            continue
         length = source_lengths.get(clip.asset.path)
         if length is None:
             problems.append(f"clip {clip.id!r}: {clip.asset.path} isn't a clip visuals made")
+            continue
+        if clip.out_s > length + LENGTH_TOLERANCE_S:
+            problems.append(
+                f"clip {clip.id!r} ends at out_s {clip.out_s:g} s, past the end of "
+                f"{clip.asset.path} ({length:g} s long)"
+            )
+        transition = clip.transition_out
+        if transition is None or transition.type is not TransitionType.CROSSFADE:
             continue
         needed, after = transition.duration_s / 2, length - clip.out_s
         if after < needed - TIME_TOLERANCE_S:

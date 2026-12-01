@@ -36,6 +36,7 @@ from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import CameraMove, Storyboard
 from brstudio.contracts.visuals import ShotVisual, Visuals
 from brstudio.errors import StageInputError
+from brstudio.stages.visual_checks import LENGTH_TOLERANCE_S
 from brstudio.stages.visuals import HANDLE_S
 
 # The master's frame (IMPLEMENTATION_PLAN: "edit_plan defaults to 1920x1080 at 30 fps").
@@ -126,8 +127,9 @@ def _visual(clips_by_id: Mapping[str, ShotVisual], shot: ShotTiming) -> ShotVisu
 
 
 def _require_body(shot: ShotTiming, visual: ShotVisual, in_s: float) -> None:
-    """Refuse a clip whose source can't cover the shot's time on screen from `in_s`."""
-    if in_s + shot.duration_s > visual.spec.duration_s + TIME_TOLERANCE_S:
+    """Refuse a clip whose source can't cover the shot's time on screen from `in_s`, with
+    gate 8's tolerance, so a clip visuals passed is always usable."""
+    if in_s + shot.duration_s > visual.spec.duration_s + LENGTH_TOLERANCE_S:
         raise StageInputError(
             f"clip {shot.id!r} is {visual.spec.duration_s:g} s long, too short for its "
             f"{shot.duration_s:g} s on screen from {in_s:g} s into it"
@@ -149,7 +151,7 @@ def _transition_out(
             return Transition(type=TransitionType.DIP_TO_BLACK, duration_s=END_FADE_S)
         return None
     following, half = shots[n + 1], CROSSFADE_S / 2
-    if scene_of.get(shot.id) == scene_of.get(following.id):
+    if _scene(scene_of, shot) == _scene(scene_of, following):
         return None
     fits = (
         shot.duration_s > CROSSFADE_S
@@ -160,14 +162,20 @@ def _transition_out(
     return Transition(type=TransitionType.CROSSFADE, duration_s=CROSSFADE_S) if fits else None
 
 
+def _scene(scene_of: Mapping[str, str], shot: ShotTiming) -> str:
+    scene = scene_of.get(shot.id)
+    if scene is None:
+        raise StageInputError(f"shot {shot.id!r} isn't in the storyboard")
+    return scene
+
+
 def narration_clips(narration: Narration) -> tuple[NarrationClip, ...]:
     """Each narration track where it plays, with its alignment file."""
     clips = []
     for track in narration.tracks:
         if track.alignment_file is None:
             raise StageInputError(
-                f"narration track {track.id!r} has no alignment file; the narration predates "
-                "them (narration 1.1), so run the production again under a new slug"
+                f"narration track {track.id!r} names no alignment file, which the edit plan needs"
             )
         clips.append(
             NarrationClip(
@@ -210,7 +218,6 @@ def chapters(script: Script, narration: Narration) -> tuple[ChapterMarker, ...]:
 def _required_file(narration: Narration) -> FileRef:
     if narration.alignment_file is None:
         raise StageInputError(
-            "the narration has no alignment file for captions; it predates them (narration "
-            "1.1), so run the production again under a new slug"
+            "the narration names no alignment file for the whole narration, which captions need"
         )
     return narration.alignment_file

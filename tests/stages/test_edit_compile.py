@@ -113,7 +113,7 @@ def test_compile_edit_plan_refuses_a_narration_without_alignment_files() -> None
     tracks = (track, *SOURCES.narration.tracks[1:])
     sources = replace(SOURCES, narration=SOURCES.narration.model_copy(update={"tracks": tracks}))
 
-    with pytest.raises(StageInputError, match="track 'hook' has no alignment file"):
+    with pytest.raises(StageInputError, match="track 'hook' names no alignment file"):
         compile_edit_plan(sources)
 
 
@@ -143,3 +143,20 @@ def test_compile_edit_plan_records_the_master_format_the_look_and_one_master_exp
     assert (plan.production.fps, plan.production.resolution.width) == (30.0, 1920)
     assert (plan.brand.lut, plan.brand.loudness_lufs) == (SOURCES.lut, -14.0)
     assert [(e.name, e.is_full) for e in plan.exports] == [("master", True)]
+
+
+def test_compile_edit_plan_accepts_a_clip_within_gate_8s_length_tolerance() -> None:
+    sh1 = SOURCES.narration.shots[0]
+
+    plan = compile_edit_plan(_with_clip_length("sh1", sh1.duration_s - 0.0005))
+
+    assert plan.tracks.v1[0].id == "sh1"
+
+
+def test_compile_edit_plan_refuses_a_shot_the_storyboard_doesnt_have() -> None:
+    scenes = SOURCES.storyboard.scenes
+    first = scenes[0].model_copy(update={"shots": scenes[0].shots[:1]})  # drops sh2
+    board = SOURCES.storyboard.model_copy(update={"scenes": (first, *scenes[1:])})
+
+    with pytest.raises(StageInputError, match="shot 'sh2' isn't in the storyboard"):
+        compile_edit_plan(replace(SOURCES, storyboard=board))
