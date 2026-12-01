@@ -311,8 +311,8 @@ async def _status_report(
     if production is None:
         return None
     artifacts = await ArtifactStore(session, library_root).list(production)
-    assets = await AssetStore(session, library_root).list(production)
-    return _StatusReport(production, artifacts, len(assets))
+    assets = await AssetStore(session, library_root).count(production)
+    return _StatusReport(production, artifacts, assets)
 
 
 def _status_lines(report: _StatusReport, library_root: Path) -> list[str]:

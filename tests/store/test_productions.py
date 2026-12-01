@@ -133,3 +133,29 @@ async def test_create_production_removes_the_folder_when_the_rows_fail(
 
     assert [p for p in tmp_path.iterdir() if not p.name.startswith(".")] == []
     assert (await db_session.scalars(select(Production))).all() == []
+
+
+@pytest.mark.parametrize("slug", ["../escape", "a/b", "/abs"])
+def test_production_folder_refuses_a_row_with_a_bad_slug(tmp_path: Path, slug: str) -> None:
+    production = Production(slug=slug, title="Bad", target_minutes=1.0, folder_number=1)
+
+    with pytest.raises(LibraryError, match="slug"):
+        production_folder(tmp_path, production)
+
+
+@pytest.mark.integration
+async def test_create_production_reports_a_slug_taken_at_commit_as_already_existing(
+    db_session: AsyncSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_session.add(Production(slug="rings", title="Rings", target_minutes=1.0))
+    await db_session.flush()
+
+    async def not_found(session: AsyncSession, slug: str) -> None:
+        return None  # another `br new` committed the slug after our check
+
+    monkeypatch.setattr("brstudio.store.productions.find_production", not_found)
+
+    with pytest.raises(LibraryError, match="already exists"):
+        await create_production(db_session, tmp_path, NewProduction("Rings", 1.5, slug="rings"))
+
+    assert [p for p in tmp_path.iterdir() if not p.name.startswith(".")] == []

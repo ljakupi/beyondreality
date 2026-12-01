@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from brstudio.db.models import Idea, IdeaStatus, Pillar, Production
@@ -38,7 +39,9 @@ def production_folder(library_root: Path, production: Production) -> Path:
     """Where a production's files are: `library_root/NNNN-<slug>/`, from its row."""
     if production.folder_number is None:
         raise LibraryError(f"production {production.slug!r} has no library folder")
-    return library_root / numbered_folder_name(production.folder_number, production.slug)
+    # The slug column has no CHECK, so a row's slug is checked before it becomes a path.
+    slug = check_slug(production.slug)
+    return library_root / numbered_folder_name(production.folder_number, slug)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,9 +81,19 @@ async def create_production(
         )
         session.add(production)
         await session.commit()
-    except BaseException:
+    except BaseException as error:
         await session.rollback()
         shutil.rmtree(folder, ignore_errors=True)
+        if _violates(error, "uq_productions_slug"):  # another run took the slug after our check
+            raise LibraryError(f"a production with slug {slug!r} already exists") from error
         raise
     get_logger().info("production.created", production_id=production.id, folder=str(folder))
     return production
+
+
+def _violates(error: BaseException, constraint: str) -> bool:
+    """Whether `error` is the database refusing a row because of `constraint`."""
+    if not isinstance(error, IntegrityError):
+        return False
+    diag = getattr(error.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == constraint

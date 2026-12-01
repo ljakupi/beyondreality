@@ -61,5 +61,10 @@ stores need the database, the library folders, the contracts, and the provider t
     numbered folder, and that number is skipped from then on.
   - An artifact file written by a save whose transaction then rolled back stays on disk until the next save of
     that version overwrites it.
+  - Likewise, an asset link made by a `register()` whose transaction then rolled back stays in the folder.
+    Registering the same bytes at that name again reuses it, as a rerun served from the cache does. Different
+    bytes at that name are refused until someone removes the link by hand.
+  - If a commit fails ambiguously (the connection drops after the server committed), `create_production()`
+    removes the folder even though the row survives. `br status` then shows a folder that doesn't exist.
   - Old artifact versions pile up in the folder. They're small JSON files.
 - Revisit when: the library moves to external storage (ADR 0012), or more than one machine creates productions.

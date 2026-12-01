@@ -198,3 +198,13 @@ async def test_asset_store_register_tells_the_media_kind_from_length_and_size(
     asset = await _store(db_session, library_root).register(production, media, name)
 
     assert (asset.kind, asset.duration_s, asset.width) == (kind, duration_s, width)
+
+
+async def test_asset_store_count_counts_the_production_assets(
+    db_session: AsyncSession, library_root: Path, production: Production
+) -> None:
+    store = _store(db_session, library_root)
+    for name in ("images/a.png", "images/b.png"):
+        await store.register(production, _media(library_root, name.encode()), name, HIGGSFIELD)
+
+    assert await store.count(production) == 2

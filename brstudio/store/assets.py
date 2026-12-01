@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from brstudio.db.models import Asset, JsonObject, MediaKind, Production, ProviderName
@@ -83,6 +83,13 @@ class AssetStore:
             select(Asset).where(Asset.production_id == production.id).order_by(Asset.path)
         )
         return rows.all()
+
+    async def count(self, production: Production) -> int:
+        """How many assets the production has."""
+        total = await self._session.scalar(
+            select(func.count()).select_from(Asset).where(Asset.production_id == production.id)
+        )
+        return total or 0
 
     async def _insert(
         self,
