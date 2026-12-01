@@ -91,6 +91,31 @@ async def create_production(
     return production
 
 
+async def find_or_create_production(
+    session: AsyncSession, library_root: Path, new: NewProduction
+) -> tuple[Production, bool]:
+    """The production `new` names, created if it doesn't exist; True when it was just created.
+
+    `br run` calls this, so running the same topic again picks up its production (ADR 0019).
+    A slug that already belongs to another topic or length is refused rather than reused.
+    """
+    slug = check_slug(new.slug) if new.slug is not None else slugify(new.title)
+    existing = await find_production(session, slug)
+    if existing is None:
+        return await create_production(session, library_root, new), True
+    if existing.title != new.title:
+        raise LibraryError(
+            f"production {slug!r} is about {existing.title!r}; give this topic another --slug"
+        )
+    if existing.target_minutes != new.target_minutes:
+        raise LibraryError(
+            f"production {slug!r} is {existing.target_minutes:g} minutes, not "
+            f"{new.target_minutes:g}; run it with --minutes {existing.target_minutes:g} "
+            "or give another --slug"
+        )
+    return existing, False
+
+
 def _violates(error: BaseException, constraint: str) -> bool:
     """Whether `error` is the database refusing a row because of `constraint`."""
     if not isinstance(error, IntegrityError):

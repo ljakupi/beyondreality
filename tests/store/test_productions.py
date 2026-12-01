@@ -11,6 +11,7 @@ from brstudio.library import PRODUCTION_SUBFOLDERS
 from brstudio.store.productions import (
     NewProduction,
     create_production,
+    find_or_create_production,
     production_folder,
     slugify,
 )
@@ -159,3 +160,52 @@ async def test_create_production_reports_a_slug_taken_at_commit_as_already_exist
         await create_production(db_session, tmp_path, NewProduction("Rings", 1.5, slug="rings"))
 
     assert [p for p in tmp_path.iterdir() if not p.name.startswith(".")] == []
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_creates_one_for_a_new_topic(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production, created = await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5)
+    )
+
+    assert (production.slug, production.folder_number, created) == (
+        "what-if-earth-had-rings",
+        1,
+        True,
+    )
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_reuses_the_production_of_the_same_topic(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    first = await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5))
+
+    again, created = await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5)
+    )
+
+    assert (again.id, created) == (first.id, False)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("new", "problem"),
+    [
+        pytest.param(NewProduction(RINGS, 2.0), "1.5 minutes, not 2", id="other-length"),
+        pytest.param(
+            NewProduction("Rings of Earth", 1.5, slug="what-if-earth-had-rings"),
+            "is about 'What if Earth had rings'",
+            id="other-topic",
+        ),
+    ],
+)
+async def test_find_or_create_production_refuses_a_slug_taken_by_another_request(
+    db_session: AsyncSession, tmp_path: Path, new: NewProduction, problem: str
+) -> None:
+    await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5))
+
+    with pytest.raises(LibraryError, match=problem):
+        await find_or_create_production(db_session, tmp_path, new)
