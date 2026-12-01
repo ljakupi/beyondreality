@@ -210,7 +210,7 @@ and in this section together.
       `TIME_TOLERANCE_S`, since the audio's duration is measured separately). A line's words are consecutive.
     - Provider adapters tidy raw alignments to meet these rules.
     - `line_spans` maps each line to its (start, end).
-  - `narration.py`: `Narration` 1.0 (stage 7) holds the `voice_id`, the `tracks` and the fitted `shots`.
+  - `narration.py`: `Narration` 1.1 (stage 7) holds the `voice_id`, the `tracks` and the fitted `shots`.
     - A track is one spoken part (`hook`, or a chapter id): its `audio` (a `FileRef`, path and SHA-256), `at_s`,
       `peak_dbfs`, the take's `speed` and `seed`, the aligner's `alignment_loss`, and its own `Alignment` (word
       times from the track's start). Its length is its alignment's `duration_s`.
@@ -219,6 +219,10 @@ and in this section together.
       to the narration's end. The storyboard stays the plan
       ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md)).
     - `combined_alignment()` puts every word on the narration's one timeline, for captions.
+    - 1.1 adds `alignment_file` (a nullable `FileRef`) to each track and to the narration: the track's
+      `Alignment`, and the combined one, as JSON files of their own, which the edit plan names
+      ([ADR 0023](adr/0023-narration-writes-alignment-files-handed-to-the-runner.md)). A 1.0 narration no
+      longer loads, so its production needs a new slug.
     - `FileRef` lives in `contracts/base.py`, shared with the edit plan.
   - `visuals.py`: `Visuals` 1.0 (stage 8) holds one entry per fitted shot, in screen order: the `keyframe` and
     `clip` (`FileRef`s), the `keyframe_seed`, the clip length asked for (`requested_s`), and the clip's `spec`
@@ -829,13 +833,14 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - `run(ctx, inputs)` makes the artifact through `ctx.providers` only
   - `gate(ctx, artifact)` returns a `GateResult`
 - **`StageContext`** carries:
-  - the production's brief (id, slug, title, target minutes)
+  - the production's brief (id, slug, title, target minutes, and its library `folder`, which a gate may read)
   - the `Providers`, the brand bible and the model registry (for limits such as clip lengths)
   - the stage's `gates.yaml` entry
   - `upstream`: the earlier stages' artifacts, so a gate can check against them
   - the attempt number and, on a retry, the last gate's feedback and the `previous` attempt's artifact
   - `offline`: whether the providers are the fakes, whose media has no licence (from settings, through `RunSetup`;
     [ADR 0022](adr/0022-music-gate-checks-the-beds-terms-and-lets-fakes-through-offline.md))
+  - `brand_dir`: the brand bible's folder, which the files it names (such as the LUT) are relative to
 
   It holds no database session, so a stage can't write state.
 - **Gates in M3 are stubs or deterministic.**
@@ -859,8 +864,12 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   2. Otherwise it runs `inputs → run → gate`. On a pass it saves the artifact through `ArtifactStore` and
      commits. A stage that makes media returns `Made(artifact, media)`: each `NamedMedia` (library name,
      `GeneratedMedia`, model key) is registered through `AssetStore` in the same transaction, with its licence
-     and maker (none for a fake's media). A failed gate registers nothing
-     ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md)).
+     and maker (none for a fake's media). Files a stage derived (`Made.files`, `DerivedFile`: a library name and
+     bytes, such as an alignment as JSON) are written into the production folder just before that transaction
+     (`store/derived.place_derived`: atomic, never replacing other bytes, no `assets` row; the artifact names
+     them by path and hash). A failed gate registers and writes nothing
+     ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md),
+     [ADR 0023](adr/0023-narration-writes-alignment-files-handed-to-the-runner.md)).
   3. A failed gate gets **one retry** if the stage's `max_attempts` is 2 or more and the gate didn't escalate.
      The retry's context carries the feedback, the previous artifact and the media it made (`previous_media`), so a
      stage can keep the parts that passed. If that also fails, `StageGateError`
@@ -908,7 +917,9 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - `assign_lines` gives each aligned word its script line by finding the words in the lines' text in order
     (ignoring case), so the aligner's word splitting doesn't matter
   - measures each track's peak (`media/audio.py`: `peak_dbfs` reads PCM WAV samples with the standard library)
-  - the media go to the runner in a `Made`, named `audio/narration-<part>-<sha8>.wav`
+  - the media go to the runner in a `Made`, named `audio/narration-<part>-<sha8>.wav`, with each track's
+    alignment and the combined one as derived files, `audio/align-<part>-<sha8>.json` and
+    `audio/align-full-<sha8>.json` ([ADR 0023](adr/0023-narration-writes-alignment-files-handed-to-the-runner.md))
   - **retime** (pure): a piecewise-linear warp of the storyboard's planned timeline onto the real one. Each shot
     that starts a new line is pinned to when that line is first heard; shots between two pins share the time in
     their planned proportions; the first shot starts at 0 s and the last ends with the narration. A pin that
@@ -968,6 +979,26 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - **retry** (L3, `max_attempts: 2`): a short bed is asked for again longer, by what it lacked plus the tail; a bed
     out of range is asked to sit softer or louder (a new prompt, so the cache doesn't answer with the same file).
     Otherwise the take repeats its level.
+- **Edit plan** (`stages/edit_plan.py`, `stages/edit_compile.py`, `stages/edit_checks.py`), no model (red line 7):
+  - `compile_edit_plan` is pure: the same inputs make the same plan byte for byte (golden test against
+    `tests/fixtures/edit_plan/rings.edit_plan.json`, compiled from artifacts the fake stages made)
+  - **picture**: one clip per fitted shot, at the narration's `at_s`, `motion: static` (the clip carries its camera
+    move). Transitions sit on the cut (ADR 0009): a 0.5 s crossfade where the storyboard changes scene, a straight
+    cut within a scene, and a 1 s dip to black at the end. A crossfade's incoming clip starts 0.25 s into its
+    source. Where either clip lacks the source for a crossfade (visuals leaves a 0.5 s handle), the cut stays
+    straight. A clip too short for its shot is a `StageInputError`.
+  - **sound**: each narration track with its alignment file; each music bed trimmed to the film and ducked 12 dB;
+    no SFX yet
+  - **titles** wait for #49, but captions are set: the whole narration's alignment as source, an SRT sidecar,
+    not burned in
+  - **chapters**: "Intro" at 0 s, then each script chapter where its track starts. One export: the full 16:9
+    master, 1920×1080 at 30 fps
+  - the brand's LUT is recorded relative to the repository root with its hash (`lut_file`; a LUT outside the
+    repository or missing is a `StageInputError`), with the brand bible's loudness target
+  - **gate 10** (L3, `max_attempts: 1`) re-checks the schema; every file the plan names exists with its hash (the
+    clips, narration audio and alignments and music in the production folder, the LUT in the repository); and
+    each crossfade's outgoing clip has half the crossfade of source after `out_s`, against the length visuals
+    measured. Any problem raises `EditPlanError` naming the file or clip, and the run stops: it's a bug.
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
   13 s). The offline run passes every gate; narration on its retry, since the fake voice reads the 27 words in
   10.8 s at speed 1.0 and in 13.0 s at the corrected 0.831 (the fake honours `speed`), which exercises the retry

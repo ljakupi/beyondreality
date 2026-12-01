@@ -20,8 +20,8 @@ def _with(path: str, value: Any) -> dict[str, Any]:
     return with_value(VALID, path, value)
 
 
-def test_narration_schema_version_is_1_0() -> None:
-    assert schema_version_of(Narration) == "1.0"
+def test_narration_schema_version_is_1_1() -> None:
+    assert schema_version_of(Narration) == "1.1"
 
 
 def test_narration_lasts_until_its_last_track_ends() -> None:

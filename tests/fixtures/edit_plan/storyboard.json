@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "scenes": [
+    {
+      "id": "sc1",
+      "description": "The hook: a ringed Earth from space.",
+      "shots": [
+        {
+          "id": "sh1",
+          "line_ids": [
+            "h1"
+          ],
+          "duration_s": 3.0,
+          "prompt": "Earth seen from orbit with a thin bright ring, golden hour",
+          "negative_prompt": "text, watermark",
+          "camera_move": "orbit",
+          "atmosphere": "Calm, awe, warm rim light",
+          "tier": "hero"
+        },
+        {
+          "id": "sh2",
+          "line_ids": [
+            "h1",
+            "ch1-l1"
+          ],
+          "duration_s": 3.0,
+          "prompt": "Close on the ring's edge, ice glittering against black space",
+          "negative_prompt": null,
+          "camera_move": "push_in",
+          "atmosphere": "Calm, awe, warm rim light",
+          "tier": "motion"
+        }
+      ]
+    },
+    {
+      "id": "sc2",
+      "description": "What the rings are made of.",
+      "shots": [
+        {
+          "id": "sh3",
+          "line_ids": [
+            "ch1-l1",
+            "ch1-l2"
+          ],
+          "duration_s": 4.0,
+          "prompt": "Chunks of water ice and grey rock tumbling slowly in sunlight",
+          "negative_prompt": "text, watermark",
+          "camera_move": "static",
+          "atmosphere": "Quiet, cold, crisp light",
+          "tier": "still"
+        }
+      ]
+    },
+    {
+      "id": "sc3",
+      "description": "Our night sky with a ring across it.",
+      "shots": [
+        {
+          "id": "sh4",
+          "line_ids": [
+            "ch2-l1"
+          ],
+          "duration_s": 3.0,
+          "prompt": "A night landscape lit by a glowing arc spanning the whole sky",
+          "negative_prompt": "text, watermark",
+          "camera_move": "tilt_up",
+          "atmosphere": "Silver light, still night",
+          "tier": "motion"
+        }
+      ]
+    }
+  ]
+}

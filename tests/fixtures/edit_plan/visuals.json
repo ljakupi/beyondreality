@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "shots": [
+    {
+      "id": "sh1",
+      "keyframe": {
+        "path": "images/kf-sh1-7644713d.png",
+        "sha256": "7644713d67ae713674ec112dcb4ff8d76e9f114f64a4aa4393c5e47e0d28bd51"
+      },
+      "keyframe_seed": null,
+      "clip": {
+        "path": "video/sh1-c11915c4.mp4",
+        "sha256": "c11915c449a01a847b4e8a73dc25a5acca60a3ee3523dbc69dbcc5ab25be2b7e"
+      },
+      "requested_s": 5.0,
+      "spec": {
+        "resolution": {
+          "width": 1920,
+          "height": 1080
+        },
+        "fps": 30.0,
+        "duration_s": 5.0
+      }
+    },
+    {
+      "id": "sh2",
+      "keyframe": {
+        "path": "images/kf-sh2-dc237b70.png",
+        "sha256": "dc237b701631e4e128afe1d5bcc7d6d607ab71f95f7124935215208abe571ee3"
+      },
+      "keyframe_seed": null,
+      "clip": {
+        "path": "video/sh2-bf1a7f69.mp4",
+        "sha256": "bf1a7f69833022c00fbe2f08d113f4472cddf2cef519a0eb3eb8c3792edd8910"
+      },
+      "requested_s": 4.0,
+      "spec": {
+        "resolution": {
+          "width": 1920,
+          "height": 1080
+        },
+        "fps": 30.0,
+        "duration_s": 4.0
+      }
+    },
+    {
+      "id": "sh3",
+      "keyframe": {
+        "path": "images/kf-sh3-23d7185c.png",
+        "sha256": "23d7185c9986f6ef9d4d37f974fc8e8624f44f884528af32fd6a60da092dd0c8"
+      },
+      "keyframe_seed": null,
+      "clip": {
+        "path": "video/sh3-c11915c4.mp4",
+        "sha256": "c11915c449a01a847b4e8a73dc25a5acca60a3ee3523dbc69dbcc5ab25be2b7e"
+      },
+      "requested_s": 5.0,
+      "spec": {
+        "resolution": {
+          "width": 1920,
+          "height": 1080
+        },
+        "fps": 30.0,
+        "duration_s": 5.0
+      }
+    },
+    {
+      "id": "sh4",
+      "keyframe": {
+        "path": "images/kf-sh4-3433be77.png",
+        "sha256": "3433be77172b9b1bb402c3014838b3e497dd317e8035d14dff088576350ddba5"
+      },
+      "keyframe_seed": null,
+      "clip": {
+        "path": "video/sh4-d2429691.mp4",
+        "sha256": "d24296913c298a6313211f123bd363800bb007d1f1117bf660489724053241b4"
+      },
+      "requested_s": 3.0,
+      "spec": {
+        "resolution": {
+          "width": 1920,
+          "height": 1080
+        },
+        "fps": 30.0,
+        "duration_s": 3.0
+      }
+    }
+  ]
+}

@@ -123,6 +123,17 @@
         "alignment": {
           "$ref": "#/$defs/Alignment",
           "description": "Every word with its line id, in seconds from the start of this track."
+        },
+        "alignment_file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "This track's alignment as an Alignment JSON file; null if none was written."
         }
       },
       "required": [
@@ -133,7 +144,8 @@
         "speed",
         "seed",
         "alignment_loss",
-        "alignment"
+        "alignment",
+        "alignment_file"
       ],
       "title": "NarrationTrack",
       "type": "object"
@@ -212,8 +224,8 @@
   "description": "A production's narration: its tracks end to end, and its shots fitted to them.",
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "description": "Version of this contract. Always \"1.0\".",
+      "const": "1.1",
+      "description": "Version of this contract. Always \"1.1\".",
       "title": "Schema Version",
       "type": "string"
     },
@@ -240,13 +252,25 @@
       "minItems": 1,
       "title": "Shots",
       "type": "array"
+    },
+    "alignment_file": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FileRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The whole narration's alignment (combined_alignment) as an Alignment JSON file, for captions; null if none was written."
     }
   },
   "required": [
     "schema_version",
     "voice_id",
     "tracks",
-    "shots"
+    "shots",
+    "alignment_file"
   ],
   "title": "Narration",
   "type": "object"

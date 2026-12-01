@@ -71,3 +71,11 @@ stages:
       # ducks the bed under the narration and the master is normalized to the brand bible's target.
       min_lufs: -30
       max_lufs: -8
+
+  # Stage 10. No model writes the plan (red line 7): a pure compiler does. The gate re-checks the
+  # schema, every file the plan names against its hash (media and alignments in the production
+  # folder, the LUT in the repository) and each crossfade's source after its outgoing clip
+  # (ADR 0009). A failure is a bug, so it raises and stops the run instead of retrying.
+  edit_plan:
+    autonomy: L3
+    max_attempts: 1

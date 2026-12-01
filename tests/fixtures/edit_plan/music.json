@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "beds": [
+    {
+      "id": "bed",
+      "audio": {
+        "path": "audio/music-bed-973d8f07.wav",
+        "sha256": "973d8f0799c4cf80380450c5067305e12dc5f91fb3ce67d3f0d0b070c085e6c1"
+      },
+      "at_s": 0.0,
+      "duration_s": 15.0,
+      "requested_s": 15.0,
+      "prompt": "Instrumental underscore for a science documentary titled \"What if Earth had rings\". Cinematic and full of\nwonder: slow evolving synth pads, soft sustained strings and a gentle low pulse, around 70 BPM.\nIt plays under a narrator's voice the whole time, so keep it understated and leave the\nmidrange clear: no vocals, no lead melody, no drums, no sudden drops, builds or stops.\nHold a steady, moderate level from start to finish.",
+      "loudness": {
+        "integrated_lufs": -21.85,
+        "true_peak_dbtp": -18.06
+      },
+      "licence": null
+    }
+  ]
+}

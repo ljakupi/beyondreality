@@ -118,6 +118,14 @@ class StageGateError(BrStudioError):
         self.escalate = escalate
 
 
+class EditPlanError(BrStudioError):
+    """Gate 10 found an edit plan its editor can't use. It's a bug, so it stops the run."""
+
+    def __init__(self, problems: tuple[str, ...]) -> None:
+        super().__init__(f"the edit plan is broken (a bug): {'; '.join(problems)}")
+        self.problems = problems
+
+
 class PromptError(BrStudioError):
     """A prompt template can't be found, its front matter is wrong, or it was given bad inputs."""
 

@@ -2,9 +2,10 @@
 
 A stage whose artifact the production already has is skipped, and the saved artifact is passed
 on, so running a production again makes no new provider calls for the stages it finished
-(ADR 0019). Media a stage made (`Made`) is registered as assets in the transaction that
-saves its artifact. A failed gate gets one retry with its feedback, if the stage's `max_attempts`
-allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5 (#35-#37).
+(ADR 0019). Media a stage made (`Made`) is registered as assets, and the files it derived are
+written, when its artifact is saved. A failed gate gets one retry with its feedback, if the
+stage's `max_attempts` allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5
+(#35-#37).
 """
 
 from collections.abc import Sequence
@@ -24,6 +25,8 @@ from brstudio.providers.base import Providers
 from brstudio.stages.base import Attempt, NamedMedia, ProductionBrief, StageContext, Upstream
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.assets import AssetStore, MadeBy
+from brstudio.store.derived import place_derived
+from brstudio.store.productions import production_folder
 
 # The most attempts a stage gets until M5 brings full retry budgets (#37): one retry.
 MAX_ATTEMPTS_UNTIL_M5 = 2
@@ -63,6 +66,7 @@ class RunSetup:
     """What a run's stages work with: the database, the library, providers and config.
 
     `offline` says the providers are the fakes, so the media they make has no licence.
+    `brand_dir` is the brand bible's folder, which the files it names are relative to.
     """
 
     sessions: async_sessionmaker[AsyncSession]
@@ -72,6 +76,7 @@ class RunSetup:
     gates: GatesConfig
     registry: ModelRegistry
     offline: bool = False
+    brand_dir: Path = Path("brand")
 
 
 class StageRunner:
@@ -140,6 +145,7 @@ class StageRunner:
             slug=production.slug,
             title=production.title,
             target_minutes=production.target_minutes,
+            folder=production_folder(self._setup.library_root, production),
         )
         return StageContext(
             production=brief,
@@ -150,6 +156,7 @@ class StageRunner:
             registry=self._setup.registry,
             upstream=upstream,
             offline=self._setup.offline,
+            brand_dir=self._setup.brand_dir,
         )
 
     async def _saved(
@@ -164,7 +171,12 @@ class StageRunner:
             return store.load(production, record, model), record
 
     async def _save(self, production: Production, attempt: Attempt) -> ArtifactRecord:
-        """Save the artifact and register the media it names, in one transaction."""
+        """Save the artifact with the media it names and the files derived from it, in one
+        transaction. Derived files are written just before it: a failed save can leave one
+        behind, which a later save of the same bytes accepts."""
+        folder = production_folder(self._setup.library_root, production)
+        for derived in attempt.files:
+            place_derived(folder, derived.name, derived.data)
         async with self._setup.sessions() as session:
             assets = AssetStore(session, self._setup.library_root)
             for named in attempt.media:

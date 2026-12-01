@@ -6,6 +6,8 @@ storyboard's shots are retimed to them (`retime`). The gate is deterministic: no
 (its peak keeps `min_headroom_db` below full scale) and the narration runs within
 `duration_tolerance` of the storyboard. A retry re-synthesizes what failed: every track at a
 speed scaled toward the storyboard's length, and a clipped track as another take (a new seed).
+Each track's alignment, and the whole narration's, are also written as Alignment JSON files the
+artifact names, for the edit plan and captions (ADR 0023).
 """
 
 import asyncio
@@ -22,9 +24,18 @@ from brstudio.contracts.narration import Narration, NarrationTrack
 from brstudio.contracts.script import Line, Script
 from brstudio.contracts.storyboard import Storyboard
 from brstudio.errors import StageOutputError
+from brstudio.hashing import sha256_hex
 from brstudio.media.audio import peak_dbfs
 from brstudio.providers.base import AlignRequest, SpeechRequest, WordTiming
-from brstudio.stages.base import Made, NamedMedia, StageContext, StageSpec, Upstream, schema_gate
+from brstudio.stages.base import (
+    DerivedFile,
+    Made,
+    NamedMedia,
+    StageContext,
+    StageSpec,
+    Upstream,
+    schema_gate,
+)
 from brstudio.stages.retime import retime
 
 NAME = "narration"
@@ -162,11 +173,13 @@ async def run(ctx: StageContext, inputs: NarrationInputs) -> Made[Narration]:
     takes = plan_takes(ctx, inputs)
     tracks: list[NarrationTrack] = []
     media: list[NamedMedia] = []
+    files: list[DerivedFile] = []
     at_s = 0.0
     for part in inputs.parts:  # one at a time: the voice's concurrency is the plan's to set
-        track, named = await _speak(ctx, inputs.voice, part, takes[part.id], at_s)
+        track, named, derived = await _speak(ctx, inputs.voice, part, takes[part.id], at_s)
         tracks.append(track)
         media.append(named)
+        files.append(derived)
         at_s = track.end_s
     starts = {
         line_id: track.at_s + start
@@ -174,11 +187,15 @@ async def run(ctx: StageContext, inputs: NarrationInputs) -> Made[Narration]:
         for line_id, (start, _) in track.alignment.line_spans.items()
     }
     narration = Narration(
-        schema_version="1.0",
+        schema_version="1.1",
         voice_id=inputs.voice.voice_id,
         tracks=tuple(tracks),
         shots=retime(inputs.storyboard, starts, at_s),
+        alignment_file=None,
     )
+    full = alignment_file("full", narration.combined_alignment())
+    narration = narration.model_copy(update={"alignment_file": full.ref})
+    files.append(full)
     ctx.log.info(
         "narration.spoken",
         tracks=len(tracks),
@@ -186,7 +203,7 @@ async def run(ctx: StageContext, inputs: NarrationInputs) -> Made[Narration]:
         storyboard_s=round(inputs.storyboard.duration_s, 2),
         takes={part_id: (take.speed, take.seed) for part_id, take in takes.items()},
     )
-    return Made(narration, tuple(media))
+    return Made(narration, tuple(media), tuple(files))
 
 
 def plan_takes(ctx: StageContext, inputs: NarrationInputs) -> dict[str, Take]:
@@ -218,8 +235,9 @@ def plan_takes(ctx: StageContext, inputs: NarrationInputs) -> dict[str, Take]:
 
 async def _speak(
     ctx: StageContext, voice: Voice, part: Part, take: Take, at_s: float
-) -> tuple[NarrationTrack, NamedMedia]:
-    """One part, synthesized and aligned, as a track starting at `at_s`, and its audio file."""
+) -> tuple[NarrationTrack, NamedMedia, DerivedFile]:
+    """One part, synthesized and aligned, as a track starting at `at_s`, with its audio file
+    and its alignment file."""
     settings: Mapping[str, float] = {**voice.settings.model_dump(), "speed": take.speed}
     speech = SpeechRequest(
         model_key=SPEECH_MODEL_KEY,
@@ -236,6 +254,12 @@ async def _speak(
         AlignRequest(ALIGN_MODEL_KEY, media.path, part.text, ctx.production.id)
     )
     name = f"audio/narration-{part.id}-{media.sha256[:8]}.wav"
+    alignment = Alignment(
+        schema_version="1.0",
+        duration_s=media.duration_s,
+        words=assign_lines(part.lines, aligned.words),
+    )
+    derived = alignment_file(part.id, alignment)
     track = NarrationTrack(
         id=part.id,
         audio=FileRef(path=name, sha256=media.sha256),
@@ -244,13 +268,16 @@ async def _speak(
         speed=take.speed,
         seed=take.seed,
         alignment_loss=aligned.loss,
-        alignment=Alignment(
-            schema_version="1.0",
-            duration_s=media.duration_s,
-            words=assign_lines(part.lines, aligned.words),
-        ),
+        alignment=alignment,
+        alignment_file=derived.ref,
     )
-    return track, NamedMedia(name, media, SPEECH_MODEL_KEY, prompt=part.text)
+    return track, NamedMedia(name, media, SPEECH_MODEL_KEY, prompt=part.text), derived
+
+
+def alignment_file(stem: str, alignment: Alignment) -> DerivedFile:
+    """`alignment` as an Alignment JSON file, `audio/align-<stem>-<sha8>.json`."""
+    data = (alignment.model_dump_json(indent=2) + "\n").encode("utf-8")
+    return DerivedFile(f"audio/align-{stem}-{sha256_hex(data)[:8]}.json", data)
 
 
 def assign_lines(lines: Sequence[Line], words: Sequence[WordTiming]) -> tuple[Word, ...]:
