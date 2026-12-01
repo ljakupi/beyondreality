@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "export": "master",
+  "editor": "ffmpeg",
+  "encoder": "h264_videotoolbox",
+  "file": {
+    "path": "renders/master-9c9c9c9c.mp4",
+    "sha256": "9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c"
+  },
+  "spec": {
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fps": 30.0,
+    "duration_s": 88.4,
+    "video_codec": "h264",
+    "audio_codec": "aac",
+    "sample_rate_hz": 48000
+  }
+}

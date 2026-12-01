@@ -33,6 +33,7 @@ ARTIFACT_FOLDERS: Mapping[str, str] = MappingProxyType(
         "music": "audio",
         "sound_plan": "audio",
         "edit_plan": "edit",
+        "render": "renders",
         "qc_report": "renders",
     }
 )
