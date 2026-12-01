@@ -86,7 +86,11 @@ async def _estimate(
         return Decimal(str(answer["usd"]))
     # Some endpoints describe their rate in words instead, e.g. Kling's (seen 2026-12-01):
     # "... per second of output video at 720p: audio off (sound=off): $0.0714; audio on ...".
-    if isinstance(answer, dict) and answer.get("type") == "description" and isinstance(body, dict):
+    # Only the 720p, sound-off body (`kling_sound`) is read this way. A body that names its own
+    # resolution (`kling_resolution`, 1080p) must get a usd quote, or the check fails rather than
+    # compare its price with a 720p rate.
+    described = isinstance(answer, dict) and answer.get("type") == "description"
+    if described and isinstance(body, dict) and "sound" in body and "resolution" not in body:
         text = str(answer.get("pricing_description", ""))
         if match := _SOUND_OFF_RATE.search(text):
             return Decimal(match.group(1)) * int(body["duration"])

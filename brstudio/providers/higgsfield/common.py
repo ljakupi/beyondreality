@@ -41,7 +41,7 @@ IMAGE_POLL: Final = PollPolicy(
 VIDEO_POLL: Final = PollPolicy(
     first_interval_s=5.0, multiplier=1.5, max_interval_s=10.0, deadline_s=1800.0
 )
-# Long enough to download a 15 s 1080p clip; submits and polls answer at once.
+# Long enough to download a 30 s 1080p clip; submits and polls answer at once.
 DEFAULT_TIMEOUT_S: Final = 120.0
 CONNECT_TIMEOUT_S: Final = 10.0
 

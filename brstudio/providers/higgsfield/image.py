@@ -5,9 +5,8 @@ The registry entry's `request_format` picks the body (`bodies.py`). The size ask
 the model's aspect ratio and resolution, so it must be a shape the model makes; the still that
 comes back may differ in pixels (a 2k still is larger than 1920x1080), and the result reports
 what FFprobe read. The prompt, size, seed and key are checked before the pipeline reserves
-budget. The still is
-downloaded, stored and probed *inside* the job's last poll, before the pipeline caches the
-response, so a cached response always names stored media.
+budget. The still is downloaded, stored and probed *inside* the job's last poll, before the
+pipeline caches the response, so a cached response always names stored media.
 """
 
 from dataclasses import dataclass
