@@ -267,3 +267,7 @@ class FakeProviderError(BrStudioError):
 
 class LibraryError(BrStudioError):
     """A library folder or file can't be created: a bad slug, a name taken, or a failed link."""
+
+
+class LibraryIntegrityError(LibraryError):
+    """A recorded library file is missing, or its bytes no longer match the SHA-256 on its row."""
