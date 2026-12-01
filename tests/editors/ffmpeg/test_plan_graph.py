@@ -9,7 +9,13 @@ from brstudio.editors.ffmpeg.plan_graph import plan_graph
 from tests.contracts.paths import with_value
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-RINGS: dict[str, Any] = json.loads((FIXTURES / "edit_plan" / "rings.edit_plan.json").read_text())
+# The compiler's golden plan, pinned to 30 fps here: the editor works at any rate, and these
+# tests' frame numbers were worked out at 30 (the shipped master is 24 fps since #133).
+RINGS: dict[str, Any] = with_value(
+    json.loads((FIXTURES / "edit_plan" / "rings.edit_plan.json").read_text()),
+    "production.fps",
+    30.0,
+)
 SNAPSHOT = FIXTURES / "editors" / "rings.filtergraph.txt"
 
 

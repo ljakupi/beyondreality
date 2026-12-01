@@ -51,7 +51,7 @@ stages:
       # The shortest clip height accepted, in pixels: the 1080p master's. The shipped clip model is
       # asked for 1080p (ADR 0027). A model that makes 720p (the `kling_sound` format) needs 720.
       min_height: 1080
-      # The frame-rate range accepted, in fps. Clips are conformed to the master's 30 fps.
+      # The frame-rate range accepted, in fps. Clips are conformed to the master's 24 fps (#133).
       min_fps: 23.9
       max_fps: 60
       # How far a clip's width/height may be from 16:9, as a fraction (0.01 = 1%).

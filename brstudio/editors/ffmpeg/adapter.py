@@ -28,9 +28,10 @@ NAME = "ffmpeg"
 # H.264 encoders in the order tried: hardware first, then software (.claude/rules/media.md).
 H264_ENCODERS = ("h264_videotoolbox", "libx264")
 _ENCODER_OPTIONS: dict[str, tuple[str, ...]] = {
-    # VideoToolbox has no constant-quality mode on every Mac, so it gets a generous bitrate.
-    "h264_videotoolbox": ("-b:v", "12M", "-profile:v", "high"),
-    "libx264": ("-preset", "medium", "-crf", "18", "-profile:v", "high"),
+    # VideoToolbox has no constant-quality mode on every Mac, so it gets a generous bitrate: the
+    # 1080p clips arrive at 15-21 Mbps, and a 12 Mbps master visibly softened them (#133).
+    "h264_videotoolbox": ("-b:v", "24M", "-profile:v", "high"),
+    "libx264": ("-preset", "medium", "-crf", "16", "-profile:v", "high"),
 }
 _AUDIO_OPTIONS = ("-c:a", "aac", "-b:a", "192k", "-ar", str(SAMPLE_RATE), "-ac", "2")
 _CONTAINER_OPTIONS = ("-pix_fmt", "yuv420p", "-movflags", "+faststart")

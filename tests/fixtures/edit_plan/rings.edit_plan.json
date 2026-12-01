@@ -3,7 +3,7 @@
   "production": {
     "slug": "what-if-earth-had-rings",
     "title": "What if Earth had rings",
-    "fps": 30.0,
+    "fps": 24.0,
     "resolution": {
       "width": 1920,
       "height": 1080
