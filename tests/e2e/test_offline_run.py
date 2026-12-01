@@ -12,7 +12,9 @@ from sqlalchemy.pool import NullPool
 from typer.testing import CliRunner
 
 from brstudio.cli import app
+from brstudio.contracts.base import Artifact
 from brstudio.contracts.script import Script
+from brstudio.contracts.storyboard import Storyboard
 from brstudio.hashing import sha256_file
 
 runner = CliRunner()
@@ -23,6 +25,11 @@ REPO = Path(__file__).resolve().parents[2]
 BRAND = str(REPO / "brand" / "brand_bible.yaml")
 RINGS = "What if Earth had rings"
 FOLDER = "0001-what-if-earth-had-rings"
+# What each stage of `br run` saves, in pipeline order. Each M3 stage adds its row (#24-#29).
+ARTIFACTS: tuple[tuple[str, str, type[Artifact]], ...] = (
+    ("script", "script/script.v1.json", Script),
+    ("storyboard", "storyboard/storyboard.v1.json", Storyboard),
+)
 
 
 def _env(url: URL, library_root: Path) -> dict[str, str]:
@@ -63,7 +70,7 @@ def test_br_run_has_help() -> None:
         pytest.param(["--offline", "run", RINGS, "--minutes", "1.5"], id="global-flag"),
     ],
 )
-def test_br_run_offline_writes_the_script_with_its_artifact_row(
+def test_br_run_offline_writes_each_stage_artifact_with_its_row(
     fresh_database_migrated: URL, tmp_path: Path, args: list[str]
 ) -> None:
     library = tmp_path / "library"
@@ -71,11 +78,16 @@ def test_br_run_offline_writes_the_script_with_its_artifact_row(
     code, stdout, stderr = _run(fresh_database_migrated, library, *args)
 
     assert code == 0, stderr
-    path = library / FOLDER / "script" / "script.v1.json"
-    Script.model_validate_json(path.read_bytes())
-    rows = _query(fresh_database_migrated, "SELECT kind, version, path, sha256 FROM artifacts")
-    assert rows == [("script", 1, "script/script.v1.json", sha256_file(path))]
-    assert "script/script.v1.json" in stdout
+    expected = []
+    for kind, relative, model in ARTIFACTS:
+        path = library / FOLDER / relative
+        model.model_validate_json(path.read_bytes())
+        expected.append((kind, 1, relative, sha256_file(path)))
+        assert f"{kind}: {relative} (written, v1)" in stdout
+    rows = _query(
+        fresh_database_migrated, "SELECT kind, version, path, sha256 FROM artifacts ORDER BY id"
+    )
+    assert rows == expected
 
 
 @pytest.mark.integration
@@ -98,7 +110,7 @@ def test_br_run_offline_prints_a_zero_cost_report(
 
 
 @pytest.mark.integration
-def test_br_run_offline_again_reuses_the_saved_script(
+def test_br_run_offline_again_reuses_every_saved_artifact(
     fresh_database_migrated: URL, tmp_path: Path
 ) -> None:
     library = tmp_path / "library"
@@ -108,10 +120,11 @@ def test_br_run_offline_again_reuses_the_saved_script(
     code, stdout, stderr = _run(fresh_database_migrated, library, *args)
 
     assert code == 0, stderr
-    assert "script: script/script.v1.json (reused)" in stdout
+    for kind, relative, _ in ARTIFACTS:
+        assert f"{kind}: {relative} (reused)" in stdout
     assert "This run: 0 calls, $0.0000" in stdout
-    versions = _query(fresh_database_migrated, "SELECT kind, version FROM artifacts")
-    assert versions == [("script", 1)]
+    versions = _query(fresh_database_migrated, "SELECT kind, version FROM artifacts ORDER BY id")
+    assert versions == [(kind, 1) for kind, _, _ in ARTIFACTS]
 
 
 @pytest.mark.integration

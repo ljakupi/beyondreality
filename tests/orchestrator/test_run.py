@@ -40,8 +40,8 @@ async def _artifact_rows(
         return [(r.kind, r.version, r.path, r.sha256) for r in rows]
 
 
-def test_pipeline_starts_with_the_script_stage() -> None:
-    assert [stage.name for stage in PIPELINE] == ["script"]
+def test_pipeline_runs_the_script_then_the_storyboard() -> None:
+    assert [stage.name for stage in PIPELINE] == ["script", "storyboard"]
 
 
 async def test_run_production_saves_the_script_with_its_artifact_row(
@@ -50,7 +50,7 @@ async def test_run_production_saves_the_script_with_its_artifact_row(
     sessions: async_sessionmaker[AsyncSession],
     library_root: Path,
 ) -> None:
-    report = await run_production(make_setup(new_fakes()), RINGS)
+    report = await run_production(make_setup(new_fakes()), RINGS, stages=(script.STAGE,))
 
     path = library_root / FOLDER / "script" / "script.v1.json"
     assert Script.model_validate_json(path.read_bytes()) == load_sample(Script)
@@ -83,14 +83,16 @@ async def test_run_production_twice_makes_no_provider_requests_the_second_time(
 
     report = await run_production(make_setup(second), RINGS)
 
-    assert len(first.text.requests) == 1
+    assert len(first.text.requests) == len(PIPELINE)
     assert second.text.requests == []
     assert (report.created, report.outcomes[0].reused, report.outcomes[0].version) == (
         False,
         True,
         1,
     )
-    assert [row[:2] for row in await _artifact_rows(sessions)] == [("script", 1)]
+    assert [row[:2] for row in await _artifact_rows(sessions)] == [
+        (stage.output.kind, 1) for stage in PIPELINE
+    ]
 
 
 async def test_run_production_refuses_a_saved_artifact_whose_file_changed(
@@ -135,7 +137,7 @@ async def test_run_production_refuses_an_l0_stage_before_running_it(
     human = GatesConfig(stages={"script": StageGate(autonomy=Autonomy.L0, max_attempts=1)})
 
     with pytest.raises(StageGateError, match="human approval") as caught:
-        await run_production(replace(setup, gates=human), RINGS)
+        await run_production(replace(setup, gates=human), RINGS, stages=(script.STAGE,))
 
     assert caught.value.escalate
     assert fakes.text.requests == []
@@ -172,11 +174,11 @@ async def test_run_production_refuses_to_reuse_a_saved_artifact_of_an_l0_stage(
     make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
 ) -> None:
     setup = make_setup(new_fakes())
-    await run_production(setup, RINGS)
+    await run_production(setup, RINGS, stages=(script.STAGE,))
     human = GatesConfig(stages={"script": StageGate(autonomy=Autonomy.L0, max_attempts=1)})
 
     with pytest.raises(StageGateError, match="human approval"):
-        await run_production(replace(setup, gates=human), RINGS)
+        await run_production(replace(setup, gates=human), RINGS, stages=(script.STAGE,))
 
 
 async def test_run_production_checks_every_stage_has_a_gate_entry_before_starting(
