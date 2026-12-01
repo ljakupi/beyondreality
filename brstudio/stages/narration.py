@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from brstudio.contracts.alignment import Alignment, Word
 from brstudio.contracts.base import FileRef
-from brstudio.contracts.brand import Voice
+from brstudio.contracts.brand import MAX_SPEED, MIN_SPEED, Voice
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.narration import Narration, NarrationTrack
 from brstudio.contracts.script import Line, Script
@@ -34,8 +34,6 @@ ALIGN_MODEL_KEY = "elevenlabs_align"
 MIN_HEADROOM_DB = "min_headroom_db"
 DURATION_TOLERANCE = "duration_tolerance"
 HOOK_ID = "hook"
-# The speaking rates an ElevenLabs voice takes (the brand bible's VoiceSettings.speed bounds).
-MIN_SPEED, MAX_SPEED = 0.7, 1.2
 
 
 @dataclass(frozen=True, slots=True)

@@ -23,6 +23,7 @@ from brstudio.contracts.base import (
     Timestamp,
     duplicates,
 )
+from brstudio.contracts.brand import MAX_SPEED, MIN_SPEED
 
 # The quietest peak recorded: digital silence has no finite level in dBFS.
 MIN_PEAK_DBFS = -120.0
@@ -38,7 +39,9 @@ class NarrationTrack(ContractModel):
     at_s: Timestamp = Field(description="Where the track starts on the narration's timeline.")
     peak_dbfs: PeakDbfs = Field(description="The audio's highest sample level, in dBFS.")
     speed: float = Field(
-        ge=0.7, le=1.2, description="The speaking rate it was made at; 1.0 is the voice's default."
+        ge=MIN_SPEED,
+        le=MAX_SPEED,
+        description="The speaking rate it was made at; 1.0 is the voice's default.",
     )
     seed: int | None = Field(
         ge=0, le=4_294_967_295, description="The take's seed, or null for the voice's first take."

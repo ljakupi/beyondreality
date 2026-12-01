@@ -47,6 +47,17 @@ def test_peak_dbfs_reads_32_bit_audio(tmp_path: Path) -> None:
     assert peak_dbfs(path) == pytest.approx(20 * math.log10(0.5), abs=0.01)
 
 
+def test_peak_dbfs_reads_8_bit_audio(tmp_path: Path) -> None:
+    path = tmp_path / "8.wav"
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(1)
+        out.setframerate(48_000)
+        out.writeframes(bytes([128, 192, 64]))
+
+    assert peak_dbfs(path) == pytest.approx(20 * math.log10(0.5), abs=0.01)
+
+
 def test_peak_dbfs_of_silence_is_the_floor(tmp_path: Path) -> None:
     path = _wav(tmp_path / "silence.wav", [0, 0, 0])
 

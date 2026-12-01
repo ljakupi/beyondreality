@@ -18,7 +18,8 @@ structure rather than inventing a new one.
    `brstudio/contracts/samples/<kind>.json` and an invalid fixture in `tests/fixtures/contracts/`, then run
    `make schemas`. See `.claude/rules/contracts.md`.
 3. **Stage module** (`brstudio/stages/<name>.py`):
-   - `async def run(ctx: StageContext, inputs: <Inputs>) -> <Artifact>`: does the work through injected
+   - `async def run(ctx: StageContext, inputs: <Inputs>) -> <Artifact>` (or `Made[<Artifact>]` when it makes
+     media: the runner registers those files as assets with the artifact, ADR 0020): does the work through injected
      providers only. Includes the previous gate's `feedback` in the prompt when `ctx.attempt > 1`.
    - `async def gate(ctx: StageContext, artifact: <Artifact>) -> GateResult`: deterministic checks first
      (schema, lengths, coverage, durations), then the critic call if the gate needs judgement. The critic is

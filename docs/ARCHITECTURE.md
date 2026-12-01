@@ -898,7 +898,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     their planned proportions; the first shot starts at 0 s and the last ends with the narration. A pin that
     would run backwards (a line heard out of order) is dropped.
   - **gate:** `find_problems` checks, deterministically:
-    - no track clips: every peak stays `min_headroom_db` (1 dB) below full scale
+    - no track clips: every sample peak stays `min_headroom_db` (1 dB) below full scale (true peak, which
+      can read higher, is left to the loudness and QC checks)
     - the narration's length is within `duration_tolerance` (5%) of the storyboard's
     - the fitted shots are the storyboard's, in order
 

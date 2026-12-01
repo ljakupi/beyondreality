@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from brstudio.config.gates import Autonomy, GatesConfig, StageGate
-from brstudio.config.models import Provider
+from brstudio.config.models import Provider, load_models
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.script import Script
@@ -337,11 +337,12 @@ async def test_run_production_registers_a_stages_media_with_its_artifact(
     fakes = new_fakes()
     media = await _speech(fakes, licensed=True)
     named = NamedMedia("audio/narration-hook.wav", media, "elevenlabs_tts", prompt="Look up.")
+    model_id = load_models().get("elevenlabs_tts").model_id
 
     await run_production(_gates(make_setup(fakes), 1), RINGS, stages=(_media_stage(named),))
 
     assert await _asset_rows(sessions) == [
-        ("audio/narration-hook.wav", media.sha256, ProviderName.ELEVENLABS, "eleven_v4", True)
+        ("audio/narration-hook.wav", media.sha256, ProviderName.ELEVENLABS, model_id, True)
     ]
     assert sha256_file(library_root / FOLDER / "audio" / "narration-hook.wav") == media.sha256
 
