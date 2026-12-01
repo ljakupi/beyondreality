@@ -2,7 +2,8 @@
 
 import asyncio
 import json
-from collections.abc import Sequence
+import math
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
@@ -12,6 +13,7 @@ import psycopg
 import typer
 from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from brstudio import __version__
 from brstudio.brand.bible import DEFAULT_PATH as DEFAULT_BRAND_BIBLE
@@ -23,12 +25,18 @@ from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.registry import ARTIFACTS, artifact_model
 from brstudio.contracts.schemas import render_schemas, write_schemas
 from brstudio.db.engine import create_db_engine, session_factory
-from brstudio.db.models import Production
+from brstudio.db.models import ArtifactRecord, Pillar, Production
 from brstudio.db.productions import find_production
 from brstudio.demo import run_offline_demo
 from brstudio.doctor.base import CheckResult, Status, any_failed, run_checks
 from brstudio.doctor.builtin import builtin_checks
-from brstudio.errors import BrandBibleError, BrStudioError, SecretStoreError, SettingsError
+from brstudio.errors import (
+    BrandBibleError,
+    BrStudioError,
+    LibraryError,
+    SecretStoreError,
+    SettingsError,
+)
 from brstudio.logging import (
     LogFormat,
     LogLevel,
@@ -37,6 +45,9 @@ from brstudio.logging import (
     resolve_log_options,
 )
 from brstudio.providers.ledger import CostLedger, LedgerSummary
+from brstudio.store.artifacts import ArtifactStore
+from brstudio.store.assets import AssetStore
+from brstudio.store.productions import NewProduction, create_production, production_folder
 
 # Crash output never shows local variables: a frame's locals can hold an API key.
 app = typer.Typer(
@@ -170,20 +181,50 @@ def secrets_set(
     typer.echo(f"{'Replaced' if replaced else 'Stored'} the {name} key in the Keychain.")
 
 
-# --- br cost ------------------------------------------------------------------------
+# --- database commands: br cost, br new, br status ---------------------------------
 
 
-async def _cost_summary(database_url: str, slug: str) -> tuple[Production, LedgerSummary] | None:
-    """The production and its ledger summary, or None if no production has this slug."""
-    engine = create_db_engine(database_url)
+def _database_failed(message: str) -> typer.Exit:
+    """Report a database problem on stderr; the caller raises the returned exit (code 1)."""
+    typer.echo(f"br: {message}", err=True)
+    return typer.Exit(code=1)
+
+
+def _with_database[T](url: str, work: Callable[[AsyncSession], Awaitable[T]]) -> T:
+    """Run `work` in one session on a fresh engine. An unreachable or unmigrated database
+    exits 1 with what to do, and never shows the URL's password."""
+
+    async def run() -> T:
+        engine = create_db_engine(url)
+        try:
+            async with session_factory(engine)() as session:
+                return await work(session)
+        finally:
+            await engine.dispose()
+
     try:
-        async with session_factory(engine)() as session:
-            production = await find_production(session, slug)
-            if production is None:
-                return None
-            return production, await CostLedger(session).summary(production.id)
-    finally:
-        await engine.dispose()
+        return asyncio.run(run())
+    except OperationalError as error:
+        where = mask_url_password(url)
+        message = f"can't reach Postgres at {where} ({error.orig}). See docs/setup.md."
+        raise _database_failed(message) from error
+    except ProgrammingError as error:
+        if not isinstance(
+            error.orig, psycopg.errors.UndefinedTable | psycopg.errors.UndefinedColumn
+        ):
+            raise
+        message = "the database schema is out of date. Run: uv run alembic upgrade head"
+        raise _database_failed(message) from error
+
+
+async def _cost_summary(
+    session: AsyncSession, slug: str
+) -> tuple[Production, LedgerSummary] | None:
+    """The production and its ledger summary, or None if no production has this slug."""
+    production = await find_production(session, slug)
+    if production is None:
+        return None
+    return production, await CostLedger(session).summary(production.id)
 
 
 def _count(n: int, noun: str) -> str:
@@ -205,12 +246,6 @@ def _cost_lines(production: Production, summary: LedgerSummary) -> list[str]:
     return [total, *lines]
 
 
-def _database_failed(message: str) -> typer.Exit:
-    """Report a database problem on stderr; the caller raises the returned exit (code 1)."""
-    typer.echo(f"br: {message}", err=True)
-    return typer.Exit(code=1)
-
-
 @app.command("cost")
 def cost(
     ctx: typer.Context,
@@ -218,22 +253,108 @@ def cost(
 ) -> None:
     """Print what a production has spent against its budget, per provider and model."""
     url = str(_settings(ctx).database_url)
-    try:
-        found = asyncio.run(_cost_summary(url, slug))
-    except OperationalError as error:
-        where = mask_url_password(url)
-        message = f"can't reach Postgres at {where} ({error.orig}). See docs/setup.md."
-        raise _database_failed(message) from error
-    except ProgrammingError as error:
-        if not isinstance(
-            error.orig, psycopg.errors.UndefinedTable | psycopg.errors.UndefinedColumn
-        ):
-            raise
-        message = "the database schema is out of date. Run: uv run alembic upgrade head"
-        raise _database_failed(message) from error
+    found = _with_database(url, lambda session: _cost_summary(session, slug))
     if found is None:
         raise _database_failed(f"No production with slug {slug!r}.")
     for line in _cost_lines(*found):
+        typer.echo(line)
+
+
+def _positive_minutes(value: float) -> float:
+    """Typer callback: a target length must be a finite number of minutes above 0."""
+    if not math.isfinite(value) or value <= 0:
+        raise typer.BadParameter(f"must be a number of minutes above 0, got {value}")
+    return value
+
+
+@app.command("new")
+def new(
+    ctx: typer.Context,
+    topic: Annotated[
+        str,
+        typer.Argument(help='The topic, which is also the title, e.g. "What if Earth had rings".'),
+    ],
+    minutes: Annotated[
+        float,
+        typer.Option("--minutes", callback=_positive_minutes, help="Target length in minutes."),
+    ],
+    pillar: Annotated[Pillar, typer.Option(help="The content pillar.")] = Pillar.SCIENCE,
+    slug: Annotated[
+        str | None, typer.Option(help="The slug; made from the topic when left out.")
+    ] = None,
+) -> None:
+    """Start a production: its idea and production rows, and library/NNNN-<slug>/."""
+    settings = _settings(ctx)
+    request = NewProduction(topic, minutes, pillar, slug)
+    try:
+        production = _with_database(
+            str(settings.database_url),
+            lambda session: create_production(session, settings.library_root, request),
+        )
+    except LibraryError as error:
+        raise _database_failed(str(error)) from error
+    folder = production_folder(settings.library_root, production)
+    typer.echo(f"Created {production.slug} (#{production.folder_number:04d}) in {folder}")
+
+
+@dataclass(frozen=True, slots=True)
+class _StatusReport:
+    production: Production
+    artifacts: Sequence[ArtifactRecord]
+    assets: int
+
+
+async def _status_report(
+    session: AsyncSession, library_root: Path, slug: str
+) -> _StatusReport | None:
+    production = await find_production(session, slug)
+    if production is None:
+        return None
+    artifacts = await ArtifactStore(session, library_root).list(production)
+    assets = await AssetStore(session, library_root).list(production)
+    return _StatusReport(production, artifacts, len(assets))
+
+
+def _status_lines(report: _StatusReport, library_root: Path) -> list[str]:
+    """The `br status` report: the production, its folder, its artifacts and an asset count."""
+    production = report.production
+    number, folder = "", "none"
+    if production.folder_number is not None:
+        number = f" (#{production.folder_number:04d})"
+        folder = str(production_folder(library_root, production))
+    lines = [
+        f"{production.slug}{number}: {production.title}",
+        f"  state: {production.state}, {production.target_minutes:g} minutes, "
+        f"budget ${production.budget_usd:.4f}",
+        f"  folder: {folder}",
+    ]
+    if not report.artifacts:
+        lines.append("  artifacts: none yet")
+    else:
+        lines.append("  artifacts:")
+        lines += [
+            f"    {a.kind} v{a.version} (schema {a.schema_version})  "
+            f"{a.path}  sha256 {a.sha256[:12]}"
+            for a in report.artifacts
+        ]
+    lines.append(f"  assets: {report.assets}")
+    return lines
+
+
+@app.command("status")
+def status(
+    ctx: typer.Context,
+    slug: Annotated[str, typer.Argument(help="The production's slug, e.g. earth-rings.")],
+) -> None:
+    """Print a production's state, its library folder and the artifacts saved so far."""
+    settings = _settings(ctx)
+    report = _with_database(
+        str(settings.database_url),
+        lambda session: _status_report(session, settings.library_root, slug),
+    )
+    if report is None:
+        raise _database_failed(f"No production with slug {slug!r}.")
+    for line in _status_lines(report, settings.library_root):
         typer.echo(line)
 
 
