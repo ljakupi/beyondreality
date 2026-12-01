@@ -25,6 +25,7 @@ from brstudio.config.settings import Settings, describe, load_settings, mask_url
 from brstudio.contracts.base import schema_version_of, validation_problems
 from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.registry import ARTIFACTS, artifact_model
+from brstudio.contracts.render import Render
 from brstudio.contracts.schemas import render_schemas, write_schemas
 from brstudio.db.engine import create_db_engine, session_factory
 from brstudio.db.models import ArtifactRecord, Pillar, Production
@@ -435,6 +436,11 @@ def _run_lines(report: RunReport, library_root: Path) -> list[str]:
     lines += [
         f"  {o.stage}: {o.path} ({'reused' if o.reused else f'written, v{o.version}'})"
         for o in report.outcomes
+    ]
+    lines += [
+        f"  {o.artifact.export} render: {folder / o.artifact.file.path}"
+        for o in report.outcomes
+        if isinstance(o.artifact, Render)
     ]
     lines.append(f"This run: {_count(report.run_calls, 'call')}, ${report.run_cost_usd:.4f}")
     return [*lines, *_cost_lines(production, report.after)]

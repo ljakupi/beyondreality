@@ -1,7 +1,7 @@
-[0:v]fps=30,trim=start_frame=0:end_frame=116,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v0];
-[1:v]fps=30,trim=start_frame=0:end_frame=94,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v1];
-[2:v]fps=30,trim=start_frame=0:end_frame=132,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v2];
-[3:v]fps=30,trim=start_frame=0:end_frame=80,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p,fade=type=out:start_frame=50:nb_frames=30[v3];
+[0:v]fps=30,trim=start_frame=0:end_frame=116,setpts=PTS-STARTPTS,settb=AVTB,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v0];
+[1:v]fps=30,trim=start_frame=0:end_frame=94,setpts=PTS-STARTPTS,settb=AVTB,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v1];
+[2:v]fps=30,trim=start_frame=0:end_frame=132,setpts=PTS-STARTPTS,settb=AVTB,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v2];
+[3:v]fps=30,trim=start_frame=0:end_frame=80,setpts=PTS-STARTPTS,settb=AVTB,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p,fade=type=out:start_frame=50:nb_frames=30[v3];
 [v0][v1]concat=n=2:v=1:a=0[j1];
 [j1][v2]xfade=transition=fade:duration=0.533333:offset=6.466667[j2];
 [j2][v3]xfade=transition=fade:duration=0.533333:offset=10.333333[j3];

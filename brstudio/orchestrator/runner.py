@@ -5,9 +5,9 @@ on, so running a production again makes no new provider calls for the stages it 
 (ADR 0019). Media a stage made (`Made`) is registered as assets, the files it derived are
 written, and the files it left in its scratch folder are moved into place, when its artifact is
 saved. Each stage that runs gets a scratch folder under `library/.scratch/`, on the library's
-disk so the final rename is atomic, removed once the stage is done (ADR 0024). A failed gate gets one retry with its feedback, if the
-stage's `max_attempts` allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5
-(#35-#37).
+disk so the final rename is atomic, removed once the stage is done (ADR 0024). A failed gate
+gets one retry with its feedback, if the stage's `max_attempts` allows it; full retry budgets,
+fallbacks and `stage_runs` arrive in M5 (#35-#37).
 """
 
 import shutil
@@ -66,6 +66,7 @@ class StageOutcome:
     version: int
     path: str
     reused: bool
+    artifact: Artifact
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,12 +118,12 @@ class StageRunner:
         if saved is not None:
             artifact, record = saved
             ctx.log.info("stage.reused", kind=record.kind, version=record.version)
-            return artifact, _outcome(stage, record, reused=True)
+            return artifact, _outcome(stage, record, artifact, reused=True)
         with self._scratch(stage.name) as scratch:
             attempt = await self._attempt_until_passed(stage, replace(ctx, scratch=scratch))
             record = await self._save(production, attempt, scratch)
         ctx.log.info("stage.passed", kind=record.kind, version=record.version, path=record.path)
-        return attempt.artifact, _outcome(stage, record, reused=False)
+        return attempt.artifact, _outcome(stage, record, attempt.artifact, reused=False)
 
     async def _attempt_until_passed(self, stage: RunnableStage, ctx: StageContext) -> Attempt:
         """Run the stage; on a failed gate, retry with its feedback while attempts remain."""
@@ -217,5 +218,7 @@ class StageRunner:
         return MadeBy(ProviderName(spec.provider), spec.model_id, prompt=named.prompt)
 
 
-def _outcome(stage: RunnableStage, record: ArtifactRecord, *, reused: bool) -> StageOutcome:
-    return StageOutcome(stage.name, record.kind, record.version, record.path, reused)
+def _outcome(
+    stage: RunnableStage, record: ArtifactRecord, artifact: Artifact, *, reused: bool
+) -> StageOutcome:
+    return StageOutcome(stage.name, record.kind, record.version, record.path, reused, artifact)

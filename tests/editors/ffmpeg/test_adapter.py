@@ -1,5 +1,4 @@
 import json
-import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -11,9 +10,8 @@ from brstudio.editors.base import Capability
 from brstudio.editors.ffmpeg.adapter import H264_ENCODERS, FFmpegAdapter, skipped
 from brstudio.errors import EditorCapabilityError, RenderError
 from brstudio.media.video import probe_render
-from brstudio.providers.cache import ResponseCache
-from brstudio.providers.fakes.media import MediaMaker, StoredMedia
 from tests.contracts.paths import with_value
+from tests.editors.ffmpeg.plans import five_second_plan
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 RINGS: dict[str, Any] = json.loads((FIXTURES / "edit_plan" / "rings.edit_plan.json").read_text())
@@ -147,57 +145,9 @@ def test_ffmpeg_adapter_command_opens_each_input_from_the_media_root(tmp_path: P
 # --- a real render ----------------------------------------------------------------------
 
 
-async def _place(media: StoredMedia, root: Path, name: str) -> dict[str, str]:
-    target = root / name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(media.path, target)
-    return {"path": name, "sha256": media.sha256}
-
-
-async def _five_second_plan(root: Path) -> EditPlan:
-    """Two 3 s clips crossfading at 2.5 s, a dip to black at 5 s, narration and a music bed."""
-    maker = MediaMaker(ResponseCache(root / "_cache"))
-    a = await _place(await maker.clip(3.0), root, "video/a.mp4")
-    b = await _place(await maker.clip(3.1), root, "video/b.mp4")
-    voice = await _place(await maker.tone(4.0, 440), root, "audio/voice.wav")
-    bed = await _place(await maker.tone(5.5, 220), root, "audio/bed.wav")
-    data = with_value(
-        RINGS,
-        "tracks",
-        {
-            "v1": [
-                {
-                    "id": "a",
-                    "asset": a,
-                    "in_s": 0.0,
-                    "out_s": 2.5,
-                    "at_s": 0.0,
-                    "motion": "static",
-                    "transition_out": {"type": "crossfade", "duration_s": 0.5},
-                },
-                {
-                    "id": "b",
-                    "asset": b,
-                    "in_s": 0.25,
-                    "out_s": 2.75,
-                    "at_s": 2.5,
-                    "motion": "static",
-                    "transition_out": {"type": "dip_to_black", "duration_s": 0.5},
-                },
-            ],
-            "a1_narration": [{"asset": voice, "at_s": 0.5, "duration_s": 4.0, "alignment": voice}],
-            "a2_music": [{"asset": bed, "at_s": 0.0, "duration_s": 5.0, "duck_db": -12.0}],
-            "a3_sfx": [],
-            "t1_titles": [],
-        },
-    )
-    data = with_value(data, "chapters", [{"at_s": 0.0, "title": "Intro"}])
-    return _plan(data)
-
-
 @pytest.mark.integration
 async def test_ffmpeg_adapter_renders_a_five_second_plan_ffprobe_accepts(tmp_path: Path) -> None:
-    plan = await _five_second_plan(tmp_path / "prod")
+    plan = await five_second_plan(tmp_path / "prod")
     adapter = FFmpegAdapter(tmp_path / "prod")
     build = adapter.build(plan, tmp_path / "work")
 

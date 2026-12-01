@@ -79,3 +79,18 @@ stages:
   edit_plan:
     autonomy: L3
     max_attempts: 1
+
+  # Stage 11. Gate v0 compares the master, as FFprobe read it in run, with the edit plan: the same
+  # frame size, and frame rate and length within the drifts below. Integrated loudness (#50) and
+  # caption drift (#49) join it later.
+  assembly:
+    autonomy: L2
+    # One retry renders with the next encoder: libx264 after VideoToolbox (the runner retries once
+    # until M5, #37).
+    max_attempts: 2
+    thresholds:
+      # How far the master's length may be from the plan's, in seconds. The filtergraph is cut to
+      # the plan's whole frames, so this only absorbs container rounding and AAC padding.
+      max_duration_drift_s: 0.1
+      # How far its frame rate may be from the plan's, in frames per second.
+      max_fps_drift: 0.01

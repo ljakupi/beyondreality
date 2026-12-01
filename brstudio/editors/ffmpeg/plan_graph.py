@@ -108,6 +108,9 @@ def _clip_filters(
         filter_("fps", fps),
         filter_("trim", start_frame=start, end_frame=start + frames),
         filter_("setpts", "PTS-STARTPTS"),
+        # concat outputs FFmpeg's default timebase and xfade needs both inputs on one, so every
+        # clip uses that timebase from the start.
+        filter_("settb", "AVTB"),
         filter_("scale", size.width, size.height, force_original_aspect_ratio="decrease"),
         filter_("pad", size.width, size.height, "(ow-iw)/2", "(oh-ih)/2", color="black"),
         filter_("setsar", 1),

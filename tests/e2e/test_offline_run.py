@@ -1,8 +1,10 @@
 """End to end: `br run --offline` on Postgres, fake providers and the shipped config ($0).
 
-This grows with the pipeline: each stage an M3 issue adds to `br run` gets its checks here.
+This grows with the pipeline: each stage an M3 issue adds to `br run` gets its checks here. The
+last one renders the master, so every run here makes an MP4 of the short offline film.
 """
 
+import asyncio
 import re
 from pathlib import Path
 
@@ -16,10 +18,12 @@ from brstudio.contracts.base import Artifact
 from brstudio.contracts.edit_plan import EditPlan
 from brstudio.contracts.music import Music
 from brstudio.contracts.narration import Narration
+from brstudio.contracts.render import Render
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
 from brstudio.contracts.visuals import Visuals
 from brstudio.hashing import sha256_file
+from brstudio.media.video import probe_render
 
 runner = CliRunner()
 
@@ -29,14 +33,16 @@ REPO = Path(__file__).resolve().parents[2]
 BRAND = str(REPO / "brand" / "brand_bible.yaml")
 RINGS = "What if Earth had rings"
 FOLDER = "0001-what-if-earth-had-rings"
-# What each stage of `br run` saves, in pipeline order. Each M3 stage adds its row (#24-#29).
-ARTIFACTS: tuple[tuple[str, str, type[Artifact]], ...] = (
-    ("script", "script/script.v1.json", Script),
-    ("storyboard", "storyboard/storyboard.v1.json", Storyboard),
-    ("narration", "audio/narration.v1.json", Narration),
-    ("visuals", "video/visuals.v1.json", Visuals),
-    ("music", "audio/music.v1.json", Music),
-    ("edit_plan", "edit/edit_plan.v1.json", EditPlan),
+# What each stage of `br run` saves, in pipeline order: the stage, the artifact's kind, its file
+# and contract. Each M3 stage adds its row (#24-#29).
+ARTIFACTS: tuple[tuple[str, str, str, type[Artifact]], ...] = (
+    ("script", "script", "script/script.v1.json", Script),
+    ("storyboard", "storyboard", "storyboard/storyboard.v1.json", Storyboard),
+    ("narration", "narration", "audio/narration.v1.json", Narration),
+    ("visuals", "visuals", "video/visuals.v1.json", Visuals),
+    ("music", "music", "audio/music.v1.json", Music),
+    ("edit_plan", "edit_plan", "edit/edit_plan.v1.json", EditPlan),
+    ("assembly", "render", "renders/render.v1.json", Render),
 )
 
 
@@ -87,11 +93,11 @@ def test_br_run_offline_writes_each_stage_artifact_with_its_row(
 
     assert code == 0, stderr
     expected = []
-    for kind, relative, model in ARTIFACTS:
+    for stage, kind, relative, model in ARTIFACTS:
         path = library / FOLDER / relative
         model.model_validate_json(path.read_bytes())
         expected.append((kind, 1, relative, sha256_file(path)))
-        assert f"{kind}: {relative} (written, v1)" in stdout
+        assert f"{stage}: {relative} (written, v1)" in stdout
     rows = _query(
         fresh_database_migrated, "SELECT kind, version, path, sha256 FROM artifacts ORDER BY id"
     )
@@ -209,6 +215,33 @@ def test_br_run_offline_compiles_an_edit_plan_whose_files_all_match(
 
 
 @pytest.mark.integration
+def test_br_run_offline_renders_an_mp4_master_ffprobe_matches_to_the_plan(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+
+    code, stdout, stderr = _run(
+        fresh_database_migrated, library, "run", RINGS, "--minutes", "1.5", "--offline"
+    )
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    plan = EditPlan.model_validate_json((folder / "edit/edit_plan.v1.json").read_bytes())
+    render = Render.model_validate_json((folder / "renders/render.v1.json").read_bytes())
+    (master,) = (folder / "renders").glob("*.mp4")
+    assert master.relative_to(folder).as_posix() == render.file.path
+    assert sha256_file(master) == render.file.sha256
+    assert f"master render: {master}" in stdout
+    spec = asyncio.run(probe_render(master))  # `br run` ran its own loop, so this test is sync
+    assert (spec.resolution.width, spec.resolution.height) == (1920, 1080)
+    assert spec.fps == pytest.approx(plan.production.fps, abs=0.01)
+    assert spec.duration_s == pytest.approx(plan.duration_s, abs=0.1)
+    assert (spec.video_codec, spec.audio_codec, spec.sample_rate_hz) == ("h264", "aac", 48000)
+    assert spec == render.spec
+    assert not any((library / ".scratch").iterdir())
+
+
+@pytest.mark.integration
 def test_br_run_offline_prints_a_zero_cost_report(
     fresh_database_migrated: URL, tmp_path: Path
 ) -> None:
@@ -238,11 +271,11 @@ def test_br_run_offline_again_reuses_every_saved_artifact(
     code, stdout, stderr = _run(fresh_database_migrated, library, *args)
 
     assert code == 0, stderr
-    for kind, relative, _ in ARTIFACTS:
-        assert f"{kind}: {relative} (reused)" in stdout
+    for stage, _, relative, _ in ARTIFACTS:
+        assert f"{stage}: {relative} (reused)" in stdout
     assert "This run: 0 calls, $0.0000" in stdout
     versions = _query(fresh_database_migrated, "SELECT kind, version FROM artifacts ORDER BY id")
-    assert versions == [(kind, 1) for kind, _, _ in ARTIFACTS]
+    assert versions == [(kind, 1) for _, kind, _, _ in ARTIFACTS]
 
 
 @pytest.mark.integration
