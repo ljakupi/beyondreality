@@ -44,6 +44,7 @@ def test_no_valid_fixture_is_left_in_tests() -> None:
 INVALID_BECAUSE: dict[str, tuple[str, ...]] = {
     "alignment.invalid.json": ("starts at 0.6 s, before word 1 ends at 0.7 s",),
     "asset_ref.invalid.json": ("a video needs an fps",),
+    "narration.invalid.json": ("a gap of 0.5 s between track 'hook' (ends 1 s) and track 'ch1'",),
     "brand_bible.invalid.json": (
         "narrator: the backup voice must differ from the primary voice",
         "look.lut: String should match pattern",
