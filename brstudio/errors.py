@@ -95,6 +95,10 @@ class ModelRegistryError(BrStudioError):
         self.problems = problems
 
 
+class GatesConfigError(BrStudioError):
+    """`gates.yaml` can't be read, isn't valid, or has no entry for a stage that needs one."""
+
+
 class CacheError(BrStudioError):
     """The provider cache was given a bad key or holds an entry that is corrupt or was changed."""
 
