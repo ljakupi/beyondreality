@@ -32,3 +32,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0026](0026-narration-on-multilingual-v2-because-v4-ignores-speed.md) | Narration runs on Eleven Multilingual v2, because Eleven v4 ignores voice speed | Accepted |
 | [0027](0027-visuals-on-kling-image-4-and-kling-4-with-per-model-request-bodies.md) | Visuals on Kling Image 4.0 and Kling 4.0 at 1080p, each Higgsfield model with its own request body | Accepted |
 | [0028](0028-master-at-24-fps-the-clip-models-rate.md) | The master is rendered at 24 fps, the clip models' own rate | Accepted |
+| [0029](0029-storyboard-2-0-directs-motion-and-one-film-style.md) | Storyboard 2.0: each shot directs its motion, and the film has one style | Accepted |

@@ -196,9 +196,12 @@ and in this section together.
       column)
     - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
     - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
-  - `storyboard.py`: `Storyboard` 1.0 (stage 6) holds `scenes`, each made of `shots`.
-    - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt`, `negative_prompt` (or null), a
-      `camera_move` (a `CameraMove` enum), `atmosphere` and a `tier` (`ShotTier`: hero, motion, still).
+  - `storyboard.py`: `Storyboard` 2.0 (stage 6, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md))
+    holds the film's `style` (one look phrase, added to every keyframe prompt) and `scenes`, each made of `shots`.
+    - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt` (the keyframe), `negative_prompt`
+      (what must not appear, or null; added to the keyframe and clip prompts), a `camera_move` (a `CameraMove`
+      enum), `atmosphere`, `motion` (what moves in the clip and what stays still) and a `tier` (`ShotTier`: hero,
+      motion, still).
     - Scene and shot ids are unique.
     - Reading every shot's `line_ids` in screen order, a line repeats only while it's still being heard: narration
       is heard once and in order, so nothing returns to a line once the next one has started, within a shot or
@@ -988,8 +991,9 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 - **Visuals v0** (`stages/visuals.py`, `stages/visual_checks.py`, `stages/fanout.py`), no prompt template:
   - every fitted shot (the narration's `shots`, joined to the storyboard's by id) is an image-to-video clip on
     `higgsfield_video` until tiers arrive (M7)
-  - keyframes first (`higgsfield_image`, 1920×1080, the shot's prompt plus its atmosphere), then clips from them
-    (the shot's prompt plus its camera move). A clip is asked for the fitted length plus a 0.5 s crossfade handle
+  - keyframes first (`higgsfield_image`, 1920×1080: the shot's prompt, its atmosphere, the film's style and its
+    "Must not appear" list), then clips from them (the shot's `motion`, its camera move and the same list; not
+    the scene again, which let the video model invent motion, #123). A clip is asked for the fitted length plus a 0.5 s crossfade handle
     (ADR 0009), in whole seconds within the model's `min_clip_s`/`max_clip_s` (3–30 s)
   - **fan-out** ([ADR 0021](adr/0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md)): each phase runs in a `TaskGroup` behind the provider's semaphore (`models.yaml`
     `max_concurrent`, shared by image and video since both are Higgsfield). `fan_out` sends each distinct

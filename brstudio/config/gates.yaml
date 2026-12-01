@@ -24,6 +24,9 @@ stages:
       # How far the shots' total may be from the script's estimated narration length, as a
       # fraction (0.15 = within 15%). The narration stage (#25) later fits shots to the real audio.
       duration_tolerance: 0.15
+      # The most words a shot's keyframe prompt may have, not counting the film's style and the
+      # exclusions the visuals stage adds. Longer prompts dilute the subject (#123).
+      max_prompt_words: 90
 
   # Stage 7. Gate v0 is deterministic: the schema, no clipping, and the narration's length against
   # the storyboard's. The aligner's loss is recorded as a score but not gated until real runs show

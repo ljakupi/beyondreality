@@ -93,7 +93,7 @@
               "type": "null"
             }
           ],
-          "description": "What the generator must avoid, such as text or watermarks, or null for none.",
+          "description": "What must not appear in the shot, comma-separated, such as \"aurora, light beams, text\", or null for none. It's added to both the keyframe and the clip prompt.",
           "title": "Negative Prompt"
         },
         "camera_move": {
@@ -146,9 +146,15 @@
   "description": "The visual plan of a production: every narration line, shot by shot.",
   "properties": {
     "schema_version": {
-      "const": "1.1",
-      "description": "Version of this contract. Always \"1.1\".",
+      "const": "2.0",
+      "description": "Version of this contract. Always \"2.0\".",
       "title": "Schema Version",
+      "type": "string"
+    },
+    "style": {
+      "description": "One short phrase for the whole film's photographic look, such as a film stock or grade and its grain. It's added to every keyframe prompt, so shots keep one look.",
+      "pattern": "\\S",
+      "title": "Style",
       "type": "string"
     },
     "scenes": {
@@ -163,6 +169,7 @@
   },
   "required": [
     "schema_version",
+    "style",
     "scenes"
   ],
   "title": "Storyboard",

@@ -24,7 +24,8 @@ def _shot(shot_id: str, line_ids: tuple[str, ...], duration_s: float) -> Shot:
 
 def _board(*shots: Shot) -> Storyboard:
     return Storyboard(
-        schema_version="1.1",
+        schema_version="2.0",
+        style="Kodak Portra 400 look, natural colour, fine grain",
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
     )
 

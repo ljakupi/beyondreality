@@ -58,7 +58,10 @@ class Shot(ContractModel):
         description="What the image or clip shows: subject, setting, composition, lighting, style."
     )
     negative_prompt: NonBlank | None = Field(
-        description="What the generator must avoid, such as text or watermarks, or null for none."
+        description=(
+            'What must not appear in the shot, comma-separated, such as "aurora, light beams, '
+            "text\", or null for none. It's added to both the keyframe and the clip prompt."
+        )
     )
     camera_move: CameraMove = Field(description="How the camera moves.")
     atmosphere: NonBlank = Field(description="Mood, light and weather, in a few words.")
@@ -85,8 +88,14 @@ class Storyboard(Artifact):
 
     kind: ClassVar[str] = "storyboard"
 
-    # 1.1 added each shot's `motion` (#123).
-    schema_version: Literal["1.1"] = Field(description='Version of this contract. Always "1.1".')
+    # 2.0 added each shot's required `motion` and the film's required `style` (#123, ADR 0029).
+    schema_version: Literal["2.0"] = Field(description='Version of this contract. Always "2.0".')
+    style: NonBlank = Field(
+        description=(
+            "One short phrase for the whole film's photographic look, such as a film stock or "
+            "grade and its grain. It's added to every keyframe prompt, so shots keep one look."
+        )
+    )
     scenes: tuple[Scene, ...] = Field(min_length=1, description="The scenes, in order.")
 
     @property

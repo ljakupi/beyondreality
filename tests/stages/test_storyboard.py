@@ -449,3 +449,26 @@ def test_storyboard_prompt_v2_examples_direct_motion_in_two_sentences(
     motions = _example_fields(_storyboard_prompt(make_context), "motion")
 
     assert [len(re.split(r"(?<=\.)\s+", m.strip())) for m in motions] == [2, 2, 2]
+
+
+def test_find_problems_flags_a_keyframe_prompt_over_the_word_limit() -> None:
+    long_prompt = " ".join(["word"] * 91)
+    board = _board(**{"scenes.1.shots.0.prompt": long_prompt})
+
+    problems = find_problems(
+        board, load_sample(Script), ClipLimits(None, None), 1.0, max_prompt_words=90
+    )
+
+    [problem] = problems
+    assert problem.scene_id == board.scenes[1].id
+    assert "91 words" in problem.message
+    assert "90" in problem.message
+
+
+def test_find_problems_accepts_a_prompt_at_the_word_limit() -> None:
+    board = _board(**{"scenes.1.shots.0.prompt": " ".join(["word"] * 90)})
+
+    assert (
+        find_problems(board, load_sample(Script), ClipLimits(None, None), 1.0, max_prompt_words=90)
+        == ()
+    )

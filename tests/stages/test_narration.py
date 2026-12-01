@@ -45,7 +45,9 @@ def _board(total_s: float) -> Storyboard:
         for shot_id, line_id in (("sh1", "h1"), ("sh2", "ch1-l1"), ("sh3", "ch1-l1"))
     )
     return Storyboard(
-        schema_version="1.1", scenes=(Scene(id="sc1", description="The sky.", shots=shots),)
+        schema_version="2.0",
+        style="Kodak Portra 400 look, natural colour, fine grain",
+        scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
     )
 
 

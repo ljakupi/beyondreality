@@ -33,6 +33,7 @@ VIDEO_MODEL_KEY = "higgsfield_video"
 # Room for a long storyboard as JSON plus the model's reasoning; the reservation counts it all.
 MAX_OUTPUT_TOKENS = 16_000
 DURATION_TOLERANCE = "duration_tolerance"
+MAX_PROMPT_WORDS = "max_prompt_words"
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,7 @@ class StoryboardInputs:
     shot_min_s: float
     shot_max_s: float
     tolerance: float
+    max_prompt_words: int | None = None  # the keyframe prompt's word limit; None checks none
 
 
 def clip_limits(ctx: StageContext) -> ClipLimits:
@@ -99,6 +101,7 @@ def inputs(ctx: StageContext, upstream: Upstream) -> StoryboardInputs:
         shot_min_s=shot_min_s,
         shot_max_s=shot_max_s,
         tolerance=tolerance,
+        max_prompt_words=int(ctx.gate.threshold(MAX_PROMPT_WORDS)),
     )
 
 
@@ -106,7 +109,12 @@ def inputs(ctx: StageContext, upstream: Upstream) -> StoryboardInputs:
 
 
 def find_problems(
-    board: Storyboard, script: Script, limits: ClipLimits, tolerance: float
+    board: Storyboard,
+    script: Script,
+    limits: ClipLimits,
+    tolerance: float,
+    *,
+    max_prompt_words: int | None = None,
 ) -> tuple[Problem, ...]:
     """Everything wrong with `board` as a picture of `script`, each with the scene to fix."""
     return (
@@ -115,7 +123,26 @@ def find_problems(
         *_out_of_order(board, script),
         *_clip_lengths(board, limits),
         *_total_length(board, script, tolerance),
+        *_long_prompts(board, max_prompt_words),
     )
+
+
+def _long_prompts(board: Storyboard, max_words: int | None) -> list[Problem]:
+    """Shots whose keyframe prompt runs past the word limit (the style and the exclusions are
+    added later, so they don't count)."""
+    if max_words is None:
+        return []
+    scenes = _scene_of_shots(board)
+    return [
+        Problem(
+            scenes[shot.id],
+            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer: the "
+            "scene, the camera and lens, and the light. The film's style and the exclusions are "
+            "added for you.",
+        )
+        for shot in board.shots
+        if (words := len(shot.prompt.split())) > max_words
+    ]
 
 
 def _scene_of_shots(board: Storyboard) -> dict[str, str]:
@@ -250,7 +277,8 @@ async def gate(ctx: StageContext, artifact: Storyboard) -> GateResult:
         return schema
     script = ctx.upstream.require(Script)
     limits, tolerance = _gate_settings(ctx)
-    problems = find_problems(artifact, script, limits, tolerance)
+    words = int(ctx.gate.threshold(MAX_PROMPT_WORDS))
+    problems = find_problems(artifact, script, limits, tolerance, max_prompt_words=words)
     return GateResult(
         schema_version="1.0",
         passed=not problems,
@@ -287,7 +315,13 @@ async def run(ctx: StageContext, inputs: StoryboardInputs) -> Storyboard:
 
 def _failing_scenes(previous: Storyboard, inputs: StoryboardInputs) -> tuple[str, ...]:
     """The scenes to regenerate, in order; empty when a problem concerns the whole storyboard."""
-    problems = find_problems(previous, inputs.script, inputs.limits, inputs.tolerance)
+    problems = find_problems(
+        previous,
+        inputs.script,
+        inputs.limits,
+        inputs.tolerance,
+        max_prompt_words=inputs.max_prompt_words,
+    )
     if not problems or any(p.scene_id is None for p in problems):
         return ()
     named = {p.scene_id for p in problems}
@@ -322,7 +356,9 @@ def splice(previous: Storyboard, replacement: Storyboard, scene_ids: Sequence[st
             new[scene.id], next_number = _renumbered(scene, taken, next_number)
     scenes = tuple(new.get(scene.id, scene) for scene in previous.scenes)
     try:
-        return Storyboard(schema_version=previous.schema_version, scenes=scenes)
+        return Storyboard(
+            schema_version=previous.schema_version, style=previous.style, scenes=scenes
+        )
     except ValidationError as error:
         problems = "; ".join(validation_problems(error))
         raise StageOutputError(
@@ -385,6 +421,7 @@ def _shared(inputs: StoryboardInputs) -> dict[str, object]:
         "clip_max_s": f"{inputs.limits.max_s:g}" if inputs.limits.max_s else None,
         "clip_min_s": f"{inputs.limits.min_s:g}" if inputs.limits.min_s else None,
         "tolerance": f"{inputs.tolerance:.0%}",
+        "max_prompt_words": inputs.max_prompt_words,
     }
 
 

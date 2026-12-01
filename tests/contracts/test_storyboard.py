@@ -25,7 +25,8 @@ def _shot(shot_id: str, line_ids: list[str], **overrides: Any) -> dict[str, Any]
 
 
 VALID: dict[str, Any] = {
-    "schema_version": "1.1",
+    "schema_version": "2.0",
+    "style": "Kodak Portra 400 look, natural colour, fine grain",
     "scenes": [
         {
             "id": "sc1",
@@ -159,11 +160,15 @@ def test_storyboard_round_trips_through_json() -> None:
 
 
 def test_storyboard_schema_leaves_out_the_derived_values() -> None:
-    assert set(Storyboard.model_json_schema()["properties"]) == {"schema_version", "scenes"}
+    assert set(Storyboard.model_json_schema()["properties"]) == {
+        "schema_version",
+        "style",
+        "scenes",
+    }
 
 
 def test_storyboard_reports_its_kind_and_version() -> None:
-    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "1.1")
+    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.0")
 
 
 @pytest.mark.parametrize("model", [Storyboard, Scene, Shot])
@@ -179,6 +184,15 @@ def test_storyboard_needs_each_shots_motion() -> None:
         _validate(data)
 
 
-def test_storyboard_refuses_a_version_1_0_file() -> None:
+@pytest.mark.parametrize("old", ["1.0", "1.1"])
+def test_storyboard_refuses_an_older_version(old: str) -> None:
     with pytest.raises(ValidationError, match="schema_version"):
-        _validate(_with("schema_version", "1.0"))
+        _validate(_with("schema_version", old))
+
+
+def test_storyboard_needs_the_films_style() -> None:
+    data = _with("style", None)
+    del data["style"]
+
+    with pytest.raises(ValidationError, match="style"):
+        _validate(data)

@@ -22,7 +22,8 @@ camera, not generated. The shot rules below are how the storyboard gets there.
 
 <storyboard>
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
+  "style": "Kodak Portra 400 look, natural colour, fine grain",
   "scenes": [
     {
       "id": "sc1",
