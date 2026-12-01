@@ -23,16 +23,18 @@ These hold for every change. `CLAUDE.md` lists them as red lines, and the review
 ## Dependency rules
 
 ```text
-cli ──▶ orchestrator ──▶ stages ──▶ store ──▶ providers ──▶ (vendor APIs)
-                 │            ├──▶ media, editors
-                 │            └──▶ contracts ◀── (everything may import contracts)
-                 └──▶ db         review, publish, analytics ──▶ db, providers, contracts
+cli ──▶ orchestrator ──▶ stages ─────────────▶ providers ──▶ (vendor APIs)
+              │  │            ├──▶ media, editors     ▲
+              │  │            └──▶ contracts ◀── (everything may import contracts)
+              │  └──▶ store ──────────────────────────┘
+              └──▶ db            review, publish, analytics ──▶ db, providers, contracts
 ```
 
 - `contracts` imports nothing from `brstudio`.
 - `providers`, `media` and `editors` never import `stages` or `orchestrator`.
-- `store` (production folders, artifact and asset records) sits between `stages` and `providers`: it may import
-  `providers` (for `GeneratedMedia` and `LicenceRecorder`), and `providers`, `media` and `editors` never import it
+- `store` (production folders, artifact and asset records) sits below `orchestrator` and above `providers`: it
+  may import `providers` (for `GeneratedMedia` and `LicenceRecorder`), and `providers`, `media` and `editors`
+  never import it
   ([ADR 0018](adr/0018-production-records-folder-number-versioned-artifacts-store-layer.md)).
 - Only `cli` (and the review app's entry point) wires concrete implementations together.
 - Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
@@ -41,8 +43,10 @@ cli ──▶ orchestrator ──▶ stages ──▶ store ──▶ providers 
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
   The checks themselves may read `config`, `db` and `media`.
 - Nothing imports `cli`.
+- `stages` never import `db` or `store` directly: stages make artifacts and the orchestrator persists them.
 
-`make check` enforces these rules with import-linter (`lint-imports`), including indirect imports. The rules are in
+`make check` enforces these rules with import-linter (`lint-imports`), including indirect imports (except the
+stages → `db`/`store` rule, which checks direct imports: a stage's providers reach `db` through the ledger). The rules are in
 `pyproject.toml` under `[tool.importlinter]`. Wildcards (`brstudio.*`) cover packages added later, and the layer
 rule's `stages`, `orchestrator`, `media` and `editors` are optional until those packages exist. `logging`, `errors`,
 `hashing` and `files` (atomic writes) import nothing from `brstudio`. Change the rules there
@@ -791,6 +795,49 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 | 16 | Analytics | `metrics_daily` | Daily pull succeeds | Retry the next day | L3 |
 
 **Discernment rule:** the model that grades an output is never the one that produced it. Gates 3, 4, 8 and 12 use a separate critic call (Claude) with its own rubric prompt. The critic sees the brand bible but never the generator's reasoning.
+
+### How stages run (`br run`, #23)
+
+- **A stage** (`brstudio/stages/<name>.py`) exposes three functions, bound in a `StageSpec` (`stages/base.py`):
+  - `inputs(ctx, upstream)` builds its typed inputs from the production and the earlier stages' artifacts
+    (`Upstream.require(Model)`)
+  - `run(ctx, inputs)` makes the artifact through `ctx.providers` only
+  - `gate(ctx, artifact)` returns a `GateResult`
+- **`StageContext`** carries the production's brief (id, slug, title, target minutes), the `Providers`, the brand
+  bible, the stage's `gates.yaml` entry, the attempt number and the last gate's feedback. It holds no database
+  session, so a stage can't write state.
+- **Gates in M3 are stubs.** `schema_gate()` re-validates the artifact against its contract (score
+  `schema_valid`). The real gates replace them stage by stage (script: #41).
+- **Gate config** (`brstudio/config/gates.yaml`, loaded strictly by `config/gates.py`) gives each stage its
+  `autonomy` (L0–L3) and `max_attempts`. Thresholds are added with the metrics that use them. The runner
+  refuses an L0 stage outright until approvals exist (M9).
+- **Prompts** are `prompts/<stage>/<name>.v<N>.md`, loaded by `stages/prompts.py`:
+  - YAML front matter declares `inputs`, `output_schema` (an artifact kind) and `model_role`
+  - the body is Jinja2 with `StrictUndefined`, and rendering takes exactly the declared inputs
+  - golden renders live in `tests/fixtures/prompts/`
+  - a change is a new version file, which also changes the request hash
+- **The runner** (`orchestrator/runner.py`) runs `PIPELINE` (`orchestrator/run.py`) in order. For each stage:
+  1. An L0 stage is refused. If the production already has a saved artifact of the stage's kind, it loads
+     it (hash-checked) and passes it on without calling anything ([ADR 0019](adr/0019-br-run-reuses-the-production-and-skips-saved-stages.md)).
+  2. Otherwise it runs `inputs → run → gate`. On a pass it saves the artifact through `ArtifactStore` and
+     commits. A failed gate raises `StageGateError` with the feedback and saves nothing.
+
+  Sessions are short, so no transaction stays open across a provider call. Retries with feedback, fallbacks,
+  escalation and `stage_runs` are M5 (#35–#37).
+- **`br run "<topic>" --minutes N [--pillar] [--slug] [--offline] [--brand]`**:
+  - finds the production by slug or starts it (`find_or_create_production`); an existing slug with another
+    topic, length or pillar is refused. Every stage's `gates.yaml` entry is checked before that.
+  - builds the providers (fakes offline; online, the real adapters on one `httpx` client and the Postgres call
+    ledger), then runs the pipeline
+  - prints each stage's artifact (written or reused), this run's calls and cost (the ledger before and after),
+    and the `br cost` totals
+- **Script v0** (`stages/script.py`, `prompts/script/script.v1.md`):
+  - asks `openai_text` for a `Script` as structured output, at `minutes × words_per_minute` words with the brand
+    bible's hook window and banned claims
+  - lines cite no claims until the research dossier arrives (#40)
+  - a retry prompt (attempt 2 and later) lists the last gate's feedback
+- **`tests/e2e/test_offline_run.py`** runs `br run --offline` on Postgres with the shipped config, and grows
+  with each stage M3 adds.
 
 ## Edit plan contract and editing adapters
 

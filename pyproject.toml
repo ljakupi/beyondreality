@@ -7,6 +7,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1,<2",
     "httpx>=0.28,<1",
+    "jinja2>=3.1,<4",
     "keyring>=25.7.0,<26",
     "psycopg[binary]>=3.3.9,<4",
     "pydantic>=2.14.4,<3",
@@ -137,6 +138,15 @@ name = "nothing imports the cli"
 type = "forbidden"
 source_modules = ["brstudio.*"]
 forbidden_modules = ["brstudio.cli"]
+
+# Stages make artifacts; the orchestrator persists them (.claude/rules/stages.md). Direct imports
+# only: a stage's providers record calls in the ledger, which is in `db`.
+[[tool.importlinter.contracts]]
+name = "stages never touch the database or the store"
+type = "forbidden"
+source_modules = ["brstudio.stages"]
+forbidden_modules = ["brstudio.db", "brstudio.store"]
+allow_indirect_imports = true
 
 # Lower layers never import higher ones. Parenthesised layers are optional until the package exists.
 [[tool.importlinter.contracts]]

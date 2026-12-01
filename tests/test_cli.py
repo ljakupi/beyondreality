@@ -10,7 +10,7 @@ from sqlalchemy.pool import NullPool
 from typer.testing import CliRunner
 
 from brstudio import __version__
-from brstudio.cli import app, main
+from brstudio.cli import _Invocation, app, main
 from brstudio.config.secrets import SERVICE, SecretName
 from brstudio.config.settings import Settings
 from brstudio.contracts.registry import ARTIFACTS
@@ -554,3 +554,17 @@ def test_cli_without_offline_flag_keeps_the_configured_mode() -> None:
     result = runner.invoke(app, ["config", "show"])
 
     assert "BR_OFFLINE=false" in result.stdout.splitlines()
+
+
+@pytest.mark.usefixtures("isolated_config")
+@pytest.mark.parametrize("loaded_first", [False, True], ids=["before-load", "after-load"])
+def test_invocation_force_offline_holds_whether_or_not_settings_were_loaded(
+    loaded_first: bool,
+) -> None:
+    invocation = _Invocation(verbose=False, log_json=False)
+    if loaded_first:
+        invocation.load()
+
+    invocation.force_offline()
+
+    assert invocation.load().offline

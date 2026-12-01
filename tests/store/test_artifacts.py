@@ -126,3 +126,24 @@ async def test_artifact_store_lists_every_saved_version(
         ("script", 2),
         ("storyboard", 1),
     ]
+
+
+async def test_artifact_store_load_reads_the_version_its_record_names(
+    db_session: AsyncSession, library_root: Path, production: Production
+) -> None:
+    store = _store(db_session, library_root)
+    first = load_sample(Script)
+    record = await store.save(production, first)
+    await store.save(production, first.model_copy(update={"title": "Rings, revised"}))
+
+    assert store.load(production, record, Script) == first
+
+
+async def test_artifact_store_load_refuses_a_record_of_another_kind(
+    db_session: AsyncSession, library_root: Path, production: Production
+) -> None:
+    store = _store(db_session, library_root)
+    record = await store.save(production, load_sample(Script))
+
+    with pytest.raises(LibraryError, match="is a script, not a storyboard"):
+        store.load(production, record, Storyboard)

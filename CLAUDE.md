@@ -33,6 +33,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | See what the fakes make | `uv run br demo` (writes `library/_demos/NNNN-offline-demo/`) |
 | Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. Ends with a free auth check per vendor (skipped offline). |
 | Start a production | `uv run br new "<topic>" --minutes N [--pillar science] [--slug x]` (rows + `library/NNNN-<slug>/`) |
+| Run the pipeline | `uv run br run "<topic>" --minutes N [--offline]` (finds or starts the production, runs each stage, prints the cost; a rerun reuses saved stages, ADR 0019) |
 | Production status | `uv run br status <slug>` (folder, saved artifact versions, asset count) |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
@@ -67,7 +68,8 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 - **Providers** implement async submit/poll with `httpx`, are keyed by `request_hash` for the cache, and record
   every call in `provider_calls`. Use `/new-provider`.
 - **Editors** implement `EditorAdapter` (`capabilities`, `build`, `render`) and never reach into stage internals.
-- **Dependency direction:** `cli` → `orchestrator` → `stages` → (`providers`, `media`, `editors`, `contracts`, `db`).
+- **Dependency direction:** `cli` → `orchestrator` → `stages` → (`providers`, `media`, `editors`, `contracts`).
+  Stages never import `db` or `store`: the orchestrator persists what they make.
   `contracts` imports nothing from the app. `providers` never import `stages`. No cycles. `lint-imports` enforces these.
 - Database rows that point at files store the path **and** a SHA-256. Media goes under `library/` (git-ignored).
 - Every schema change ships with an Alembic migration in the same PR, with a working `downgrade()`.

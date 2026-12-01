@@ -1,0 +1,112 @@
+"""What every stage is built from: its context, its spec and the shared schema gate.
+
+A stage module exposes `inputs()`, `run()` and `gate()` and binds them in a `StageSpec`. The
+orchestrator runs specs in order and persists what they make; stages themselves never write
+to the database or the library (.claude/rules/stages.md).
+"""
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+from pydantic import ValidationError
+from structlog.typing import FilteringBoundLogger
+
+from brstudio.config.gates import StageGate
+from brstudio.contracts.base import Artifact, validation_problems
+from brstudio.contracts.brand import BrandBible
+from brstudio.contracts.gate import GateResult
+from brstudio.errors import StageInputError
+from brstudio.logging import get_logger
+from brstudio.providers.base import Providers
+
+
+@dataclass(frozen=True, slots=True)
+class ProductionBrief:
+    """What a stage may know about its production: who it is and what it's asked to make."""
+
+    id: int
+    slug: str
+    title: str
+    target_minutes: float
+
+
+@dataclass(frozen=True, slots=True)
+class StageContext:
+    """Everything one attempt of a stage works with. It holds no database session on purpose."""
+
+    production: ProductionBrief
+    stage: str
+    providers: Providers
+    brand: BrandBible
+    gate: StageGate
+    attempt: int = 1
+    feedback: tuple[str, ...] = ()
+
+    @property
+    def log(self) -> FilteringBoundLogger:
+        """A logger bound to this production, stage and attempt."""
+        return get_logger(production_id=self.production.id, stage=self.stage, attempt=self.attempt)
+
+
+class Upstream:
+    """The artifacts earlier stages produced in this run, by kind, read-only."""
+
+    def __init__(self, artifacts: Mapping[str, Artifact] | None = None) -> None:
+        self._artifacts: Mapping[str, Artifact] = MappingProxyType(dict(artifacts or {}))
+
+    def require[A: Artifact](self, model: type[A]) -> A:
+        """The `model` an earlier stage made, or StageInputError if none did."""
+        artifact = self._artifacts.get(model.kind)
+        if not isinstance(artifact, model):
+            raise StageInputError(f"no {model.kind} from an earlier stage in this run")
+        return artifact
+
+    def adding(self, artifact: Artifact) -> "Upstream":
+        """A copy with `artifact` added (replacing any earlier one of its kind)."""
+        return Upstream({**self._artifacts, artifact.kind: artifact})
+
+
+@dataclass(frozen=True, slots=True)
+class Attempt:
+    """What one attempt of a stage made, and its gate's verdict."""
+
+    artifact: Artifact
+    gate: GateResult
+
+
+@dataclass(frozen=True, slots=True)
+class StageSpec[I, A: Artifact]:
+    """One stage: its name (its `gates.yaml` key), what it makes and its three steps."""
+
+    name: str
+    output: type[A]
+    inputs: Callable[[StageContext, Upstream], I]
+    run: Callable[[StageContext, I], Awaitable[A]]
+    gate: Callable[[StageContext, A], Awaitable[GateResult]]
+
+    async def attempt(self, ctx: StageContext, upstream: Upstream) -> Attempt:
+        """Build the inputs, run the stage, then gate what it made."""
+        artifact = await self.run(ctx, self.inputs(ctx, upstream))
+        return Attempt(artifact, await self.gate(ctx, artifact))
+
+
+def schema_gate(artifact: Artifact) -> GateResult:
+    """The stub gate: pass if the artifact, as JSON, validates against its own contract."""
+    model = type(artifact)
+    try:
+        model.model_validate_json(artifact.model_dump_json())
+    except ValidationError as error:
+        problems = tuple(f"schema: {p}" for p in validation_problems(error))
+        return _gate(passed=False, score=0.0, feedback=problems)
+    return _gate(passed=True, score=1.0, feedback=())
+
+
+def _gate(*, passed: bool, score: float, feedback: tuple[str, ...]) -> GateResult:
+    return GateResult(
+        schema_version="1.0",
+        passed=passed,
+        scores={"schema_valid": score},
+        feedback=feedback,
+        escalate=False,
+    )

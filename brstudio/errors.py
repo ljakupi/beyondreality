@@ -95,6 +95,29 @@ class ModelRegistryError(BrStudioError):
         self.problems = problems
 
 
+class GatesConfigError(BrStudioError):
+    """`gates.yaml` can't be read, isn't valid, or has no entry for a stage that needs one."""
+
+
+class StageInputError(BrStudioError):
+    """A stage needs an upstream artifact the run hasn't produced (a wiring bug in the pipeline)."""
+
+
+class StageGateError(BrStudioError):
+    """A stage's gate failed, or can't be passed automatically; `feedback` says why."""
+
+    def __init__(self, stage: str, feedback: tuple[str, ...], *, escalate: bool) -> None:
+        notes = "; ".join(feedback)
+        super().__init__(f"the {stage} stage didn't pass its gate: {notes}")
+        self.stage = stage
+        self.feedback = feedback
+        self.escalate = escalate
+
+
+class PromptError(BrStudioError):
+    """A prompt template can't be found, its front matter is wrong, or it was given bad inputs."""
+
+
 class CacheError(BrStudioError):
     """The provider cache was given a bad key or holds an entry that is corrupt or was changed."""
 

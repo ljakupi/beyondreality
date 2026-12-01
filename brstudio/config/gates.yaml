@@ -1,0 +1,14 @@
+# Gate config: each stage's autonomy level, retry budget and thresholds (red line 8).
+# Loaded by brstudio/config/gates.py, which is strict: unknown fields are errors.
+#
+#   autonomy      L0 needs a human approval row; L1-L3 pass automatically on a passing gate.
+#   max_attempts  runs of the stage (the first plus retries with the gate's feedback) before its
+#                 fallback. The retry loop arrives in M5 (#37); until then each stage runs once.
+#
+# Thresholds are added with the gate metric that uses them, each with a conservative default and
+# a comment saying what it measures.
+stages:
+  # Stage 3. Gate v0 checks the schema only; the critic rubric and length check arrive in M6 (#41).
+  script:
+    autonomy: L2
+    max_attempts: 3

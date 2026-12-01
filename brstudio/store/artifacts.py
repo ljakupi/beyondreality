@@ -87,6 +87,14 @@ class ArtifactStore:
         record = await self.latest(production, model.kind)
         if record is None:
             return None
+        return self.load(production, record, model)
+
+    def load[A: Artifact](
+        self, production: Production, record: ArtifactRecord, model: type[A]
+    ) -> A:
+        """The artifact `record` points at. Its file must still match the recorded hash."""
+        if record.kind != model.kind:
+            raise LibraryError(f"{record.path} is a {record.kind}, not a {model.kind}")
         folder = production_folder(self._library_root, production)
         data = read_verified(folder, record.path, record.sha256)
         try:
