@@ -69,6 +69,7 @@ INVALID_BECAUSE: dict[str, tuple[str, ...]] = {
     "packaging.invalid.json": ("chapter 'Our sky, changed' at 10.0 s must start after 15.0 s",),
     "music.invalid.json": ("bed 'outro' starts at 90 s, before 'bed' ends at 92 s",),
     "qc_report.invalid.json": ("shots are flagged but every check passed",),
+    "render.invalid.json": ("the render must be directly in renders/, not at 'video/master.mp4'",),
     "script.invalid.json": ("duplicate line id 'ch1-l1'",),
     "sound_plan.invalid.json": ("music cue 'm2' starts at 40.0 s, before 'm1' ends at 45.0 s",),
     "storyboard.invalid.json": ("shot 'sh4' returns to line 'h1' after the narration moved on",),

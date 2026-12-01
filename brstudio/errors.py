@@ -296,6 +296,14 @@ class MediaToolMissingError(MediaProbeError):
     """FFprobe isn't installed, so nothing could be read; the file itself may be fine."""
 
 
+class RenderError(BrStudioError):
+    """An editor couldn't render a plan: every encoder failed, or the output isn't a usable file."""
+
+
+class EditorCapabilityError(BrStudioError):
+    """An edit plan needs something its editor can't do yet; the message names what."""
+
+
 class FakeProviderError(BrStudioError):
     """A fake provider can't answer: no sample for the requested schema, or FFmpeg failed."""
 

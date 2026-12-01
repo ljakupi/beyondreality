@@ -14,6 +14,7 @@ from brstudio.contracts.music import Music
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.packaging import Packaging
 from brstudio.contracts.qc import QCReport
+from brstudio.contracts.render import Render
 from brstudio.contracts.research import Dossier
 from brstudio.contracts.script import Script
 from brstudio.contracts.sound import SoundPlan
@@ -32,6 +33,7 @@ _MODELS: tuple[type[Artifact], ...] = (
     Narration,
     Packaging,
     QCReport,
+    Render,
     Script,
     SoundPlan,
     Storyboard,

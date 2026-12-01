@@ -26,6 +26,9 @@ pytest_plugins = ("tests.db_fixtures", "tests.live_ledger")
 BUDGET_OPTION = "--budget-usd"
 
 
+UPDATE_SNAPSHOTS_OPTION = "--update-snapshots"
+
+
 def _parse_budget(raw: str) -> Decimal:
     """Parse --budget-usd as a finite dollar amount that is at least one cent once rounded."""
     try:
@@ -44,6 +47,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         metavar="USD",
         help="Spending cap in USD for live (paid API) tests. Required to run any live test.",
+    )
+    parser.addoption(
+        UPDATE_SNAPSHOTS_OPTION,
+        action="store_true",
+        default=False,
+        help="Rewrite snapshot files (such as filtergraphs) instead of comparing with them.",
     )
 
 
@@ -85,6 +94,12 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     live = [item.nodeid for item in session.items if item.get_closest_marker("live")]
     if live:
         _refuse_without_budget(f"{len(live)} live test(s) selected")
+
+
+@pytest.fixture
+def update_snapshots(request: pytest.FixtureRequest) -> bool:
+    """True when the run was asked to rewrite snapshot files rather than compare with them."""
+    return bool(request.config.getoption(UPDATE_SNAPSHOTS_OPTION))
 
 
 @pytest.fixture

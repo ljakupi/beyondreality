@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FileRef": {
+      "additionalProperties": false,
+      "description": "A file in the production's library, with the hash it must still have.",
+      "properties": {
+        "path": {
+          "description": "The file, relative to the production's library folder.",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "The file's SHA-256 when it was recorded.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "RenderSpec": {
+      "additionalProperties": false,
+      "description": "A rendered file's picture and sound, read from the file.",
+      "properties": {
+        "resolution": {
+          "$ref": "#/$defs/Resolution",
+          "description": "The frame size."
+        },
+        "fps": {
+          "description": "Frames per second.",
+          "exclusiveMinimum": 0,
+          "maximum": 240,
+          "title": "Fps",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "The file's length (its longest track), in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "video_duration_s": {
+          "description": "The picture track's length, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Video Duration S",
+          "type": "number"
+        },
+        "audio_duration_s": {
+          "description": "The sound track's length, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Audio Duration S",
+          "type": "number"
+        },
+        "video_codec": {
+          "description": "The picture's codec, such as h264.",
+          "pattern": "\\S",
+          "title": "Video Codec",
+          "type": "string"
+        },
+        "audio_codec": {
+          "description": "The sound's codec, such as aac.",
+          "pattern": "\\S",
+          "title": "Audio Codec",
+          "type": "string"
+        },
+        "sample_rate_hz": {
+          "description": "The sound's sample rate.",
+          "maximum": 192000,
+          "minimum": 8000,
+          "title": "Sample Rate Hz",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "resolution",
+        "fps",
+        "duration_s",
+        "video_duration_s",
+        "audio_duration_s",
+        "video_codec",
+        "audio_codec",
+        "sample_rate_hz"
+      ],
+      "title": "RenderSpec",
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "A frame size in pixels.",
+      "properties": {
+        "width": {
+          "description": "Width in pixels.",
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "description": "Height in pixels.",
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One rendered export of a production's edit plan.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "export": {
+      "description": "The edit plan export this renders, such as master.",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "title": "Export",
+      "type": "string"
+    },
+    "editor": {
+      "description": "The editor adapter that rendered it, such as ffmpeg.",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "title": "Editor",
+      "type": "string"
+    },
+    "encoder": {
+      "description": "The video encoder used, such as h264_videotoolbox.",
+      "pattern": "\\S",
+      "title": "Encoder",
+      "type": "string"
+    },
+    "file": {
+      "$ref": "#/$defs/FileRef",
+      "description": "The rendered file, in the production's renders folder."
+    },
+    "spec": {
+      "$ref": "#/$defs/RenderSpec",
+      "description": "The file's format and length, as FFprobe read them."
+    }
+  },
+  "required": [
+    "schema_version",
+    "export",
+    "editor",
+    "encoder",
+    "file",
+    "spec"
+  ],
+  "title": "Render",
+  "type": "object"
+}

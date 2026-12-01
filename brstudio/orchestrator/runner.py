@@ -2,13 +2,19 @@
 
 A stage whose artifact the production already has is skipped, and the saved artifact is passed
 on, so running a production again makes no new provider calls for the stages it finished
-(ADR 0019). Media a stage made (`Made`) is registered as assets, and the files it derived are
-written, when its artifact is saved. A failed gate gets one retry with its feedback, if the
-stage's `max_attempts` allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5
-(#35-#37).
+(ADR 0019). Media a stage made (`Made`) is registered as assets, the files it derived are
+written, and the files it left in its scratch folder are moved into place, when its artifact is
+saved. Each stage that runs gets a scratch folder under `library/.scratch/`, on the library's
+disk so the final rename is atomic, removed once the stage is done (ADR 0024). A failed gate
+gets one retry with its feedback, if the stage's `max_attempts` allows it; full retry budgets,
+fallbacks and `stage_runs` arrive in M5 (#35-#37).
 """
 
-from collections.abc import Sequence
+import asyncio
+import shutil
+import tempfile
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
@@ -21,15 +27,18 @@ from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import ArtifactRecord, Production, ProviderName
 from brstudio.errors import StageGateError
+from brstudio.logging import get_logger
 from brstudio.providers.base import Providers
 from brstudio.stages.base import Attempt, NamedMedia, ProductionBrief, StageContext, Upstream
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.assets import AssetStore, MadeBy
-from brstudio.store.derived import place_derived
+from brstudio.store.derived import place_derived, place_scratch
 from brstudio.store.productions import production_folder
 
 # The most attempts a stage gets until M5 brings full retry budgets (#37): one retry.
 MAX_ATTEMPTS_UNTIL_M5 = 2
+# Where stages' scratch folders go, under the library root.
+SCRATCH_FOLDER = ".scratch"
 
 
 class RunnableStage(Protocol):
@@ -59,6 +68,7 @@ class StageOutcome:
     version: int
     path: str
     reused: bool
+    artifact: Artifact
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,11 +120,12 @@ class StageRunner:
         if saved is not None:
             artifact, record = saved
             ctx.log.info("stage.reused", kind=record.kind, version=record.version)
-            return artifact, _outcome(stage, record, reused=True)
-        attempt = await self._attempt_until_passed(stage, ctx)
-        record = await self._save(production, attempt)
+            return artifact, _outcome(stage, record, artifact, reused=True)
+        with self._scratch(stage.name) as scratch:
+            attempt = await self._attempt_until_passed(stage, replace(ctx, scratch=scratch))
+            record = await self._save(production, attempt, scratch)
         ctx.log.info("stage.passed", kind=record.kind, version=record.version, path=record.path)
-        return attempt.artifact, _outcome(stage, record, reused=False)
+        return attempt.artifact, _outcome(stage, record, attempt.artifact, reused=False)
 
     async def _attempt_until_passed(self, stage: RunnableStage, ctx: StageContext) -> Attempt:
         """Run the stage; on a failed gate, retry with its feedback while attempts remain."""
@@ -170,13 +181,29 @@ class StageRunner:
                 return None
             return store.load(production, record, model), record
 
-    async def _save(self, production: Production, attempt: Attempt) -> ArtifactRecord:
+    @contextmanager
+    def _scratch(self, stage: str) -> Iterator[Path]:
+        """A new scratch folder for `stage` on the library's disk, removed afterwards."""
+        parent = self._setup.library_root / SCRATCH_FOLDER
+        parent.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix=f"{stage}-", dir=parent))
+        try:
+            yield folder
+        finally:
+            shutil.rmtree(folder, onexc=_log_cleanup_failure)
+
+    async def _save(
+        self, production: Production, attempt: Attempt, scratch: Path
+    ) -> ArtifactRecord:
         """Save the artifact with the media it names and the files derived from it, in one
-        transaction. Derived files are written just before it: a failed save can leave one
-        behind, which a later save of the same bytes accepts."""
+        transaction. Derived and scratch files are placed just before it: a failed save can
+        leave one behind, which a later save of the same bytes accepts."""
         folder = production_folder(self._setup.library_root, production)
         for derived in attempt.files:
             place_derived(folder, derived.name, derived.data)
+        for moved in attempt.moves:
+            # Hashing a render reads the whole file: off the event loop.
+            await asyncio.to_thread(place_scratch, folder, scratch, moved.name, moved.sha256)
         async with self._setup.sessions() as session:
             assets = AssetStore(session, self._setup.library_root)
             for named in attempt.media:
@@ -194,5 +221,12 @@ class StageRunner:
         return MadeBy(ProviderName(spec.provider), spec.model_id, prompt=named.prompt)
 
 
-def _outcome(stage: RunnableStage, record: ArtifactRecord, *, reused: bool) -> StageOutcome:
-    return StageOutcome(stage.name, record.kind, record.version, record.path, reused)
+def _log_cleanup_failure(function: object, path: str, error: BaseException) -> None:
+    """Warn that part of a scratch folder couldn't be removed; it's safe to delete by hand."""
+    get_logger().warning("scratch.cleanup_failed", path=path, error=str(error))
+
+
+def _outcome(
+    stage: RunnableStage, record: ArtifactRecord, artifact: Artifact, *, reused: bool
+) -> StageOutcome:
+    return StageOutcome(stage.name, record.kind, record.version, record.path, reused, artifact)
