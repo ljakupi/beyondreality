@@ -88,6 +88,14 @@ async def test_fake_speech_is_48khz_and_lasts_about_as_long_as_the_text(
     _is_fake(media)
 
 
+async def test_fake_speech_speaks_faster_at_a_higher_speed(fakes: FakeProviders) -> None:
+    request = SpeechRequest("narrator", NARRATION, voice_id="v1", settings={"speed": 1.2})
+
+    media = await fakes.speech.synthesize(request)
+
+    assert media.duration_s == pytest.approx(len(NARRATION.split()) / (2.5 * 1.2), abs=0.01)
+
+
 @pytest.mark.parametrize("kind", ["music", "sfx"])
 async def test_fake_sound_is_48khz_of_the_requested_length(fakes: FakeProviders, kind: str) -> None:
     request = SoundRequest(f"{kind}_model", "low drone", 3.5)

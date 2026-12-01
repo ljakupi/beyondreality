@@ -2,7 +2,8 @@
 
 A stage whose artifact the production already has is skipped, and the saved artifact is passed
 on, so running a production again makes no new provider calls for the stages it finished
-(ADR 0019). A failed gate gets one retry with its feedback, if the stage's `max_attempts`
+(ADR 0019). Media a stage made (`Made`) is registered as assets in the transaction that
+saves its artifact. A failed gate gets one retry with its feedback, if the stage's `max_attempts`
 allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5 (#35-#37).
 """
 
@@ -17,11 +18,12 @@ from brstudio.config.gates import GatesConfig
 from brstudio.config.models import ModelRegistry
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
-from brstudio.db.models import ArtifactRecord, Production
+from brstudio.db.models import ArtifactRecord, Production, ProviderName
 from brstudio.errors import StageGateError
 from brstudio.providers.base import Providers
-from brstudio.stages.base import Attempt, ProductionBrief, StageContext, Upstream
+from brstudio.stages.base import Attempt, NamedMedia, ProductionBrief, StageContext, Upstream
 from brstudio.store.artifacts import ArtifactStore
+from brstudio.store.assets import AssetStore, MadeBy
 
 # The most attempts a stage gets until M5 brings full retry budgets (#37): one retry.
 MAX_ATTEMPTS_UNTIL_M5 = 2
@@ -101,7 +103,7 @@ class StageRunner:
             ctx.log.info("stage.reused", kind=record.kind, version=record.version)
             return artifact, _outcome(stage, record, reused=True)
         attempt = await self._attempt_until_passed(stage, ctx)
-        record = await self._save(production, attempt.artifact)
+        record = await self._save(production, attempt)
         ctx.log.info("stage.passed", kind=record.kind, version=record.version, path=record.path)
         return attempt.artifact, _outcome(stage, record, reused=False)
 
@@ -152,12 +154,23 @@ class StageRunner:
                 return None
             return store.load(production, record, model), record
 
-    async def _save(self, production: Production, artifact: Artifact) -> ArtifactRecord:
+    async def _save(self, production: Production, attempt: Attempt) -> ArtifactRecord:
+        """Save the artifact and register the media it names, in one transaction."""
         async with self._setup.sessions() as session:
+            assets = AssetStore(session, self._setup.library_root)
+            for named in attempt.media:
+                await assets.register(production, named.media, named.name, self._made_by(named))
             store = ArtifactStore(session, self._setup.library_root)
-            record = await store.save(production, artifact)
+            record = await store.save(production, attempt.artifact)
             await session.commit()
         return record
+
+    def _made_by(self, named: NamedMedia) -> MadeBy | None:
+        """The provider and model that made `named`; None for a fake's media (no licence)."""
+        if named.media.licence is None:
+            return None
+        spec = self._setup.registry.get(named.model_key)
+        return MadeBy(ProviderName(spec.provider), spec.model_id, prompt=named.prompt)
 
 
 def _outcome(stage: RunnableStage, record: ArtifactRecord, *, reused: bool) -> StageOutcome:

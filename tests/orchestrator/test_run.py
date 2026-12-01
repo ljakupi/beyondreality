@@ -11,18 +11,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from brstudio.config.gates import Autonomy, GatesConfig, StageGate
+from brstudio.config.models import Provider
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
-from brstudio.db.models import ArtifactRecord, Production
+from brstudio.db.models import ArtifactRecord, Asset, Production, ProviderName
 from brstudio.errors import GatesConfigError, LibraryIntegrityError, StageGateError
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.run import PIPELINE, run_production
 from brstudio.orchestrator.runner import RunSetup
+from brstudio.providers.base import GeneratedMedia, SpeechRequest
 from brstudio.providers.fakes import FakeProviders
+from brstudio.providers.licences import LicenceTerms
 from brstudio.stages import script
-from brstudio.stages.base import StageContext, StageSpec, schema_gate
+from brstudio.stages.base import Made, NamedMedia, StageContext, StageSpec, schema_gate
 from brstudio.store.productions import NewProduction
 from tests.orchestrator.conftest import MakeSetup
 
@@ -40,8 +43,8 @@ async def _artifact_rows(
         return [(r.kind, r.version, r.path, r.sha256) for r in rows]
 
 
-def test_pipeline_runs_the_script_then_the_storyboard() -> None:
-    assert [stage.name for stage in PIPELINE] == ["script", "storyboard"]
+def test_pipeline_runs_the_script_then_the_storyboard_then_the_narration() -> None:
+    assert [stage.name for stage in PIPELINE] == ["script", "storyboard", "narration"]
 
 
 async def test_run_production_saves_the_script_with_its_artifact_row(
@@ -83,8 +86,10 @@ async def test_run_production_twice_makes_no_provider_requests_the_second_time(
 
     report = await run_production(make_setup(second), RINGS)
 
-    assert len(first.text.requests) == len(PIPELINE)
-    assert second.text.requests == []
+    assert len(first.text.requests) == 2  # the script and the storyboard
+    assert first.speech.requests
+    assert first.aligner.requests
+    assert (second.text.requests, second.speech.requests, second.aligner.requests) == ([], [], [])
     assert (report.created, report.outcomes[0].reused, report.outcomes[0].version) == (
         False,
         True,
@@ -291,3 +296,82 @@ async def test_run_production_doesnt_retry_a_gate_that_escalates(
         )
 
     assert (len(seen), caught.value.escalate) == (1, True)
+
+
+TERMS = LicenceTerms(Provider.ELEVENLABS, "https://elevenlabs.io/terms", "2026-11", True)
+
+
+async def _speech(fakes: FakeProviders, *, licensed: bool) -> GeneratedMedia:
+    media = await fakes.speech.synthesize(SpeechRequest("elevenlabs_tts", "Look up.", "v1"))
+    return replace(media, licence=TERMS) if licensed else media
+
+
+def _media_stage(named: NamedMedia, *, passes: bool = True) -> StageSpec[None, Script]:
+    """A script stage that also makes one media file, for the runner to register."""
+
+    async def run(ctx: StageContext, inputs: None) -> Made[Script]:
+        return Made(load_sample(Script), (named,))
+
+    async def gate(ctx: StageContext, artifact: Script) -> GateResult:
+        return _verdict(passed=passes)
+
+    return StageSpec(
+        name="script", output=Script, inputs=lambda ctx, upstream: None, run=run, gate=gate
+    )
+
+
+async def _asset_rows(
+    sessions: async_sessionmaker[AsyncSession],
+) -> list[tuple[str, str, ProviderName | None, str | None, bool]]:
+    async with sessions() as session:
+        rows = await session.scalars(select(Asset).order_by(Asset.id))
+        return [(a.path, a.sha256, a.provider, a.model, a.licence_id is not None) for a in rows]
+
+
+async def test_run_production_registers_a_stages_media_with_its_artifact(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+    library_root: Path,
+) -> None:
+    fakes = new_fakes()
+    media = await _speech(fakes, licensed=True)
+    named = NamedMedia("audio/narration-hook.wav", media, "elevenlabs_tts", prompt="Look up.")
+
+    await run_production(_gates(make_setup(fakes), 1), RINGS, stages=(_media_stage(named),))
+
+    assert await _asset_rows(sessions) == [
+        ("audio/narration-hook.wav", media.sha256, ProviderName.ELEVENLABS, "eleven_v4", True)
+    ]
+    assert sha256_file(library_root / FOLDER / "audio" / "narration-hook.wav") == media.sha256
+
+
+async def test_run_production_records_no_maker_for_a_fakes_media(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    fakes = new_fakes()
+    media = await _speech(fakes, licensed=False)
+    named = NamedMedia("audio/narration-hook.wav", media, "elevenlabs_tts")
+
+    await run_production(_gates(make_setup(fakes), 1), RINGS, stages=(_media_stage(named),))
+
+    assert await _asset_rows(sessions) == [
+        ("audio/narration-hook.wav", media.sha256, None, None, False)
+    ]
+
+
+async def test_run_production_registers_no_media_when_the_gate_fails(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    fakes = new_fakes()
+    named = NamedMedia("audio/narration-hook.wav", await _speech(fakes, licensed=False), "k")
+    stage = _media_stage(named, passes=False)
+
+    with pytest.raises(StageGateError):
+        await run_production(_gates(make_setup(fakes), 1), RINGS, stages=(stage,))
+
+    assert await _asset_rows(sessions) == []

@@ -49,8 +49,9 @@ def _peak_fraction(frames: bytes, width: int) -> float:
         samples.byteswap()
     if not samples:
         return 0.0
-    full_scale = 2 ** (width * 8 - 1)
-    highest, lowest = max(samples), min(samples)
+    full_scale = 1 << (width * 8 - 1)
+    highest: int = max(samples)
+    lowest: int = min(samples)
     return max(highest, -lowest) / full_scale
 
 

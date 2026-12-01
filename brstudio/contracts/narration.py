@@ -5,8 +5,9 @@ line, and retimes the storyboard's shots to the real audio. The storyboard stays
 `shots` here are when each shot is really on screen.
 """
 
+from collections.abc import Sequence
 from itertools import pairwise
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Protocol, Self
 
 from pydantic import Field, model_validator
 
@@ -144,7 +145,20 @@ class Narration(Artifact):
         return self
 
 
-def _contiguous(label: str, items: tuple[NarrationTrack, ...] | tuple[ShotTiming, ...]) -> None:
+class _OnTimeline(Protocol):
+    """A track or a shot, for the shared back-to-back check."""
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def at_s(self) -> float: ...
+
+    @property
+    def end_s(self) -> float: ...
+
+
+def _contiguous(label: str, items: Sequence[_OnTimeline]) -> None:
     """Raise unless `items` start at 0 s and each starts where the one before ends."""
     first = items[0]
     if first.at_s > TIME_TOLERANCE_S:

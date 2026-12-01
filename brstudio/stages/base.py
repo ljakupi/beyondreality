@@ -2,7 +2,8 @@
 
 A stage module exposes `inputs()`, `run()` and `gate()` and binds them in a `StageSpec`. The
 orchestrator runs specs in order and persists what they make; stages themselves never write
-to the database or the library (.claude/rules/stages.md).
+to the database or the library (.claude/rules/stages.md). A stage that makes media returns it
+in a `Made`, for the runner to register with the artifact.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -19,7 +20,7 @@ from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.gate import GateResult
 from brstudio.errors import StageInputError
 from brstudio.logging import get_logger
-from brstudio.providers.base import Providers
+from brstudio.providers.base import GeneratedMedia, Providers
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,11 +81,40 @@ class StageContext:
 
 
 @dataclass(frozen=True, slots=True)
+class NamedMedia:
+    """A file a stage made, and the name it takes in the production folder.
+
+    `name` is library-relative, such as `audio/narration-ch1-1a2b3c4d.wav`, and is what the
+    artifact refers to. `model_key` is the registry key of the model that made it; the runner
+    records it as the asset's maker, unless the media is a fake's (it has no licence).
+    """
+
+    name: str
+    media: GeneratedMedia
+    model_key: str
+    prompt: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Made[A: Artifact]:
+    """What a stage that makes media returns: its artifact and the files the artifact names.
+
+    The runner registers `media` as assets when it saves the artifact, in one transaction, so
+    the stage itself never writes to the library. Stages that make no media return the bare
+    artifact instead.
+    """
+
+    artifact: A
+    media: tuple[NamedMedia, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Attempt:
-    """What one attempt of a stage made, and its gate's verdict."""
+    """What one attempt of a stage made, the files it made, and its gate's verdict."""
 
     artifact: Artifact
     gate: GateResult
+    media: tuple[NamedMedia, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,13 +124,15 @@ class StageSpec[I, A: Artifact]:
     name: str
     output: type[A]
     inputs: Callable[[StageContext, Upstream], I]
-    run: Callable[[StageContext, I], Awaitable[A]]
+    run: Callable[[StageContext, I], Awaitable[A | Made[A]]]
     gate: Callable[[StageContext, A], Awaitable[GateResult]]
 
     async def attempt(self, ctx: StageContext) -> Attempt:
         """Build the inputs from `ctx.upstream`, run the stage, then gate what it made."""
-        artifact = await self.run(ctx, self.inputs(ctx, ctx.upstream))
-        return Attempt(artifact, await self.gate(ctx, artifact))
+        made = await self.run(ctx, self.inputs(ctx, ctx.upstream))
+        if not isinstance(made, Made):
+            made = Made(made)
+        return Attempt(made.artifact, await self.gate(ctx, made.artifact), made.media)
 
 
 def schema_gate(artifact: Artifact) -> GateResult:

@@ -17,16 +17,17 @@ _SPOKEN_SHARE = 0.9  # each word fills 90% of its slot, so words never touch
 
 
 class FakeSpeech:
-    """Speech as a tone lasting as long as the text would take to read aloud."""
+    """Speech as a tone lasting as long as the text would take to read aloud at its speed."""
 
     def __init__(self, maker: MediaMaker) -> None:
         self._maker = maker
         self.requests: list[SpeechRequest] = []
 
     async def synthesize(self, request: SpeechRequest) -> GeneratedMedia:
-        """A 220 Hz tone of the narration's reading time."""
+        """A 220 Hz tone of the narration's reading time, at the `speed` setting (default 1)."""
         self.requests.append(request)
-        duration = round(max(MIN_SPEECH_S, len(request.text.split()) / WORDS_PER_SECOND), 3)
+        rate = WORDS_PER_SECOND * request.settings.get("speed", 1.0)
+        duration = round(max(MIN_SPEECH_S, len(request.text.split()) / rate), 3)
         media = await self._maker.tone(duration, frequency_hz=220)
         return GeneratedMedia(
             media.path, media.sha256, free_receipt(request), None, duration_s=duration

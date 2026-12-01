@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from brstudio.cli import app
 from brstudio.contracts.base import Artifact
+from brstudio.contracts.narration import Narration
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
 from brstudio.hashing import sha256_file
@@ -29,6 +30,7 @@ FOLDER = "0001-what-if-earth-had-rings"
 ARTIFACTS: tuple[tuple[str, str, type[Artifact]], ...] = (
     ("script", "script/script.v1.json", Script),
     ("storyboard", "storyboard/storyboard.v1.json", Storyboard),
+    ("narration", "audio/narration.v1.json", Narration),
 )
 
 
@@ -88,6 +90,30 @@ def test_br_run_offline_writes_each_stage_artifact_with_its_row(
         fresh_database_migrated, "SELECT kind, version, path, sha256 FROM artifacts ORDER BY id"
     )
     assert rows == expected
+
+
+@pytest.mark.integration
+def test_br_run_offline_registers_each_narration_track_as_an_asset(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+
+    code, _, stderr = _run(
+        fresh_database_migrated, library, "run", RINGS, "--minutes", "1.5", "--offline"
+    )
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    narration = Narration.model_validate_json((folder / "audio/narration.v1.json").read_bytes())
+    tracks = [(t.audio.path, t.audio.sha256) for t in narration.tracks]
+    rows = _query(
+        fresh_database_migrated,
+        "SELECT path, sha256, kind::text, provider FROM assets ORDER BY id",
+    )
+    assert rows == [(path, sha, "audio", None) for path, sha in tracks]
+    assert all(sha256_file(folder / path) == sha for path, sha in tracks)
+    assert [t.id for t in narration.tracks] == ["hook", "ch1", "ch2"]
+    assert narration.shots[-1].end_s == pytest.approx(narration.duration_s)
 
 
 @pytest.mark.integration
