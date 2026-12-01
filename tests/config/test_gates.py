@@ -65,3 +65,40 @@ def test_load_gates_refuses_a_bad_file_naming_where(
 
 def test_autonomy_l0_needs_a_human() -> None:
     assert [level.needs_human for level in Autonomy] == [True, False, False, False]
+
+
+def test_stage_gate_threshold_reads_a_named_threshold(tmp_path: Path) -> None:
+    text = GATES + "    thresholds:\n      duration_tolerance: 0.15\n"
+
+    stage = load_gates(_write(tmp_path, text)).stage("script")
+
+    assert stage.threshold("duration_tolerance") == 0.15
+
+
+def test_stage_gate_threshold_names_a_missing_threshold(tmp_path: Path) -> None:
+    stage = load_gates(_write(tmp_path, GATES)).stage("script")
+
+    with pytest.raises(GatesConfigError, match="no threshold 'duration_tolerance'"):
+        stage.threshold("duration_tolerance")
+
+
+def test_load_gates_reads_the_storyboard_stage_from_the_shipped_file() -> None:
+    storyboard = load_gates(DEFAULT_GATES_PATH).stage("storyboard")
+
+    assert (storyboard.autonomy, storyboard.max_attempts) == (Autonomy.L3, 2)
+    assert 0 < storyboard.threshold("duration_tolerance") < 1
+
+
+@pytest.mark.parametrize(
+    ("value", "problem"),
+    [
+        pytest.param('"0.1"', "thresholds.duration_tolerance", id="string"),
+        pytest.param("-0.1", "thresholds.duration_tolerance", id="negative"),
+        pytest.param(".nan", "finite numbers", id="not-a-number"),
+    ],
+)
+def test_load_gates_refuses_a_bad_threshold(tmp_path: Path, value: str, problem: str) -> None:
+    text = GATES + f"    thresholds:\n      duration_tolerance: {value}\n"
+
+    with pytest.raises(GatesConfigError, match=problem):
+        load_gates(_write(tmp_path, text))
