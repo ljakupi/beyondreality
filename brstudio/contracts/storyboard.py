@@ -62,6 +62,13 @@ class Shot(ContractModel):
     )
     camera_move: CameraMove = Field(description="How the camera moves.")
     atmosphere: NonBlank = Field(description="Mood, light and weather, in a few words.")
+    motion: NonBlank = Field(
+        description=(
+            "What moves in the clip and how, for the video model: the subject's motion, the "
+            "environment's (wind, water, clouds, people) at its pace, and what stays perfectly "
+            "still. The camera move is separate."
+        )
+    )
     tier: ShotTier = Field(description="How the shot is made. Use hero sparingly.")
 
 
@@ -78,7 +85,8 @@ class Storyboard(Artifact):
 
     kind: ClassVar[str] = "storyboard"
 
-    schema_version: Literal["1.0"] = Field(description='Version of this contract. Always "1.0".')
+    # 1.1 added each shot's `motion` (#123).
+    schema_version: Literal["1.1"] = Field(description='Version of this contract. Always "1.1".')
     scenes: tuple[Scene, ...] = Field(min_length=1, description="The scenes, in order.")
 
     @property

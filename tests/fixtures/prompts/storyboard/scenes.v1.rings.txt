@@ -17,7 +17,7 @@ scenes that have problems, and leave the rest to stand as they are.
 
 <storyboard>
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "scenes": [
     {
       "id": "sc1",
@@ -33,6 +33,7 @@ scenes that have problems, and leave the rest to stand as they are.
           "negative_prompt": "text, watermark",
           "camera_move": "orbit",
           "atmosphere": "Calm, awe, warm rim light",
+          "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
           "tier": "hero"
         },
         {
@@ -46,6 +47,7 @@ scenes that have problems, and leave the rest to stand as they are.
           "negative_prompt": null,
           "camera_move": "push_in",
           "atmosphere": "Calm, awe, warm rim light",
+          "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
           "tier": "motion"
         }
       ]
@@ -65,6 +67,7 @@ scenes that have problems, and leave the rest to stand as they are.
           "negative_prompt": "text, watermark",
           "camera_move": "static",
           "atmosphere": "Quiet, cold, crisp light",
+          "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
           "tier": "still"
         }
       ]
@@ -83,6 +86,7 @@ scenes that have problems, and leave the rest to stand as they are.
           "negative_prompt": "text, watermark",
           "camera_move": "tilt_up",
           "atmosphere": "Silver light, still night",
+          "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
           "tier": "motion"
         }
       ]

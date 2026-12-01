@@ -322,7 +322,7 @@ def splice(previous: Storyboard, replacement: Storyboard, scene_ids: Sequence[st
             new[scene.id], next_number = _renumbered(scene, taken, next_number)
     scenes = tuple(new.get(scene.id, scene) for scene in previous.scenes)
     try:
-        return Storyboard(schema_version="1.0", scenes=scenes)
+        return Storyboard(schema_version=previous.schema_version, scenes=scenes)
     except ValidationError as error:
         problems = "; ".join(validation_problems(error))
         raise StageOutputError(

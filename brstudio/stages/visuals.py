@@ -120,8 +120,9 @@ def keyframe_prompt(shot: Shot) -> str:
 
 
 def clip_prompt(shot: Shot) -> str:
-    """What the clip shows, with how the camera moves."""
-    return f"{shot.prompt.strip()} Camera: {CAMERA[shot.camera_move]}."
+    """How the clip moves: the shot's motion and the camera's. The keyframe already shows the
+    scene, and describing it again let the video model invent motion of its own (#123)."""
+    return f"{shot.motion.strip()} Camera: {CAMERA[shot.camera_move]}."
 
 
 # --- the stage -----------------------------------------------------------------------

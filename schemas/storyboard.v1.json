@@ -106,6 +106,12 @@
           "title": "Atmosphere",
           "type": "string"
         },
+        "motion": {
+          "description": "What moves in the clip and how, for the video model: the subject's motion, the environment's (wind, water, clouds, people) at its pace, and what stays perfectly still. The camera move is separate.",
+          "pattern": "\\S",
+          "title": "Motion",
+          "type": "string"
+        },
         "tier": {
           "$ref": "#/$defs/ShotTier",
           "description": "How the shot is made. Use hero sparingly."
@@ -119,6 +125,7 @@
         "negative_prompt",
         "camera_move",
         "atmosphere",
+        "motion",
         "tier"
       ],
       "title": "Shot",
@@ -139,8 +146,8 @@
   "description": "The visual plan of a production: every narration line, shot by shot.",
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "description": "Version of this contract. Always \"1.0\".",
+      "const": "1.1",
+      "description": "Version of this contract. Always \"1.1\".",
       "title": "Schema Version",
       "type": "string"
     },

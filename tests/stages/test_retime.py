@@ -17,13 +17,14 @@ def _shot(shot_id: str, line_ids: tuple[str, ...], duration_s: float) -> Shot:
         negative_prompt=None,
         camera_move=CameraMove.STATIC,
         atmosphere="dusk",
+        motion="Clouds drift slowly; the ring stays still.",
         tier=ShotTier.MOTION,
     )
 
 
 def _board(*shots: Shot) -> Storyboard:
     return Storyboard(
-        schema_version="1.0",
+        schema_version="1.1",
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
     )
 
