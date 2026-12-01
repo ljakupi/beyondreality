@@ -3,7 +3,9 @@
 A stage module exposes `inputs()`, `run()` and `gate()` and binds them in a `StageSpec`. The
 orchestrator runs specs in order and persists what they make; stages themselves never write
 to the database or the library (.claude/rules/stages.md). A stage that makes media, or files
-derived from it, returns them in a `Made`, for the runner to save with the artifact.
+derived from it, returns them in a `Made`, for the runner to save with the artifact. A stage
+that renders a large file writes it into `ctx.scratch` and names it in `Made.moves`; the runner
+moves it into the production folder once the gate passes (ADR 0024).
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -94,6 +96,25 @@ class DerivedFile:
 
 
 @dataclass(frozen=True, slots=True)
+class ScratchFile:
+    """A file a stage wrote into its scratch folder, to be moved into the production folder.
+
+    `name` is library-relative, such as `renders/master-1a2b3c4d.mp4`, and is both where it sits
+    under `ctx.scratch` and where it goes in the production folder. Too big to hold as bytes,
+    like a render, it has no `assets` row: the artifact names it by `ref`, and the runner checks
+    its hash and renames it into place when it saves that artifact (ADR 0024).
+    """
+
+    name: str
+    sha256: str
+
+    @property
+    def ref(self) -> FileRef:
+        """How an artifact refers to this file: its name and hash."""
+        return FileRef(path=self.name, sha256=self.sha256)
+
+
+@dataclass(frozen=True, slots=True)
 class StageContext:
     """Everything one attempt of a stage works with. It holds no database session on purpose.
 
@@ -102,6 +123,8 @@ class StageContext:
     `previous_media` the files it made, so a stage can keep the parts that passed. `offline` is
     set when the providers are the fakes, whose media has no licence (ADR 0022). `brand_dir` is
     the brand bible's folder, which the files it names (such as the LUT) are relative to.
+    `scratch` is a folder the runner made for this stage's attempts and removes after saving,
+    on the library's disk; it's None where no runner made one (as in most stage tests).
     """
 
     production: ProductionBrief
@@ -117,6 +140,7 @@ class StageContext:
     previous_media: tuple[NamedMedia, ...] = ()
     offline: bool = False
     brand_dir: Path = Path("brand")
+    scratch: Path | None = None
 
     @property
     def log(self) -> FilteringBoundLogger:
@@ -132,14 +156,15 @@ class StageContext:
 class Made[A: Artifact]:
     """What a stage that makes media returns: its artifact and the files the artifact names.
 
-    The runner registers `media` as assets and writes `files` when it saves the artifact, in one
-    transaction, so the stage itself never writes to the library. Stages that make no files
-    return the bare artifact instead (ADR 0020).
+    The runner registers `media` as assets, writes `files` and moves `moves` out of the scratch
+    folder when it saves the artifact, so the stage itself never writes to the library. Stages
+    that make no files return the bare artifact instead (ADR 0020).
     """
 
     artifact: A
     media: tuple[NamedMedia, ...] = ()
     files: tuple[DerivedFile, ...] = ()
+    moves: tuple[ScratchFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +175,7 @@ class Attempt:
     gate: GateResult
     media: tuple[NamedMedia, ...] = ()
     files: tuple[DerivedFile, ...] = ()
+    moves: tuple[ScratchFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,7 +194,7 @@ class StageSpec[I, A: Artifact]:
         if not isinstance(made, Made):
             made = Made(made)
         verdict = await self.gate(ctx, made.artifact)
-        return Attempt(made.artifact, verdict, made.media, made.files)
+        return Attempt(made.artifact, verdict, made.media, made.files, made.moves)
 
 
 def schema_gate(artifact: Artifact) -> GateResult:

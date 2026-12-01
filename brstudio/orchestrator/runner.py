@@ -2,13 +2,18 @@
 
 A stage whose artifact the production already has is skipped, and the saved artifact is passed
 on, so running a production again makes no new provider calls for the stages it finished
-(ADR 0019). Media a stage made (`Made`) is registered as assets, and the files it derived are
-written, when its artifact is saved. A failed gate gets one retry with its feedback, if the
+(ADR 0019). Media a stage made (`Made`) is registered as assets, the files it derived are
+written, and the files it left in its scratch folder are moved into place, when its artifact is
+saved. Each stage that runs gets a scratch folder under `library/.scratch/`, on the library's
+disk so the final rename is atomic, removed once the stage is done (ADR 0024). A failed gate gets one retry with its feedback, if the
 stage's `max_attempts` allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5
 (#35-#37).
 """
 
-from collections.abc import Sequence
+import shutil
+import tempfile
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
@@ -25,11 +30,13 @@ from brstudio.providers.base import Providers
 from brstudio.stages.base import Attempt, NamedMedia, ProductionBrief, StageContext, Upstream
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.assets import AssetStore, MadeBy
-from brstudio.store.derived import place_derived
+from brstudio.store.derived import place_derived, place_scratch
 from brstudio.store.productions import production_folder
 
 # The most attempts a stage gets until M5 brings full retry budgets (#37): one retry.
 MAX_ATTEMPTS_UNTIL_M5 = 2
+# Where stages' scratch folders go, under the library root.
+SCRATCH_FOLDER = ".scratch"
 
 
 class RunnableStage(Protocol):
@@ -111,8 +118,9 @@ class StageRunner:
             artifact, record = saved
             ctx.log.info("stage.reused", kind=record.kind, version=record.version)
             return artifact, _outcome(stage, record, reused=True)
-        attempt = await self._attempt_until_passed(stage, ctx)
-        record = await self._save(production, attempt)
+        with self._scratch(stage.name) as scratch:
+            attempt = await self._attempt_until_passed(stage, replace(ctx, scratch=scratch))
+            record = await self._save(production, attempt, scratch)
         ctx.log.info("stage.passed", kind=record.kind, version=record.version, path=record.path)
         return attempt.artifact, _outcome(stage, record, reused=False)
 
@@ -170,13 +178,28 @@ class StageRunner:
                 return None
             return store.load(production, record, model), record
 
-    async def _save(self, production: Production, attempt: Attempt) -> ArtifactRecord:
+    @contextmanager
+    def _scratch(self, stage: str) -> Iterator[Path]:
+        """A new scratch folder for `stage` on the library's disk, removed afterwards."""
+        parent = self._setup.library_root / SCRATCH_FOLDER
+        parent.mkdir(parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(prefix=f"{stage}-", dir=parent))
+        try:
+            yield folder
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    async def _save(
+        self, production: Production, attempt: Attempt, scratch: Path
+    ) -> ArtifactRecord:
         """Save the artifact with the media it names and the files derived from it, in one
-        transaction. Derived files are written just before it: a failed save can leave one
-        behind, which a later save of the same bytes accepts."""
+        transaction. Derived and scratch files are placed just before it: a failed save can
+        leave one behind, which a later save of the same bytes accepts."""
         folder = production_folder(self._setup.library_root, production)
         for derived in attempt.files:
             place_derived(folder, derived.name, derived.data)
+        for moved in attempt.moves:
+            place_scratch(folder, scratch, moved.name, moved.sha256)
         async with self._setup.sessions() as session:
             assets = AssetStore(session, self._setup.library_root)
             for named in attempt.media:
