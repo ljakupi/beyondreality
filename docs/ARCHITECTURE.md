@@ -932,10 +932,14 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - **gate** (`find_problems`): every fitted shot has a clip, in order; each clip is 16:9 within
     `aspect_tolerance`, at least `min_height` (720p, Kling's output) and `min_fps`–`max_fps` (23.9–60), and at
     least as long as its shot is on screen. A shot longer than the model's longest clip **escalates**, since no
-    retry can make a longer clip: split it in the storyboard. Score: `clips_within_spec`.
+    retry can make a longer clip: split it in the storyboard. `inputs()` refuses such a shot first, before any
+    call is paid for; the gate's check guards a reused or hand-edited artifact. Score: `clips_within_spec`.
   - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a keyframe with the
     attempt number as its seed (Higgsfield's video endpoint takes no seed, so a new clip needs a new keyframe).
-    The other shots keep their entries and files from `previous_media`, with no provider call.
+    A clip that came back shorter than its shot is asked for a second more, within the longest clip. The other
+    shots keep their entries and files from `previous_media`, with no provider call.
+  - a typed error from any call in a fan-out (a budget pause, a provider failure, FFprobe missing) is raised
+    alone, not inside the TaskGroup's `ExceptionGroup`, so `br run` reports it as `br: <message>`
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
   13 s). The offline run passes every gate; narration on its retry, since the fake voice reads the 27 words in
   10.8 s at speed 1.0 and in 13.0 s at the corrected 0.831 (the fake honours `speed`), which exercises the retry

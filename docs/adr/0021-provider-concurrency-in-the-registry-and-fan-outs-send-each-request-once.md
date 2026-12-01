@@ -34,7 +34,7 @@ plan (#28) to hold the last frame.
 
 The limit goes in `models.yaml` (option 1), with a default of one call at a time for a provider without an
 entry. `stages/fanout.py` sends each distinct request once and hands every caller the same result, under one
-semaphore per provider for the whole stage. A shot longer than the model's longest clip fails the gate with
+semaphore per provider for each attempt of the stage. A shot longer than the model's longest clip fails the gate with
 `escalate`, naming the shot to split. The user chose all three.
 
 ## Consequences
@@ -44,5 +44,8 @@ semaphore per provider for the whole stage. A shot longer than the model's longe
 - Bad / accepted costs: the dedupe protects fan-outs that use `fan_out`, not every caller of `run_job`; two
   separate stages issuing the same request at once would still race. The Higgsfield limit of 2 is a
   conservative guess until the plan's limit is checked.
+- Bad / accepted costs: `media/video.py` repeats the FFprobe subprocess and JSON parsing of
+  `providers/probe.py`, because `media` and `providers` are sibling layers that may not import each other.
+  A shared FFprobe helper below both would remove it.
 - Revisit when: productions run in parallel (M14), which needs a limit shared across runs, or the provider
   layer gains a shared reservation per request hash.

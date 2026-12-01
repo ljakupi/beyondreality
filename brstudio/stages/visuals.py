@@ -11,7 +11,8 @@ keyframe seed (the video endpoint takes no seed), and keeps the others' files.
 
 import asyncio
 import math
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 
 from brstudio.contracts.base import FileRef
 from brstudio.contracts.gate import GateResult
@@ -23,8 +24,13 @@ from brstudio.media.image import image_suffix
 from brstudio.media.video import probe_clip
 from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoRequest
 from brstudio.stages.base import Made, NamedMedia, StageContext, StageSpec, Upstream, schema_gate
-from brstudio.stages.fanout import ProviderLimits, fan_out
-from brstudio.stages.visual_checks import SpecLimits, find_problems, spec_limits
+from brstudio.stages.fanout import ProviderSemaphores, fan_out
+from brstudio.stages.visual_checks import (
+    LENGTH_TOLERANCE_S,
+    SpecLimits,
+    find_problems,
+    spec_limits,
+)
 
 NAME = "visuals"
 # Registry keys from models.yaml (red line 8).
@@ -50,24 +56,28 @@ CAMERA = {
 
 @dataclass(frozen=True, slots=True)
 class ShotPlan:
-    """One shot to make: its storyboard entry and its fitted time on screen."""
+    """One shot to make: its storyboard entry, its fitted time on screen and the clip to ask for."""
 
     shot: Shot
     fitted_s: float
+    requested_s: float
 
 
 @dataclass(frozen=True, slots=True)
 class VisualsInputs:
-    """Every shot in screen order with its fitted length, and the clip lengths the model makes."""
+    """Every shot in screen order with its plan, the model's longest clip and the spec limits."""
 
     plans: tuple[ShotPlan, ...]
-    min_clip_s: float | None
     max_clip_s: float | None
     limits: SpecLimits
 
 
 def inputs(ctx: StageContext, upstream: Upstream) -> VisualsInputs:
-    """The narration's fitted shots, joined to the storyboard's, and the model's clip limits."""
+    """The narration's fitted shots, joined to the storyboard's, with the clip to ask for each.
+
+    A shot on screen longer than the video model's longest clip is refused here, before any
+    call is paid for: no clip can fill it, so the storyboard has to split it (ADR 0021).
+    """
     board = upstream.require(Storyboard)
     narration = upstream.require(Narration)
     shots = {shot.id: shot for shot in board.shots}
@@ -75,19 +85,22 @@ def inputs(ctx: StageContext, upstream: Upstream) -> VisualsInputs:
     if missing:
         raise StageInputError(f"the narration fits shots the storyboard lacks: {missing}")
     model = ctx.registry.get(VIDEO_MODEL_KEY).limits
-    return VisualsInputs(
-        plans=tuple(ShotPlan(shots[t.id], t.duration_s) for t in narration.shots),
-        min_clip_s=model.min_clip_s,
-        max_clip_s=model.max_clip_s,
-        limits=spec_limits(ctx),
-    )
+    too_long = [t for t in narration.shots if model.max_clip_s and t.duration_s > model.max_clip_s]
+    if too_long:
+        named = ", ".join(f"{t.id} ({t.duration_s:.2f} s)" for t in too_long)
+        raise StageInputError(
+            f"shots on screen longer than the {model.max_clip_s:g} s clip the video model can "
+            f"make: {named}. Split them in the storyboard."
+        )
+    lengths = {
+        t.id: clip_length(t.duration_s, model.min_clip_s, model.max_clip_s) for t in narration.shots
+    }
+    plans = tuple(ShotPlan(shots[t.id], t.duration_s, lengths[t.id]) for t in narration.shots)
+    return VisualsInputs(plans=plans, max_clip_s=model.max_clip_s, limits=spec_limits(ctx))
 
 
 def clip_length(fitted_s: float, min_s: float | None, max_s: float | None) -> float:
-    """Whole seconds covering the shot plus its handle, within the model's limits.
-
-    A shot longer than the model's longest clip gets the longest clip; the gate then escalates.
-    """
+    """Whole seconds covering the shot plus its handle, within the model's limits."""
     want = math.ceil(round(fitted_s + HANDLE_S, 6))
     if min_s is not None:
         want = max(want, math.ceil(min_s))
@@ -126,12 +139,15 @@ async def gate(ctx: StageContext, artifact: Visuals) -> GateResult:
     )
 
 
+type Made1 = tuple[ShotVisual, tuple[NamedMedia, ...]]
+
+
 async def run(ctx: StageContext, inputs: VisualsInputs) -> Made[Visuals]:
     """Make each shot's keyframe and clip; on a retry, only the shots with problems."""
-    kept = _kept_shots(ctx, inputs)
-    seed = ctx.attempt if ctx.previous is not None else None
-    todo = [plan for plan in inputs.plans if plan.shot.id not in kept]
-    made = await _make(ctx, inputs, todo, seed) if todo else {}
+    previous = ctx.previous_as(Visuals) if ctx.attempt > 1 else None
+    kept, todo = _split(ctx, inputs, previous)
+    seed = ctx.attempt if previous is not None else None
+    made = await _make(ctx, todo, seed) if todo else {}
     entries: list[ShotVisual] = []
     media: list[NamedMedia] = []
     for plan in inputs.plans:
@@ -144,32 +160,80 @@ async def run(ctx: StageContext, inputs: VisualsInputs) -> Made[Visuals]:
     return Made(Visuals(schema_version="1.0", shots=tuple(entries)), tuple(media))
 
 
-type Made1 = tuple[ShotVisual, tuple[NamedMedia, ...]]
+def _split(
+    ctx: StageContext, inputs: VisualsInputs, previous: Visuals | None
+) -> tuple[dict[str, Made1], list[ShotPlan]]:
+    """The shots to keep from the previous attempt (with their files), and the ones to make.
 
-
-def _kept_shots(ctx: StageContext, inputs: VisualsInputs) -> dict[str, Made1]:
-    """On a retry, the previous attempt's shots without problems, with their files."""
-    previous = ctx.previous_as(Visuals) if ctx.attempt > 1 else None
+    On a first attempt every shot is made. On a retry a shot is kept unless the gate found a
+    problem with it, or its files weren't handed over. A clip that came back shorter than its
+    shot is asked for a second longer, within the model's longest clip.
+    """
     if previous is None:
-        return {}
+        return {}, list(inputs.plans)
     narration = ctx.upstream.require(Narration)
     failing = {p.shot_id for p in find_problems(previous, narration, inputs.limits)}
-    if None in failing:  # a problem of the whole set: redo every shot
-        return {}
     files = {named.name: named for named in ctx.previous_media}
+    before = {entry.id: entry for entry in previous.shots}
     kept: dict[str, Made1] = {}
-    for entry in previous.shots:
-        keyframe, clip = files.get(entry.keyframe.path), files.get(entry.clip.path)
-        if entry.id not in failing and keyframe is not None and clip is not None:
-            kept[entry.id] = (entry, (keyframe, clip))
-    return kept
+    todo: list[ShotPlan] = []
+    for plan in inputs.plans:
+        entry = before.get(plan.shot.id)
+        if entry is not None and None not in failing and entry.id not in failing:
+            keyframe, clip = files.get(entry.keyframe.path), files.get(entry.clip.path)
+            if keyframe is not None and clip is not None:
+                kept[entry.id] = (entry, (keyframe, clip))
+                continue
+        todo.append(_longer_if_short(plan, entry, inputs.max_clip_s))
+    return kept, todo
 
 
-async def _make(
-    ctx: StageContext, inputs: VisualsInputs, plans: list[ShotPlan], seed: int | None
-) -> dict[str, Made1]:
+def _longer_if_short(plan: ShotPlan, entry: ShotVisual | None, max_s: float | None) -> ShotPlan:
+    """`plan`, asking a second more than last time if the last clip fell short of the shot."""
+    if entry is None or entry.spec.duration_s >= plan.fitted_s - LENGTH_TOLERANCE_S:
+        return plan
+    longer = entry.requested_s + 1
+    if max_s is not None:
+        longer = min(longer, float(math.floor(max_s)))
+    return replace(plan, requested_s=max(plan.requested_s, longer))
+
+
+async def _make(ctx: StageContext, plans: list[ShotPlan], seed: int | None) -> dict[str, Made1]:
     """Keyframes for `plans`, then their clips, each phase fanned out; then each clip's spec."""
-    limits = ProviderLimits(ctx.registry)
+    semaphores = ProviderSemaphores(ctx.registry)
+    stills, keyframes = await _keyframes(ctx, plans, seed, semaphores)
+    clips = {
+        plan.shot.id: VideoRequest(
+            model_key=VIDEO_MODEL_KEY,
+            prompt=clip_prompt(plan.shot),
+            duration_s=plan.requested_s,
+            keyframe=keyframes[stills[plan.shot.id]].path,
+            production_id=ctx.production.id,
+        )
+        for plan in plans
+    }
+    videos = await fan_out(
+        list(clips.values()), ctx.providers.video.generate, semaphores.for_model(VIDEO_MODEL_KEY)
+    )
+    paths = [media.path for media in videos.values()]
+    specs = await fan_out(paths, probe_clip, asyncio.Semaphore(PROBES_AT_ONCE))
+    return {
+        plan.shot.id: _entry(
+            plan.shot.id,
+            still=stills[plan.shot.id],
+            video=clips[plan.shot.id],
+            keyframe=keyframes[stills[plan.shot.id]],
+            clip=videos[clips[plan.shot.id]],
+            spec=specs[videos[clips[plan.shot.id]].path],
+        )
+        for plan in plans
+    }
+
+
+async def _keyframes(
+    ctx: StageContext, plans: list[ShotPlan], seed: int | None, semaphores: ProviderSemaphores
+) -> tuple[dict[str, ImageRequest], Mapping[ImageRequest, GeneratedMedia]]:
+    """Each shot's keyframe request, and the still made for each distinct request."""
     width, height = KEYFRAME_SIZE
     stills = {
         plan.shot.id: ImageRequest(
@@ -182,37 +246,10 @@ async def _make(
         )
         for plan in plans
     }
-    keyframes = await fan_out(
-        list(stills.values()), ctx.providers.image.generate, limits.for_model(IMAGE_MODEL_KEY)
+    made = await fan_out(
+        list(stills.values()), ctx.providers.image.generate, semaphores.for_model(IMAGE_MODEL_KEY)
     )
-    clips = {
-        plan.shot.id: VideoRequest(
-            model_key=VIDEO_MODEL_KEY,
-            prompt=clip_prompt(plan.shot),
-            duration_s=clip_length(plan.fitted_s, inputs.min_clip_s, inputs.max_clip_s),
-            keyframe=keyframes[stills[plan.shot.id]].path,
-            production_id=ctx.production.id,
-        )
-        for plan in plans
-    }
-    videos = await fan_out(
-        list(clips.values()), ctx.providers.video.generate, limits.for_model(VIDEO_MODEL_KEY)
-    )
-    paths = [media.path for media in videos.values()]
-    specs = await fan_out(paths, probe_clip, asyncio.Semaphore(PROBES_AT_ONCE))
-    made: dict[str, Made1] = {}
-    for plan in plans:
-        still, video = stills[plan.shot.id], clips[plan.shot.id]
-        clip = videos[video]
-        made[plan.shot.id] = _entry(
-            plan.shot.id,
-            still=still,
-            video=video,
-            keyframe=keyframes[still],
-            clip=clip,
-            spec=specs[clip.path],
-        )
-    return made
+    return stills, made
 
 
 def _entry(  # noqa: PLR0913  (one shot's two requests, their two files and the measured spec)

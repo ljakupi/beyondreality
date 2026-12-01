@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 
@@ -9,6 +10,7 @@ from brstudio.contracts.narration import Narration, ShotTiming
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Storyboard
 from brstudio.contracts.visuals import Visuals
+from brstudio.errors import BudgetPausedError, StageInputError
 from brstudio.hashing import sha256_file
 from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoRequest
 from brstudio.providers.fakes import FakeProviders
@@ -200,6 +202,35 @@ async def test_visuals_run_never_exceeds_the_providers_concurrency_limit(
     assert len(fakes.image.requests) == len(fakes.video.requests) == 6
 
 
+class _PausesOn:
+    """A fake image provider whose budget pauses on one prompt."""
+
+    def __init__(self, inner: object, prompt: str) -> None:
+        self._inner, self._prompt = inner, prompt
+
+    async def generate(self, request: ImageRequest) -> GeneratedMedia:
+        if request.prompt.startswith(self._prompt):
+            raise BudgetPausedError(
+                "spending paused at 90% of the budget",
+                production_id=7,
+                budget_usd=Decimal(20),
+                spent_usd=Decimal(18),
+                estimate_usd=Decimal("0.006"),
+            )
+        result: GeneratedMedia = await self._inner.generate(request)  # type: ignore[attr-defined]
+        return result
+
+
+async def test_visuals_run_raises_a_budget_pause_as_itself(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    ctx = _context(make_context, _setup(*THREE))
+    paused = replace(ctx, providers=replace(ctx.providers, image=_PausesOn(fakes.image, "Dusk")))
+
+    with pytest.raises(BudgetPausedError, match="paused at 90%"):
+        await _run(paused)
+
+
 # --- gate ---------------------------------------------------------------------------------
 
 
@@ -237,17 +268,28 @@ async def test_visuals_gate_fails_a_clip_outside_the_spec(
     assert result.scores["clips_within_spec"] == pytest.approx(2 / 3)
 
 
-async def test_visuals_gate_escalates_a_shot_longer_than_the_video_model_makes(
+async def test_visuals_gate_escalates_a_shot_longer_than_the_longest_clip(
     make_context: MakeContext,
 ) -> None:
-    ctx = _context(make_context, _setup(_shot("sh1"), fitted_s=17.0))
-    made = await _run(ctx)
+    made = await _run(_context(make_context, _setup(_shot("sh1"), fitted_s=14.6)))  # a 15 s clip
+    ctx = _context(make_context, _setup(_shot("sh1"), fitted_s=15.5))
 
     result = await visuals.gate(ctx, made.artifact)
 
     assert made.artifact.shots[0].requested_s == 15.0
     assert result.escalate
     assert "longer than the 15 s clip the video model can make" in result.feedback[0]
+
+
+async def test_visuals_refuses_a_shot_longer_than_the_longest_clip_before_any_call(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    ctx = _context(make_context, _setup(_shot("sh1"), _shot("sh2", "Dusk."), fitted_s=17.0))
+
+    with pytest.raises(StageInputError, match=r"sh1 \(17\.00 s\), sh2 \(17\.00 s\)\. Split"):
+        visuals.inputs(ctx, ctx.upstream)
+
+    assert (fakes.image.requests, fakes.video.requests) == ([], [])
 
 
 async def test_visuals_gate_fails_clips_that_arent_the_fitted_shots(
@@ -309,6 +351,24 @@ async def test_visuals_retry_redoes_a_kept_shot_whose_files_it_wasnt_given(
     await _run(ctx)  # no previous_media: nothing can be kept
 
     assert len(fakes.image.requests) == 3
+
+
+async def test_visuals_retry_asks_a_second_longer_for_a_clip_that_fell_short(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    upstream = _setup(*THREE)
+    first = await _run(_context(make_context, upstream))
+    short = _with_spec(first.artifact, 1, duration_s=2.0)  # asked 3 s for 2.2 s on screen
+    fakes.video.requests.clear()
+    ctx = replace(
+        _context(make_context, upstream, attempt=2, feedback=("short",), previous=short),
+        previous_media=first.media,
+    )
+
+    made = await _run(ctx)
+
+    assert [r.duration_s for r in fakes.video.requests] == [4.0]
+    assert made.artifact.shots[1].requested_s == 4.0
 
 
 # --- helpers ------------------------------------------------------------------------------
