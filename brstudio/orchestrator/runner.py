@@ -121,7 +121,11 @@ class StageRunner:
             if attempt.gate.escalate or ctx.attempt >= limit:
                 raise StageGateError(stage.name, feedback, escalate=attempt.gate.escalate)
             ctx = replace(
-                ctx, attempt=ctx.attempt + 1, feedback=feedback, previous=attempt.artifact
+                ctx,
+                attempt=ctx.attempt + 1,
+                feedback=feedback,
+                previous=attempt.artifact,
+                previous_media=attempt.media,
             )
 
     def _context(

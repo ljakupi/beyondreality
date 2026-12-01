@@ -43,8 +43,8 @@ async def _artifact_rows(
         return [(r.kind, r.version, r.path, r.sha256) for r in rows]
 
 
-def test_pipeline_runs_the_script_then_the_storyboard_then_the_narration() -> None:
-    assert [stage.name for stage in PIPELINE] == ["script", "storyboard", "narration"]
+def test_pipeline_runs_each_m3_stage_in_order() -> None:
+    assert [stage.name for stage in PIPELINE] == ["script", "storyboard", "narration", "visuals"]
 
 
 async def test_run_production_saves_the_script_with_its_artifact_row(
@@ -376,3 +376,26 @@ async def test_run_production_registers_no_media_when_the_gate_fails(
         await run_production(_gates(make_setup(fakes), 1), RINGS, stages=(stage,))
 
     assert await _asset_rows(sessions) == []
+
+
+async def test_run_production_hands_a_retry_the_media_the_failed_attempt_made(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    fakes = new_fakes()
+    named = NamedMedia("audio/narration-hook.wav", await _speech(fakes, licensed=False), "k")
+    seen: list[StageContext] = []
+
+    async def run(ctx: StageContext, inputs: None) -> Made[Script]:
+        seen.append(ctx)
+        return Made(load_sample(Script), (named,))
+
+    async def gate(ctx: StageContext, artifact: Script) -> GateResult:
+        return _verdict(passed=ctx.attempt >= 2)
+
+    stage = StageSpec(
+        name="script", output=Script, inputs=lambda ctx, upstream: None, run=run, gate=gate
+    )
+
+    await run_production(_gates(make_setup(fakes), 2), RINGS, stages=(stage,))
+
+    assert [ctx.previous_media for ctx in seen] == [(), (named,)]

@@ -183,3 +183,24 @@ def test_registry_is_read_only(tmp_path: Path) -> None:
 
     with pytest.raises(TypeError):
         registry.models["other"] = registry.get("narration")  # type: ignore[index]
+
+
+def test_registry_reads_a_providers_concurrency_limit(tmp_path: Path) -> None:
+    registry = _load(tmp_path, REGISTRY + "providers:\n  higgsfield: {max_concurrent: 3}\n")
+
+    assert registry.max_concurrent(Provider.HIGGSFIELD) == 3
+
+
+def test_registry_runs_one_call_at_a_time_for_a_provider_without_a_limit(tmp_path: Path) -> None:
+    assert _load(tmp_path).max_concurrent(Provider.OPENAI) == 1
+
+
+def test_load_models_rejects_a_concurrency_limit_below_one(tmp_path: Path) -> None:
+    text = REGISTRY + "providers:\n  higgsfield: {max_concurrent: 0}\n"
+
+    with pytest.raises(ModelRegistryError, match=r"providers\.higgsfield\.max_concurrent"):
+        _load(tmp_path, text)
+
+
+def test_the_shipped_registry_limits_higgsfield_concurrency() -> None:
+    assert Provider.HIGGSFIELD in load_models().providers

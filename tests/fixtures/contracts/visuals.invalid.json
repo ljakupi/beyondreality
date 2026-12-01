@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "shots": [
+    {
+      "id": "sh1",
+      "keyframe": {
+        "path": "images/kf-sh1-a1a1a1a1.png",
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      },
+      "keyframe_seed": null,
+      "clip": {
+        "path": "video/sh1-b1b1b1b1.mp4",
+        "sha256": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+      },
+      "requested_s": 4.0,
+      "spec": {
+        "resolution": {
+          "width": 1280,
+          "height": 720
+        },
+        "fps": 24.0,
+        "duration_s": 4.0
+      }
+    },
+    {
+      "id": "sh1",
+      "keyframe": {
+        "path": "images/kf-sh2-a2a2a2a2.png",
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+      },
+      "keyframe_seed": 2,
+      "clip": {
+        "path": "video/sh2-b2b2b2b2.mp4",
+        "sha256": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+      },
+      "requested_s": 4.0,
+      "spec": {
+        "resolution": {
+          "width": 1280,
+          "height": 720
+        },
+        "fps": 24.0,
+        "duration_s": 4.0
+      }
+    }
+  ]
+}

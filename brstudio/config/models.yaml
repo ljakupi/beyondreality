@@ -149,3 +149,11 @@ models:
       max_chars: 2500
     priced_at: "2026-12-01"
     source: "https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md"
+
+# Account limits per provider, across all its models. `max_concurrent` caps the calls in flight at
+# once (the visuals stage fans shots out behind it); a provider without an entry runs one call at a
+# time.
+providers:
+  # Conservative until the plan's documented job limit is checked; a live run can raise it.
+  higgsfield:
+    max_concurrent: 2
