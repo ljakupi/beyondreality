@@ -34,6 +34,7 @@ API keys never go in `.env`: they live in the macOS Keychain, under the service 
 
 ```bash
 uv run br secrets set openai     # prompts for the key without echoing it; also anthropic, elevenlabs, higgsfield
+                                 # (higgsfield takes both parts as one value: <key id>:<key secret>)
 uv run br secrets status         # each key as present or missing, never its value
 ```
 

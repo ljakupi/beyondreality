@@ -22,6 +22,11 @@ class MissingSecretError(BrStudioError):
         self.name = name
 
 
+class MalformedSecretError(BrStudioError):
+    """A stored API key isn't in the form its provider needs. The message says which form and
+    the command that replaces it; it never includes the value."""
+
+
 class SecretStoreError(BrStudioError):
     """The Keychain couldn't be read or written (locked, denied or unavailable)."""
 
@@ -163,13 +168,22 @@ class ProviderPollTimeoutError(ProviderTimeoutError):
 
 
 class ProviderJobFailedError(ProviderError):
-    """An async job finished without a result. `cost_usd` is what the provider reported, if any."""
+    """An async job finished without a usable result. `cost_usd` is what the provider reported,
+    if any. `charged=False` says the provider bills nothing for such an end (its docs say so,
+    though no cost was reported), so the ledger records $0 as an estimate."""
 
     def __init__(
-        self, message: str, *, provider: str, job_id: str, cost_usd: Decimal | None = None
+        self,
+        message: str,
+        *,
+        provider: str,
+        job_id: str,
+        cost_usd: Decimal | None = None,
+        charged: bool = True,
     ) -> None:
         super().__init__(message, provider=provider, cost_usd=cost_usd)
         self.job_id = job_id
+        self.rejected = not charged
 
 
 class ProviderResponseError(ProviderError):
@@ -228,6 +242,14 @@ class OfflineModeError(BrStudioError):
 
 class ProviderUnavailableError(BrStudioError):
     """No real adapter exists for a capability yet; the message names what's missing."""
+
+
+class MediaProbeError(BrStudioError):
+    """FFprobe couldn't read a media file (it failed, or found no usable size or length)."""
+
+
+class MediaToolMissingError(MediaProbeError):
+    """FFprobe isn't installed, so nothing could be read; the file itself may be fine."""
 
 
 class FakeProviderError(BrStudioError):

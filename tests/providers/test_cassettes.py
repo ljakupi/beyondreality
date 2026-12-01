@@ -28,7 +28,7 @@ def _load(path: Path) -> Any:  # a cassette is free-form JSON or YAML
     return json.loads(text) if path.suffix == ".json" else yamlserializer.deserialize(text)
 
 
-@pytest.mark.parametrize("vendor", ["openai", "anthropic", "elevenlabs"])
+@pytest.mark.parametrize("vendor", ["openai", "anthropic", "elevenlabs", "higgsfield"])
 def test_cassettes_exist_for(vendor: str) -> None:
     assert [p for p in _FILES if p.parent.name == vendor]
 
@@ -81,6 +81,22 @@ def test_cassette_vcr_strips_keys_from_a_request_before_recording_elevenlabs() -
     kept = before_record(request)
 
     assert {name.lower() for name in kept.headers} == {"content-type"}
+
+
+def test_cassette_vcr_strips_keys_from_a_request_before_recording_higgsfield() -> None:
+    before_record = cassette_vcr("higgsfield", serializer="yaml").get_merged_config()[
+        "before_record_request"
+    ]
+    request = Request(
+        "POST",
+        "https://api.higgsfield.ai/requests/x/status",
+        b"{}",
+        {"Authorization": "Key id:s", "hf-api-key": "id", "hf-secret": "s", "Accept": "*/*"},
+    )
+
+    kept = before_record(request)
+
+    assert {name.lower() for name in kept.headers} == {"accept"}
 
 
 def test_cassette_vcr_never_records() -> None:

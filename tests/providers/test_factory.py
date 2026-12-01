@@ -25,9 +25,13 @@ from brstudio.providers.factory import (
     elevenlabs_music,
     elevenlabs_sfx,
     elevenlabs_speech,
+    higgsfield_image,
+    higgsfield_video,
     openai_text,
 )
 from brstudio.providers.fakes import FakeTextLLM, FakeVideo
+from brstudio.providers.higgsfield.image import HiggsfieldImage
+from brstudio.providers.higgsfield.video import HiggsfieldVideo
 from brstudio.providers.offline import require_online
 from brstudio.providers.openai.text import OpenAIText
 from tests.fakes.call_ledger import InMemoryCallLedger
@@ -220,6 +224,38 @@ def test_elevenlabs_adapters_refuse_to_build_offline(
 ) -> None:
     with pytest.raises(OfflineModeError, match=name):
         factory(_context(tmp_path, offline=True))
+
+
+def test_real_adapters_build_higgsfield_for_images_and_video(tmp_path: Path) -> None:
+    context = _context(tmp_path, offline=False)
+
+    assert (REAL_ADAPTERS.image, REAL_ADAPTERS.video) == (higgsfield_image, higgsfield_video)
+    assert isinstance(higgsfield_image(context), HiggsfieldImage)
+    assert isinstance(higgsfield_video(context), HiggsfieldVideo)
+
+
+@pytest.mark.parametrize(
+    ("factory", "name"),
+    [(higgsfield_image, "HiggsfieldImage"), (higgsfield_video, "HiggsfieldVideo")],
+)
+def test_higgsfield_adapters_refuse_to_build_offline(
+    tmp_path: Path, factory: Callable[[ProviderContext], object], name: str
+) -> None:
+    with pytest.raises(OfflineModeError, match=name):
+        factory(_context(tmp_path, offline=True))
+
+
+def test_real_adapters_cover_every_capability() -> None:
+    assert [f.name for f in fields(REAL_ADAPTERS) if getattr(REAL_ADAPTERS, f.name) is None] == []
+
+
+def test_build_providers_online_builds_the_real_adapters(tmp_path: Path) -> None:
+    providers = build_providers(
+        _settings(offline=False, tmp_path=tmp_path), services=_services(), registry=_registry()
+    )
+
+    assert isinstance(providers.text, OpenAIText)
+    assert isinstance(providers.video, HiggsfieldVideo)
 
 
 def _services_cache(tmp_path: Path) -> ResponseCache:
