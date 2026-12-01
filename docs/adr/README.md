@@ -28,3 +28,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0022](0022-music-gate-checks-the-beds-terms-and-lets-fakes-through-offline.md) | The music gate checks the bed's licence terms, and lets a fake's bed through only offline | Accepted |
 | [0023](0023-narration-writes-alignment-files-handed-to-the-runner.md) | Narration writes its alignments as files, handed to the runner as derived files | Accepted |
 | [0024](0024-renders-reach-the-library-through-a-runner-scratch-folder.md) | Renders reach the library through a scratch folder the runner owns; the stage, not the editor, measures them | Accepted |
+| [0025](0025-br-run-estimates-on-priced-fakes-in-a-rolled-back-rehearsal.md) | `br run` estimates on priced fakes, in a rehearsal that keeps nothing | Accepted |

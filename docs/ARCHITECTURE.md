@@ -894,13 +894,24 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 
   Sessions are short, so no transaction stays open across a provider call. Full retry budgets, fallbacks,
   escalation and `stage_runs` are M5 (#35–#37).
-- **`br run "<topic>" --minutes N [--pillar] [--slug] [--offline] [--brand]`**:
+- **`br run "<topic>" --minutes N [--pillar] [--slug] [--offline] [--dry-run] [--yes] [--brand]`**:
   - finds the production by slug or starts it (`find_or_create_production`); an existing slug with another
     topic, length or pillar is refused. Every stage's `gates.yaml` entry is checked before that.
+  - **estimate first** (`orchestrator/dry_run.py`, [ADR 0025](adr/0025-br-run-estimates-on-priced-fakes-in-a-rolled-back-rehearsal.md)):
+    unless `--offline`, it rehearses the run on the fakes wrapped by `providers/priced.py`, so every request is
+    priced by the real adapter's pure `estimate_cost` (`providers/estimates.py`; $0 when the response cache
+    holds the answer). The rehearsal's rows are rolled back (one transaction, savepoint sessions) and its files
+    go to a throwaway root under `library/.scratch/`; an existing production's folder is hard-linked in first, so
+    saved stages are reused and cost nothing. It prints the stages to run, one line per provider and model, and
+    the total against the budget.
+    - a request a real adapter would refuse (a placeholder voice, an over-long prompt) is listed instead of
+      priced; the run exits 1 before spending anything
+    - `--dry-run` stops after the estimate; a live run asks "Spend about $X?" unless `--yes` or the estimate is
+      $0.00 (a finished production's rerun)
   - builds the providers (fakes offline; online, the real adapters on one `httpx` client and the Postgres call
     ledger), then runs the pipeline
-  - prints each stage's artifact (written or reused), this run's calls and cost (the ledger before and after),
-    and the `br cost` totals
+  - prints each stage's artifact (written or reused), this run's calls and cost (the ledger before and after)
+    next to the estimate, and the `br cost` totals
 - **Script v0** (`stages/script.py`, `prompts/script/script.v1.md`):
   - asks `openai_text` for a `Script` as structured output, at `minutes × words_per_minute` words with the brand
     bible's hook window and banned claims
