@@ -7,6 +7,7 @@ import httpx
 import pytest
 from vcr.errors import CannotOverwriteExistingCassetteException
 
+from brstudio.config.models import load_models
 from brstudio.config.secrets import SecretStore
 from brstudio.db.models import CostSource, ProviderCallStatus
 from brstudio.errors import (
@@ -20,6 +21,7 @@ from brstudio.errors import (
 from brstudio.hashing import sha256_file
 from brstudio.providers.base import SpeechRequest
 from brstudio.providers.elevenlabs.common import SPEECH_TERMS
+from brstudio.providers.elevenlabs.costs import speech_usd
 from brstudio.providers.elevenlabs.speech import estimate_cost
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
@@ -287,3 +289,14 @@ async def test_elevenlabs_synthesize_sends_the_speed_to_a_model_that_applies_it(
     [sent] = vendor.requests
     body = json.loads(sent.content)
     assert (body["model_id"], body["voice_settings"]["speed"]) == ("eleven_multilingual_v2", 0.83)
+
+
+def test_elevenlabs_estimate_cost_refuses_a_speed_the_model_ignores(harness: Harness) -> None:
+    with pytest.raises(UnusableInputError, match="doesn't apply voice speed"):
+        estimate_cost(harness.config, _request(settings={**SPEECH_SETTINGS, "speed": 0.83}))
+
+
+def test_the_shipped_narration_model_costs_eight_cents_per_thousand_characters() -> None:
+    spec = load_models().get("elevenlabs_tts")
+
+    assert speech_usd(spec, "x" * 1000) == Decimal("0.0800")

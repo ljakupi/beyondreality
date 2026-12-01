@@ -69,10 +69,7 @@ def _plan(config: ElevenLabsConfig, request: SpeechRequest) -> tuple[AudioCall, 
     problem = None if speed is None else spec.limits.speed_problem(speed)
     if problem is not None:
         # Sent anyway, the model would speak at 1.0 and the take would come back the same length.
-        raise UnusableInputError(
-            f"{request.model_key!r} ({spec.model_id}): {problem}; give it a speech model with "
-            "min_speed and max_speed in models.yaml"
-        )
+        raise UnusableInputError(f"{request.model_key!r} ({spec.model_id}): {problem}")
     call = speech_call(
         text=request.text,
         voice_id=request.voice_id,

@@ -8,6 +8,7 @@ import brstudio.config
 from brstudio.config.models import (
     DEFAULT_MODELS_PATH,
     Billing,
+    Limits,
     ModelRegistry,
     PriceUnit,
     Provider,
@@ -244,3 +245,22 @@ def test_the_shipped_narration_model_applies_voice_speed() -> None:
     assert (spec.limits.min_speed, spec.limits.max_speed) == (0.7, 1.2)
     assert spec.prices[PriceUnit.KCHAR] > 0
     assert spec.limits.max_chars == 10_000
+
+
+@pytest.mark.parametrize(
+    ("min_speed", "max_speed", "speed", "works"),
+    [
+        pytest.param(0.7, 1.2, 0.7, True, id="lowest"),
+        pytest.param(0.7, 1.2, 1.2, True, id="highest"),
+        pytest.param(0.7, 1.2, 0.69, False, id="below"),
+        pytest.param(0.7, 1.2, 1.21, False, id="above"),
+        pytest.param(None, None, 1.0, True, id="default-without-a-range"),
+        pytest.param(None, None, 0.9, False, id="any-other-without-a-range"),
+    ],
+)
+def test_limits_speed_problem_accepts_the_inclusive_range_and_one_without_it(
+    min_speed: float | None, max_speed: float | None, speed: float, works: bool
+) -> None:
+    limits = Limits(min_speed=min_speed, max_speed=max_speed)
+
+    assert (limits.speed_problem(speed) is None) is works

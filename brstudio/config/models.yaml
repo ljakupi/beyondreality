@@ -67,7 +67,8 @@ models:
   # narration stage retimes a take by speed (#121, ADR 0026). Speed runs 0.7-1.2. 10,000 characters
   # a request. Paid for by the monthly plan, so the ledger records the API list price as a notional
   # cost, which counts toward each production's budget (ADR 0015). The API pricing page lists
-  # $0.08 per 1,000 characters; two older ElevenLabs pages still say $0.10.
+  # $0.08 per 1,000 characters; two older ElevenLabs pages still say $0.10. The API pricing page is
+  # the price list this file cites for every ElevenLabs model, so its figure is used (user, #121).
   elevenlabs_tts:
     provider: elevenlabs
     model_id: "eleven_multilingual_v2"

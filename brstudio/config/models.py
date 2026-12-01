@@ -111,7 +111,10 @@ class Limits(_Config):
         if speed == 1.0:
             return None
         if self.min_speed is None or self.max_speed is None:
-            return f"it doesn't apply voice speed, so it can't speak at {speed}"
+            return (
+                f"it doesn't apply voice speed, so it can't speak at {speed}; use a speech model "
+                "with min_speed and max_speed in models.yaml"
+            )
         if not self.min_speed <= speed <= self.max_speed:
             return f"it speaks at {self.min_speed}-{self.max_speed}, not {speed}"
         return None
