@@ -13,11 +13,12 @@ import psycopg
 import typer
 from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError, ProgrammingError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from brstudio import __version__
 from brstudio.brand.bible import DEFAULT_PATH as DEFAULT_BRAND_BIBLE
 from brstudio.brand.bible import load_brand_bible, missing_files, placeholder_warnings
+from brstudio.config.gates import GatesConfig, load_gates
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
 from brstudio.contracts.base import schema_version_of, validation_problems
@@ -44,6 +45,10 @@ from brstudio.logging import (
     get_logger,
     resolve_log_options,
 )
+from brstudio.orchestrator.run import RunReport, run_production
+from brstudio.orchestrator.runner import RunSetup
+from brstudio.providers.call_ledger import PostgresCallLedger
+from brstudio.providers.factory import Services, build_providers
 from brstudio.providers.ledger import CostLedger, LedgerSummary
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.assets import AssetStore
@@ -133,11 +138,16 @@ def main(
     ctx.obj = _Invocation(verbose=verbose, log_json=log_json, offline=offline)
 
 
-def _settings(ctx: typer.Context) -> Settings:
-    """The settings for this run. Every command that needs config calls this first."""
+def _settings(ctx: typer.Context, *, offline: bool = False) -> Settings:
+    """The settings for this run. Every command that needs config calls this first.
+
+    `offline` is a command's own --offline flag, which adds to the global one.
+    """
     invocation = ctx.find_root().obj
     if not isinstance(invocation, _Invocation):
         raise BrStudioError("commands must run under the br app")
+    if offline and invocation.settings is None:
+        invocation.offline = True
     return invocation.load()
 
 
@@ -191,14 +201,25 @@ def _database_failed(message: str) -> typer.Exit:
 
 
 def _with_database[T](url: str, work: Callable[[AsyncSession], Awaitable[T]]) -> T:
-    """Run `work` in one session on a fresh engine. An unreachable or unmigrated database
-    exits 1 with what to do, and never shows the URL's password."""
+    """Run `work` in one session on a fresh engine (see _with_sessions)."""
+
+    async def one_session(sessions: async_sessionmaker[AsyncSession]) -> T:
+        async with sessions() as session:
+            return await work(session)
+
+    return _with_sessions(url, one_session)
+
+
+def _with_sessions[T](
+    url: str, work: Callable[[async_sessionmaker[AsyncSession]], Awaitable[T]]
+) -> T:
+    """Run `work` with a session factory on a fresh engine. An unreachable or unmigrated
+    database exits 1 with what to do, and never shows the URL's password."""
 
     async def run() -> T:
         engine = create_db_engine(url)
         try:
-            async with session_factory(engine)() as session:
-                return await work(session)
+            return await work(session_factory(engine))
         finally:
             await engine.dispose()
 
@@ -355,6 +376,83 @@ def status(
     if report is None:
         raise _database_failed(f"No production with slug {slug!r}.")
     for line in _status_lines(report, settings.library_root):
+        typer.echo(line)
+
+
+# --- br run -------------------------------------------------------------------------
+
+
+async def _run_pipeline(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    new: NewProduction,
+    config: tuple[BrandBible, GatesConfig],
+) -> RunReport:
+    """Build the run's providers (fakes offline; real adapters on a shared client) and run."""
+    brand, gates = config
+    async with httpx.AsyncClient() as http:
+        services = None
+        if not settings.offline:
+            ledger = PostgresCallLedger(sessions)
+            services = Services(ledger=ledger, http=http, secrets=SecretStore.from_keychain())
+        providers = build_providers(settings, services=services)
+        setup = RunSetup(sessions, settings.library_root, providers, brand, gates)
+        return await run_production(setup, new)
+
+
+def _run_lines(report: RunReport, library_root: Path) -> list[str]:
+    """What `br run` prints: the production, each stage's artifact, then the cost report."""
+    production = report.production
+    started = "started" if report.created else "picked up"
+    folder = production_folder(library_root, production)
+    lines = [f"{production.slug} (#{production.folder_number:04d}) {started} in {folder}"]
+    lines += [
+        f"  {o.stage}: {o.path} ({'reused' if o.reused else f'written, v{o.version}'})"
+        for o in report.outcomes
+    ]
+    lines.append(f"This run: {_count(report.run_calls, 'call')}, ${report.run_cost_usd:.4f}")
+    return [*lines, *_cost_lines(production, report.after)]
+
+
+@app.command("run")
+# Each parameter is a command-line option (those of `br new`, plus --offline and --brand).
+def run(  # noqa: PLR0913, PLR0917
+    ctx: typer.Context,
+    topic: Annotated[
+        str,
+        typer.Argument(help='The topic, which is also the title, e.g. "What if Earth had rings".'),
+    ],
+    minutes: Annotated[
+        float,
+        typer.Option("--minutes", callback=_positive_minutes, help="Target length in minutes."),
+    ],
+    pillar: Annotated[Pillar, typer.Option(help="The content pillar.")] = Pillar.SCIENCE,
+    slug: Annotated[
+        str | None, typer.Option(help="The slug; made from the topic when left out.")
+    ] = None,
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Use fake providers; never call a paid API.")
+    ] = False,
+    brand: Annotated[
+        Path, typer.Option("--brand", dir_okay=False, help="The brand bible.")
+    ] = DEFAULT_BRAND_BIBLE,
+) -> None:
+    """Run the pipeline for a topic and print what it cost. Rerunning reuses saved stages."""
+    settings = _settings(ctx, offline=offline)
+    try:
+        bible = load_brand_bible(brand)
+    except BrandBibleError as error:
+        raise _problems_found(str(error), error.problems) from error
+    new = NewProduction(topic, minutes, pillar, slug)
+    try:
+        gates = load_gates()
+        report = _with_sessions(
+            str(settings.database_url),
+            lambda sessions: _run_pipeline(sessions, settings, new, (bible, gates)),
+        )
+    except BrStudioError as error:
+        raise _database_failed(str(error)) from error
+    for line in _run_lines(report, settings.library_root):
         typer.echo(line)
 
 
