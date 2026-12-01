@@ -238,6 +238,57 @@ def test_load_models_rejects_a_bad_speed_range(tmp_path: Path, speeds: str, prob
     assert any(problem in p for p in caught.value.problems), caught.value.problems
 
 
+def test_load_models_reads_a_request_format(tmp_path: Path) -> None:
+    text = REGISTRY.replace(
+        "model_id: vendor-video-1", "model_id: vendor-video-1\n    request_format: clip_body"
+    )
+
+    assert _load(tmp_path, text).get("motion_video").request_format == "clip_body"
+
+
+def test_a_model_without_a_request_format_has_none(tmp_path: Path) -> None:
+    assert _load(tmp_path).get("script_llm").request_format is None
+
+
+def test_load_models_rejects_a_request_format_that_is_not_snake_case(tmp_path: Path) -> None:
+    text = REGISTRY.replace(
+        "model_id: vendor-video-1", "model_id: vendor-video-1\n    request_format: Clip-Body"
+    )
+
+    with pytest.raises(ModelRegistryError) as caught:
+        _load(tmp_path, text)
+
+    assert any("models.motion_video.request_format" in p for p in caught.value.problems)
+
+
+def test_the_shipped_keyframe_model_is_kling_image_at_its_2k_list_price() -> None:
+    spec = load_models(DEFAULT_MODELS_PATH).get("higgsfield_image")
+
+    assert (spec.provider, spec.model_id, spec.request_format) == (
+        Provider.HIGGSFIELD,
+        "kling-image/v4.0/text-to-image",
+        "kling_image",
+    )
+    assert spec.prices == {PriceUnit.IMAGE: Decimal("0.063")}
+    assert spec.limits.max_chars == 50_000
+    assert spec.priced_at == date(2026, 12, 1)
+    assert str(spec.source) == "https://open.higgsfield.ai/models/kling-image/v4.0/text-to-image"
+
+
+def test_the_shipped_clip_model_is_kling_video_at_its_1080p_list_price() -> None:
+    spec = load_models(DEFAULT_MODELS_PATH).get("higgsfield_video")
+
+    assert (spec.provider, spec.model_id, spec.request_format) == (
+        Provider.HIGGSFIELD,
+        "kling-video/v4.0/image-to-video",
+        "kling_resolution",
+    )
+    assert spec.prices == {PriceUnit.VIDEO_SECOND: Decimal("0.1879")}
+    assert (spec.limits.min_clip_s, spec.limits.max_clip_s) == (3.0, 30.0)
+    assert spec.priced_at == date(2026, 12, 1)
+    assert str(spec.source) == "https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video"
+
+
 def test_the_shipped_narration_model_applies_voice_speed() -> None:
     spec = load_models(DEFAULT_MODELS_PATH).get("elevenlabs_tts")
 

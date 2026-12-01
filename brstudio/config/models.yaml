@@ -124,41 +124,51 @@ models:
       max_clip_s: 30
     priced_at: "2026-11-30"
     source: "https://elevenlabs.io/pricing/api"
-  # Higgsfield prices started from the published starting rates and were corrected from its
-  # /estimate quotes on 2026-12-01. Rates "vary with resolution and audio", and responses report
-  # no cost. The live smoke test asks /estimate again and fails if a price here is lower (ADR 0016).
+  # Higgsfield: keyframes on Kling Image 4.0 and clips on Kling 4.0 image-to-video at 1080p, chosen
+  # by the user on 2026-12-01 after the first live film's visuals (#131, ADR 0027; Nano Banana Pro
+  # isn't offered through Higgsfield's API). Prices are the list prices on each model's API page,
+  # which also documents its body; responses report no cost. The live smoke test asks /estimate
+  # and fails if a price here is lower (ADR 0016).
   #
-  # Keyframe stills: Soul V2, 720p or 1080p by the size asked for, one image per request.
-  # https://docs.higgsfield.ai/docs/models/soul-2/generate.md
-  # The published starting rate is $0.0032. On 2026-12-01 /estimate quoted $0.004 for a 720p still
-  # and $0.006 for 1080p (the production keyframe size); one price per model, so the higher.
+  # Keyframe stills: Kling Image 4.0 text-to-image, always at 2k (the 1920x1080 keyframe asks for
+  # it; a long edge over 2,048 pixels is refused), one image a request, prompts up to 50,000
+  # characters. The endpoint takes no seed; a retake's seed enters the request hash, not the body.
+  # https://open.higgsfield.ai/models/kling-image/v4.0/text-to-image (API docs and price)
+  # Listed at $0.063 a still at 2k ($0.094 at 4k, $0.157 at 8k).
+  # To go back to Soul V2 (ADR 0016): model_id "higgsfield-ai/soul/v2/standard", request_format
+  # soul, image 0.006, no limits (https://docs.higgsfield.ai/docs/models/soul-2/generate.md).
   higgsfield_image:
     provider: higgsfield
-    model_id: "higgsfield-ai/soul/v2/standard"
-    request_format: soul
+    model_id: "kling-image/v4.0/text-to-image"
+    request_format: kling_image
     billing: metered
     prices:
-      image: 0.006
+      image: 0.063
+    limits:
+      max_chars: 50000
     priced_at: "2026-12-01"
-    source: "https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md"
-  # Image-to-video clips: Kling 3.0 standard, whole seconds from 3 to 15, sound off, 720p output.
-  # Prompts up to 2,500 characters.
-  # https://docs.higgsfield.ai/docs/models/kling-3/standard-image-to-video.md
-  # /estimate described the rate on 2026-12-01 as $0.0714 a second at 720p with sound off ($0.1071
-  # with sound on); the published starting rate was $0.112.
+    source: "https://open.higgsfield.ai/models/kling-image/v4.0/text-to-image"
+  # Image-to-video clips: Kling 4.0 image-to-video at 1080p SDR, whole seconds from 3 to 30. The
+  # endpoint has no sound, seed, cfg or aspect-ratio field (the clip takes the keyframe's shape),
+  # and documents no prompt limit.
+  # https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video (API docs and price)
+  # Listed at $0.1879 a second at 1080p SDR ($0.1257 at 720p, $0.2349 at 1080p HDR, $0.549 at 4K).
+  # To go back to Kling 3.0 standard (720p, sound off; ADR 0016): model_id
+  # "kling-video/v3.0/std/image-to-video", request_format kling_sound, video_second 0.0714,
+  # min_clip_s 3, max_clip_s 15, max_chars 2500
+  # (https://docs.higgsfield.ai/docs/models/kling-3/standard-image-to-video.md).
   higgsfield_video:
     provider: higgsfield
-    model_id: "kling-video/v3.0/std/image-to-video"
-    request_format: kling_sound
+    model_id: "kling-video/v4.0/image-to-video"
+    request_format: kling_resolution
     billing: metered
     prices:
-      video_second: 0.0714
+      video_second: 0.1879
     limits:
       min_clip_s: 3
-      max_clip_s: 15
-      max_chars: 2500
+      max_clip_s: 30
     priced_at: "2026-12-01"
-    source: "https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md"
+    source: "https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video"
 
 # Account limits per provider, across all its models. `max_concurrent` caps the calls in flight at
 # once (the visuals stage fans shots out behind it); a provider without an entry runs one call at a

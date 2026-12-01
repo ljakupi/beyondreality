@@ -190,13 +190,13 @@ async def test_storyboard_gate_fails_an_uncovered_line_with_its_feedback(
 async def test_storyboard_gate_fails_an_over_long_shot_with_its_feedback(
     make_context: MakeContext,
 ) -> None:
-    board = _board(**{"scenes.1.shots.0.duration_s": 16.0})
+    board = _board(**{"scenes.1.shots.0.duration_s": 31.0})
 
     result = await storyboard.gate(_ctx(make_context), board)
 
     assert not result.passed
     assert result.scores["shots_within_clip_limits"] == 0.75
-    assert result.feedback[0].startswith("Shot sh3 runs 16 s, longer than the 15 s")
+    assert result.feedback[0].startswith("Shot sh3 runs 31 s, longer than the 30 s")
 
 
 async def test_clip_limits_reads_the_video_models_limits(

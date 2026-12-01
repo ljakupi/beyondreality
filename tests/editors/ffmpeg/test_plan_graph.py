@@ -42,6 +42,14 @@ def test_plan_graph_opens_every_clip_then_narration_then_music() -> None:
     )
 
 
+def test_plan_graph_takes_only_the_picture_from_a_clip() -> None:
+    clips = len(RINGS["tracks"]["v1"])  # inputs 0..clips-1; a clip's own sound is never used
+
+    lines = _lines(RINGS)
+
+    assert not [line for line in lines for n in range(clips) if f"[{n}:a]" in line]
+
+
 def test_plan_graph_lasts_the_plans_whole_frames() -> None:
     graph = plan_graph(_plan(RINGS))
 

@@ -48,9 +48,9 @@ stages:
     # retries once until M5, #37).
     max_attempts: 2
     thresholds:
-      # The shortest clip height accepted, in pixels. Kling's image-to-video makes 720p; the
-      # edit scales clips to the 1080p master.
-      min_height: 720
+      # The shortest clip height accepted, in pixels: the 1080p master's. The shipped clip model is
+      # asked for 1080p (ADR 0027). A model that makes 720p (the `kling_sound` format) needs 720.
+      min_height: 1080
       # The frame-rate range accepted, in fps. Clips are conformed to the master's 30 fps.
       min_fps: 23.9
       max_fps: 60

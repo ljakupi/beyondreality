@@ -246,7 +246,7 @@ async def test_visuals_gate_passes_clips_that_meet_the_spec(make_context: MakeCo
 @pytest.mark.parametrize(
     ("spec", "message"),
     [
-        ({"resolution": Resolution(width=640, height=360)}, "Shot sh2's clip is 360p, below 720p"),
+        ({"resolution": Resolution(width=640, height=360)}, "Shot sh2's clip is 360p, below 1080p"),
         ({"resolution": Resolution(width=1080, height=1080)}, "is 1080x1080, not 16:9"),
         ({"fps": 12.0}, "runs at 12 fps, outside 23.9-60 fps"),
         ({"duration_s": 2.0}, "runs 2.00 s, shorter than its 2.20 s on screen"),
@@ -270,22 +270,22 @@ async def test_visuals_gate_fails_a_clip_outside_the_spec(
 async def test_visuals_gate_escalates_a_shot_longer_than_the_longest_clip(
     make_context: MakeContext,
 ) -> None:
-    made = await _run(_context(make_context, _setup(_shot("sh1"), fitted_s=14.6)))  # a 15 s clip
-    ctx = _context(make_context, _setup(_shot("sh1"), fitted_s=15.5))
+    made = await _run(_context(make_context, _setup(_shot("sh1"), fitted_s=29.6)))  # a 30 s clip
+    ctx = _context(make_context, _setup(_shot("sh1"), fitted_s=30.5))
 
     result = await visuals.gate(ctx, made.artifact)
 
-    assert made.artifact.shots[0].requested_s == 15.0
+    assert made.artifact.shots[0].requested_s == 30.0
     assert result.escalate
-    assert "longer than the 15 s clip the video model can make" in result.feedback[0]
+    assert "longer than the 30 s clip the video model can make" in result.feedback[0]
 
 
 async def test_visuals_refuses_a_shot_longer_than_the_longest_clip_before_any_call(
     make_context: MakeContext, fakes: FakeProviders
 ) -> None:
-    ctx = _context(make_context, _setup(_shot("sh1"), _shot("sh2", "Dusk."), fitted_s=17.0))
+    ctx = _context(make_context, _setup(_shot("sh1"), _shot("sh2", "Dusk."), fitted_s=32.0))
 
-    with pytest.raises(StageInputError, match=r"sh1 \(17\.00 s\), sh2 \(17\.00 s\)\. Split"):
+    with pytest.raises(StageInputError, match=r"sh1 \(32\.00 s\), sh2 \(32\.00 s\)\. Split"):
         await visuals.STAGE.attempt(ctx)
 
     assert (fakes.image.requests, fakes.video.requests) == ([], [])
@@ -386,9 +386,9 @@ async def test_visuals_retry_asks_a_second_longer_for_a_clip_that_fell_short(
 async def test_visuals_retry_cant_ask_past_the_longest_clip(
     make_context: MakeContext, fakes: FakeProviders
 ) -> None:
-    upstream = _setup(_shot("sh1"), fitted_s=14.6)  # already asks the longest clip, 15 s
+    upstream = _setup(_shot("sh1"), fitted_s=29.6)  # already asks the longest clip, 30 s
     first = await _run(_context(make_context, upstream))
-    short = _with_spec(first.artifact, 0, duration_s=14.0)
+    short = _with_spec(first.artifact, 0, duration_s=29.0)
     fakes.video.requests.clear()
     ctx = replace(
         _context(make_context, upstream, attempt=2, feedback=("short",), previous=short),
@@ -397,7 +397,7 @@ async def test_visuals_retry_cant_ask_past_the_longest_clip(
 
     await _run(ctx)
 
-    assert [r.duration_s for r in fakes.video.requests] == [15.0]
+    assert [r.duration_s for r in fakes.video.requests] == [30.0]
 
 
 # --- helpers ------------------------------------------------------------------------------

@@ -104,6 +104,23 @@ async def test_estimate_run_plans_a_priced_call_for_each_capability_a_new_run_us
     assert estimate.stages_to_run == STAGES
 
 
+async def test_estimate_run_plans_keyframes_and_clips_on_the_shipped_visual_models(
+    engine: AsyncEngine, config: PipelineConfig
+) -> None:
+    estimate = await estimate_run(engine, config, replace(RINGS, target_minutes=0.5))
+
+    models = {
+        call.capability: call.model
+        for call in estimate.plan.calls
+        if call.capability in {Capability.IMAGE, Capability.VIDEO}
+    }
+    assert models == {
+        Capability.IMAGE: config.registry.get("higgsfield_image").model_id,
+        Capability.VIDEO: config.registry.get("higgsfield_video").model_id,
+    }
+    assert estimate.plan.problems() == ()
+
+
 async def test_estimate_run_keeps_no_rows_and_no_files(
     engine: AsyncEngine, sessions: async_sessionmaker[AsyncSession], config: PipelineConfig
 ) -> None:
