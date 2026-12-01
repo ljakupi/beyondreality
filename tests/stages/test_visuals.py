@@ -1,0 +1,324 @@
+import asyncio
+from dataclasses import replace
+
+import pytest
+
+from brstudio.config.models import Provider, ProviderLimits
+from brstudio.contracts.asset import Resolution
+from brstudio.contracts.narration import Narration, ShotTiming
+from brstudio.contracts.samples import load_sample
+from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Storyboard
+from brstudio.contracts.visuals import Visuals
+from brstudio.hashing import sha256_file
+from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoRequest
+from brstudio.providers.fakes import FakeProviders
+from brstudio.stages import visuals
+from brstudio.stages.base import Made, StageContext, Upstream
+from tests.stages.conftest import MakeContext
+
+NARRATION = load_sample(Narration)
+
+
+def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
+    return Shot(
+        id=shot_id,
+        line_ids=("h1",),
+        duration_s=4.0,
+        prompt=prompt,
+        negative_prompt=None,
+        camera_move=CameraMove.PUSH_IN,
+        atmosphere="dusk",
+        tier=ShotTier.MOTION,
+    )
+
+
+def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
+    """A storyboard of `shots` and a narration fitting each to `fitted_s` on screen."""
+    board = Storyboard(
+        schema_version="1.0", scenes=(Scene(id="sc1", description="The sky.", shots=shots),)
+    )
+    timings = tuple(
+        ShotTiming(id=shot.id, at_s=n * fitted_s, duration_s=fitted_s)
+        for n, shot in enumerate(shots)
+    )
+    # model_copy skips validation: the gate only reads the fitted shots.
+    narration = NARRATION.model_copy(update={"shots": timings})
+    return Upstream().adding(board).adding(narration)
+
+
+THREE = (_shot("sh1", "Rings at dawn."), _shot("sh2", "Rings at noon."), _shot("sh3", "Dusk."))
+
+
+def _context(make_context: MakeContext, upstream: Upstream, **kwargs: object) -> StageContext:
+    return make_context("visuals", upstream=upstream, **kwargs)
+
+
+async def _run(ctx: StageContext) -> Made[Visuals]:
+    return await visuals.run(ctx, visuals.inputs(ctx, ctx.upstream))
+
+
+def _with_spec(artifact: Visuals, shot: int, **spec: object) -> Visuals:
+    entries = list(artifact.shots)
+    entries[shot] = entries[shot].model_copy(
+        update={"spec": entries[shot].spec.model_copy(update=spec)}
+    )
+    return artifact.model_copy(update={"shots": tuple(entries)})
+
+
+# --- run ----------------------------------------------------------------------------------
+
+
+async def test_visuals_run_makes_a_keyframe_and_a_clip_for_every_shot(
+    make_context: MakeContext,
+) -> None:
+    made = await _run(_context(make_context, _setup(*THREE)))
+
+    artifact = Visuals.model_validate_json(made.artifact.model_dump_json())
+    assert [s.id for s in artifact.shots] == ["sh1", "sh2", "sh3"]
+    names = [m.name for m in made.media]
+    for entry in artifact.shots:
+        assert entry.keyframe.path == f"images/kf-{entry.id}-{entry.keyframe.sha256[:8]}.png"
+        assert entry.clip.path == f"video/{entry.id}-{entry.clip.sha256[:8]}.mp4"
+        assert {entry.keyframe.path, entry.clip.path} <= set(names)
+
+
+async def test_visuals_run_hands_over_files_that_match_the_artifacts_hashes(
+    make_context: MakeContext,
+) -> None:
+    made = await _run(_context(make_context, _setup(*THREE)))
+
+    refs = {
+        ref.path: ref.sha256
+        for entry in made.artifact.shots
+        for ref in (entry.keyframe, entry.clip)
+    }
+    assert {named.name: sha256_file(named.media.path) for named in made.media} == refs
+
+
+async def test_visuals_run_records_each_clips_spec_as_ffprobe_reads_it(
+    make_context: MakeContext,
+) -> None:
+    made = await _run(_context(make_context, _setup(*THREE)))
+
+    spec = made.artifact.shots[0].spec
+    assert (spec.resolution, spec.fps) == (Resolution(width=1920, height=1080), 30)
+    assert spec.duration_s == pytest.approx(3.0, abs=0.01)  # 2.2 s + 0.5 s handle, rounded up
+
+
+async def test_visuals_run_asks_for_a_1080p_keyframe_and_a_clip_from_it(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    await _run(_context(make_context, _setup(_shot("sh1"))))
+
+    (still,) = fakes.image.requests
+    (clip,) = fakes.video.requests
+    assert (still.model_key, still.width, still.height, still.seed) == (
+        "higgsfield_image",
+        1920,
+        1080,
+        None,
+    )
+    assert still.prompt == "Rings over a city. Atmosphere: dusk."
+    assert clip.model_key == "higgsfield_video"
+    assert clip.prompt == "Rings over a city. Camera: slow push in."
+    assert clip.duration_s == 3.0
+    assert clip.keyframe is not None
+    assert still.production_id == clip.production_id == 7
+
+
+async def test_visuals_run_sends_two_identical_shots_as_one_request_each(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    made = await _run(_context(make_context, _setup(_shot("sh1"), _shot("sh2"))))
+
+    assert len(fakes.image.requests) == 1
+    assert len(fakes.video.requests) == 1
+    first, second = made.artifact.shots
+    assert first.clip.sha256 == second.clip.sha256
+    assert [m.name for m in made.media] == [
+        first.keyframe.path,
+        first.clip.path,
+        second.keyframe.path,
+        second.clip.path,
+    ]
+
+
+async def test_visuals_run_twice_makes_identical_requests(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    await _run(_context(make_context, _setup(*THREE)))
+    first = (list(fakes.image.requests), list(fakes.video.requests))
+    fakes.image.requests.clear()
+    fakes.video.requests.clear()
+
+    await _run(_context(make_context, _setup(*THREE)))
+
+    assert (fakes.image.requests, fakes.video.requests) == first
+
+
+class _Tracked:
+    """Wraps a fake image or video provider, counting the calls in flight across both."""
+
+    def __init__(self, inner: object, counter: "_Counter") -> None:
+        self._inner = inner
+        self._counter = counter
+
+    async def generate(self, request: ImageRequest | VideoRequest) -> GeneratedMedia:
+        self._counter.running += 1
+        self._counter.peak = max(self._counter.peak, self._counter.running)
+        try:
+            await asyncio.sleep(0.02)
+            result: GeneratedMedia = await self._inner.generate(request)  # type: ignore[attr-defined]
+            return result
+        finally:
+            self._counter.running -= 1
+
+
+class _Counter:
+    running = 0
+    peak = 0
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+async def test_visuals_run_never_exceeds_the_providers_concurrency_limit(
+    make_context: MakeContext, fakes: FakeProviders, limit: int
+) -> None:
+    shots = tuple(_shot(f"sh{n}", f"Rings, view {n}.") for n in range(1, 7))
+    ctx = _context(make_context, _setup(*shots))
+    counter = _Counter()
+    providers = replace(
+        ctx.providers,
+        image=_Tracked(fakes.image, counter),
+        video=_Tracked(fakes.video, counter),
+    )
+    limits = {Provider.HIGGSFIELD: ProviderLimits(max_concurrent=limit)}
+    registry = ctx.registry.model_copy(update={"providers": limits})
+
+    await _run(replace(ctx, providers=providers, registry=registry))
+
+    assert counter.peak == limit
+    assert len(fakes.image.requests) == len(fakes.video.requests) == 6
+
+
+# --- gate ---------------------------------------------------------------------------------
+
+
+async def test_visuals_gate_passes_clips_that_meet_the_spec(make_context: MakeContext) -> None:
+    ctx = _context(make_context, _setup(*THREE))
+    made = await _run(ctx)
+
+    result = await visuals.gate(ctx, made.artifact)
+
+    assert result.passed, result.feedback
+    assert result.scores["clips_within_spec"] == 1.0
+
+
+@pytest.mark.parametrize(
+    ("spec", "message"),
+    [
+        ({"resolution": Resolution(width=640, height=360)}, "Shot sh2's clip is 360p, below 720p"),
+        ({"resolution": Resolution(width=1080, height=1080)}, "is 1080x1080, not 16:9"),
+        ({"fps": 12.0}, "runs at 12 fps, outside 23.9-60 fps"),
+        ({"duration_s": 2.0}, "runs 2.00 s, shorter than its 2.20 s on screen"),
+    ],
+)
+async def test_visuals_gate_fails_a_clip_outside_the_spec(
+    make_context: MakeContext, spec: dict[str, object], message: str
+) -> None:
+    ctx = _context(make_context, _setup(*THREE))
+    made = await _run(ctx)
+
+    result = await visuals.gate(ctx, _with_spec(made.artifact, 1, **spec))
+
+    assert not result.passed
+    assert len(result.feedback) == 1
+    assert message in result.feedback[0]
+    assert not result.escalate
+    assert result.scores["clips_within_spec"] == pytest.approx(2 / 3)
+
+
+async def test_visuals_gate_escalates_a_shot_longer_than_the_video_model_makes(
+    make_context: MakeContext,
+) -> None:
+    ctx = _context(make_context, _setup(_shot("sh1"), fitted_s=17.0))
+    made = await _run(ctx)
+
+    result = await visuals.gate(ctx, made.artifact)
+
+    assert made.artifact.shots[0].requested_s == 15.0
+    assert result.escalate
+    assert "longer than the 15 s clip the video model can make" in result.feedback[0]
+
+
+async def test_visuals_gate_fails_clips_that_arent_the_fitted_shots(
+    make_context: MakeContext,
+) -> None:
+    ctx = _context(make_context, _setup(*THREE))
+    made = await _run(ctx)
+    two = made.artifact.model_copy(update={"shots": made.artifact.shots[:2]})
+
+    result = await visuals.gate(ctx, two)
+
+    assert "don't match the fitted shots" in result.feedback[0]
+
+
+# --- retry --------------------------------------------------------------------------------
+
+
+async def test_visuals_retry_redoes_only_the_shot_that_failed_its_spec(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    upstream = _setup(*THREE)
+    first = await _run(_context(make_context, upstream))
+    failed = _with_spec(first.artifact, 1, fps=12.0)
+    fakes.image.requests.clear()
+    fakes.video.requests.clear()
+    ctx = replace(
+        _context(make_context, upstream, attempt=2, feedback=("fps",), previous=failed),
+        previous_media=first.media,
+    )
+
+    made = await _run(ctx)
+
+    assert [(r.prompt, r.seed) for r in fakes.image.requests] == [
+        ("Rings at noon. Atmosphere: dusk.", 2)
+    ]
+    assert len(fakes.video.requests) == 1
+    kept = (made.artifact.shots[0], made.artifact.shots[2])
+    assert kept == (first.artifact.shots[0], first.artifact.shots[2])
+    assert made.artifact.shots[1].keyframe_seed == 2
+    assert (await visuals.gate(ctx, made.artifact)).passed
+    names = {m.name for m in made.media}
+    assert {first.artifact.shots[0].clip.path, first.artifact.shots[2].clip.path} <= names
+
+
+async def test_visuals_retry_redoes_a_kept_shot_whose_files_it_wasnt_given(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    upstream = _setup(*THREE)
+    first = await _run(_context(make_context, upstream))
+    fakes.image.requests.clear()
+    ctx = _context(
+        make_context,
+        upstream,
+        attempt=2,
+        feedback=("fps",),
+        previous=_with_spec(first.artifact, 1, fps=12.0),
+    )
+
+    await _run(ctx)  # no previous_media: nothing can be kept
+
+    assert len(fakes.image.requests) == 3
+
+
+# --- helpers ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("fitted", "length"),
+    [(4.2, 5.0), (4.5, 5.0), (0.8, 3.0), (14.6, 15.0), (17.0, 15.0)],
+)
+def test_clip_length_covers_the_shot_and_its_handle_within_the_models_limits(
+    fitted: float, length: float
+) -> None:
+    assert visuals.clip_length(fitted, 3, 15) == length

@@ -198,7 +198,7 @@ def test_registry_runs_one_call_at_a_time_for_a_provider_without_a_limit(tmp_pat
 def test_load_models_rejects_a_concurrency_limit_below_one(tmp_path: Path) -> None:
     text = REGISTRY + "providers:\n  higgsfield: {max_concurrent: 0}\n"
 
-    with pytest.raises(ModelRegistryError, match="providers.higgsfield.max_concurrent"):
+    with pytest.raises(ModelRegistryError, match=r"providers\.higgsfield\.max_concurrent"):
         _load(tmp_path, text)
 
 

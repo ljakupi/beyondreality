@@ -16,6 +16,7 @@ from brstudio.contracts.base import Artifact
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
+from brstudio.contracts.visuals import Visuals
 from brstudio.hashing import sha256_file
 
 runner = CliRunner()
@@ -31,6 +32,7 @@ ARTIFACTS: tuple[tuple[str, str, type[Artifact]], ...] = (
     ("script", "script/script.v1.json", Script),
     ("storyboard", "storyboard/storyboard.v1.json", Storyboard),
     ("narration", "audio/narration.v1.json", Narration),
+    ("visuals", "video/visuals.v1.json", Visuals),
 )
 
 
@@ -108,12 +110,43 @@ def test_br_run_offline_registers_each_narration_track_as_an_asset(
     tracks = [(t.audio.path, t.audio.sha256) for t in narration.tracks]
     rows = _query(
         fresh_database_migrated,
-        "SELECT path, sha256, kind::text, provider FROM assets ORDER BY id",
+        "SELECT path, sha256, kind::text, provider FROM assets "
+        "WHERE path LIKE 'audio/%' ORDER BY id",
     )
     assert rows == [(path, sha, "audio", None) for path, sha in tracks]
     assert all(sha256_file(folder / path) == sha for path, sha in tracks)
     assert [t.id for t in narration.tracks] == ["hook", "ch1", "ch2"]
     assert narration.shots[-1].end_s == pytest.approx(narration.duration_s)
+
+
+@pytest.mark.integration
+def test_br_run_offline_registers_each_shots_keyframe_and_clip_as_assets(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+
+    code, _, stderr = _run(
+        fresh_database_migrated, library, "run", RINGS, "--minutes", "1.5", "--offline"
+    )
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    visuals = Visuals.model_validate_json((folder / "video/visuals.v1.json").read_bytes())
+    narration = Narration.model_validate_json((folder / "audio/narration.v1.json").read_bytes())
+    assert [shot.id for shot in visuals.shots] == [shot.id for shot in narration.shots]
+    expected = sorted(
+        (ref.path, ref.sha256, kind)
+        for shot in visuals.shots
+        for ref, kind in ((shot.keyframe, "image"), (shot.clip, "video"))
+    )
+    rows = _query(
+        fresh_database_migrated,
+        "SELECT path, sha256, kind::text FROM assets WHERE path NOT LIKE 'audio/%' ORDER BY path",
+    )
+    assert rows == expected
+    assert all(sha256_file(folder / path) == sha for path, sha, _ in expected)
+    fitted = {shot.id: shot.duration_s for shot in narration.shots}
+    assert all(shot.spec.duration_s >= fitted[shot.id] for shot in visuals.shots)
 
 
 @pytest.mark.integration

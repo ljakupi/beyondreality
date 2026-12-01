@@ -43,8 +43,8 @@ async def _artifact_rows(
         return [(r.kind, r.version, r.path, r.sha256) for r in rows]
 
 
-def test_pipeline_runs_the_script_then_the_storyboard_then_the_narration() -> None:
-    assert [stage.name for stage in PIPELINE] == ["script", "storyboard", "narration"]
+def test_pipeline_runs_each_m3_stage_in_order() -> None:
+    assert [stage.name for stage in PIPELINE] == ["script", "storyboard", "narration", "visuals"]
 
 
 async def test_run_production_saves_the_script_with_its_artifact_row(

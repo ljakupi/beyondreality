@@ -39,3 +39,19 @@ stages:
       min_headroom_db: 1.0
       # How far the narration's length may be from the storyboard's, as a fraction (0.05 = 5%).
       duration_tolerance: 0.05
+
+  # Stage 8. Gate v0 checks each clip's spec as FFprobe reads it: no critic until vision QC (M7).
+  visuals:
+    autonomy: L2
+    # One retry redoes only the shots with problems, from a new keyframe seed (the runner
+    # retries once until M5, #37).
+    max_attempts: 2
+    thresholds:
+      # The shortest clip height accepted, in pixels. Kling's image-to-video makes 720p; the
+      # edit scales clips to the 1080p master.
+      min_height: 720
+      # The frame-rate range accepted, in fps. Clips are conformed to the master's 30 fps.
+      min_fps: 23.9
+      max_fps: 60
+      # How far a clip's width/height may be from 16:9, as a fraction (0.01 = 1%).
+      aspect_tolerance: 0.01
