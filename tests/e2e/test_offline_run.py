@@ -8,6 +8,7 @@ import asyncio
 import re
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.pool import NullPool
@@ -62,9 +63,35 @@ def _query(url: URL, sql: str) -> list[tuple[object, ...]]:
         engine.dispose()
 
 
-def _run(url: URL, library: Path, *args: str) -> tuple[int, str, str]:
-    result = runner.invoke(app, [*args, "--brand", BRAND], env=_env(url, library))
+def _run(
+    url: URL, library: Path, *args: str, brand: str = BRAND, answer: str | None = None
+) -> tuple[int, str, str]:
+    result = runner.invoke(app, [*args, "--brand", brand], env=_env(url, library), input=answer)
     return result.exit_code, result.stdout, result.stderr
+
+
+@pytest.fixture
+def chosen_voices(tmp_path: Path) -> str:
+    """The shipped brand bible with real-looking voice ids, as a live run needs, and its LUT."""
+    folder = tmp_path / "brand"
+    folder.mkdir()
+    # The edit plan takes a LUT from inside the repository only; a link resolves there.
+    (folder / "br_cinematic.cube").symlink_to(REPO / "brand" / "br_cinematic.cube")
+    text = (REPO / "brand" / "brand_bible.yaml").read_text()
+    text = text.replace("placeholder-primary", "Br4ndNarr4torV01ce00")
+    bible = folder / "brand_bible.yaml"
+    bible.write_text(text.replace("placeholder-backup", "Br4ndNarr4torV01ce01"))
+    return str(bible)
+
+
+@pytest.fixture
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any HTTP request a test makes, so passing proves it made none."""
+
+    async def refuse(self: httpx.AsyncClient, request: httpx.Request, **_: object) -> None:
+        raise AssertionError(f"the test reached the network: {request.method} {request.url}")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", refuse)
 
 
 def test_br_run_has_help() -> None:
@@ -295,10 +322,13 @@ def test_br_run_refuses_another_length_for_an_existing_production(
 
 @pytest.mark.integration
 def test_br_run_online_without_a_key_stops_before_any_call(
-    fresh_database_migrated: URL, tmp_path: Path
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
 ) -> None:
     code, _, stderr = _run(
-        fresh_database_migrated, tmp_path / "library", "run", RINGS, "--minutes", "1.5"
+        fresh_database_migrated,
+        tmp_path / "library",
+        *("run", RINGS, "--minutes", "1.5", "--yes"),
+        brand=chosen_voices,
     )
 
     assert code == 1
@@ -316,3 +346,102 @@ def test_br_run_reports_an_unreadable_brand_bible(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "brand bible" in result.stderr
+
+
+# --- the estimate: br run --dry-run, and the question a live run asks (#30) -----------------
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("no_network")
+def test_br_run_dry_run_prints_planned_calls_and_an_estimate_without_network(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
+) -> None:
+    library = tmp_path / "library"
+
+    code, stdout, stderr = _run(
+        fresh_database_migrated,
+        library,
+        *("run", RINGS, "--minutes", "1.5", "--dry-run"),
+        brand=chosen_voices,
+    )
+
+    assert code == 0, stderr
+    assert "Estimate for what-if-earth-had-rings (new production" in stdout
+    for provider in ("openai", "elevenlabs", "higgsfield"):
+        assert re.search(rf"^  {provider} \S+: \d+ calls?, \$\d+\.\d{{4}}$", stdout, re.M)
+    estimate = re.search(r"^Estimated cost: \$(\d+\.\d{4}) for (\d+) planned calls", stdout, re.M)
+    assert estimate is not None
+    assert float(estimate.group(1)) > 0
+    assert int(estimate.group(2)) > 0
+
+
+@pytest.mark.integration
+def test_br_run_dry_run_keeps_no_production_and_spends_nothing(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
+) -> None:
+    library = tmp_path / "library"
+
+    _run(
+        fresh_database_migrated,
+        library,
+        *("run", RINGS, "--minutes", "1.5", "--dry-run"),
+        brand=chosen_voices,
+    )
+
+    for table in ("productions", "artifacts", "assets", "provider_calls"):
+        assert _query(fresh_database_migrated, f"SELECT count(*) FROM {table}") == [(0,)]
+    assert not (library / FOLDER).exists()
+    assert not any((library / ".scratch").iterdir())
+
+
+@pytest.mark.integration
+def test_br_run_dry_run_lists_the_placeholder_voices_a_live_run_would_stop_at(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    code, stdout, stderr = _run(
+        fresh_database_migrated,
+        tmp_path / "library",
+        *("run", RINGS, "--minutes", "1.5", "--dry-run"),
+    )
+
+    assert code == 1
+    assert "Estimated cost: $" in stdout
+    assert "a live run would stop at these requests" in stderr
+    assert "placeholder-primary" in stderr
+
+
+@pytest.mark.integration
+def test_br_run_live_asks_before_spending_and_declining_spends_nothing(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
+) -> None:
+    code, stdout, stderr = _run(
+        fresh_database_migrated,
+        tmp_path / "library",
+        *("run", RINGS, "--minutes", "1.5"),
+        brand=chosen_voices,
+        answer="n\n",
+    )
+
+    assert code == 1
+    assert re.search(r"Spend about \$\d+\.\d{2} on what-if-earth-had-rings\?", stdout)
+    assert "Nothing was spent." in stderr
+    assert _query(fresh_database_migrated, "SELECT count(*) FROM provider_calls") == [(0,)]
+    assert _query(fresh_database_migrated, "SELECT count(*) FROM productions") == [(0,)]
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("no_network")
+def test_br_run_live_rerun_of_a_completed_production_costs_nothing_without_asking(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
+) -> None:
+    library = tmp_path / "library"
+    args = ("run", RINGS, "--minutes", "1.5")
+    _run(fresh_database_migrated, library, *args, "--offline", brand=chosen_voices)
+
+    code, stdout, stderr = _run(fresh_database_migrated, library, *args, brand=chosen_voices)
+
+    assert code == 0, stderr
+    assert "Nothing to pay for: every planned call is saved or cached." in stdout
+    assert "Spend about" not in stdout
+    assert "This run: 0 calls, $0.0000 (estimated $0.0000)" in stdout
+    assert _query(fresh_database_migrated, "SELECT count(*) FROM provider_calls") == [(0,)]

@@ -13,13 +13,13 @@ import psycopg
 import typer
 from pydantic import ValidationError
 from sqlalchemy.exc import OperationalError, ProgrammingError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from brstudio import __version__
 from brstudio.brand.bible import DEFAULT_PATH as DEFAULT_BRAND_BIBLE
 from brstudio.brand.bible import load_brand_bible, missing_files, placeholder_warnings
-from brstudio.config.gates import GatesConfig, load_gates
-from brstudio.config.models import ModelRegistry, load_models
+from brstudio.config.gates import load_gates
+from brstudio.config.models import load_models
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
 from brstudio.contracts.base import schema_version_of, validation_problems
@@ -47,6 +47,7 @@ from brstudio.logging import (
     get_logger,
     resolve_log_options,
 )
+from brstudio.orchestrator.dry_run import PipelineConfig, RunEstimate, estimate_run
 from brstudio.orchestrator.run import RunReport, run_production
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.call_ledger import PostgresCallLedger
@@ -221,13 +222,18 @@ def _with_database[T](url: str, work: Callable[[AsyncSession], Awaitable[T]]) ->
 def _with_sessions[T](
     url: str, work: Callable[[async_sessionmaker[AsyncSession]], Awaitable[T]]
 ) -> T:
-    """Run `work` with a session factory on a fresh engine. An unreachable or unmigrated
+    """Run `work` with a session factory on a fresh engine (see _with_engine)."""
+    return _with_engine(url, lambda engine: work(session_factory(engine)))
+
+
+def _with_engine[T](url: str, work: Callable[[AsyncEngine], Awaitable[T]]) -> T:
+    """Run `work` with a fresh engine, disposed afterwards. An unreachable or unmigrated
     database exits 1 with what to do, and never shows the URL's password."""
 
     async def run() -> T:
         engine = create_db_engine(url)
         try:
-            return await work(session_factory(engine))
+            return await work(engine)
         finally:
             await engine.dispose()
 
@@ -390,22 +396,11 @@ def status(
 # --- br run -------------------------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
-class _RunConfig:
-    """The hand-edited config a run reads: brand bible (and its folder), gate config and model
-    registry."""
-
-    brand: BrandBible
-    gates: GatesConfig
-    registry: ModelRegistry
-    brand_dir: Path
-
-
 async def _run_pipeline(
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
     new: NewProduction,
-    config: _RunConfig,
+    config: PipelineConfig,
 ) -> RunReport:
     """Build the run's providers (fakes offline; real adapters on a shared client) and run."""
     async with httpx.AsyncClient() as http:
@@ -416,7 +411,7 @@ async def _run_pipeline(
         providers = build_providers(settings, services=services, registry=config.registry)
         setup = RunSetup(
             sessions,
-            settings.library_root,
+            config.library_root,
             providers,
             config.brand,
             config.gates,
@@ -427,8 +422,41 @@ async def _run_pipeline(
         return await run_production(setup, new)
 
 
-def _run_lines(report: RunReport, library_root: Path) -> list[str]:
-    """What `br run` prints: the production, each stage's artifact, then the cost report."""
+def _estimate_lines(estimate: RunEstimate) -> list[str]:
+    """What a dry run prints: the stages to run, each provider's planned calls, the total."""
+    report, plan = estimate.report, estimate.plan
+    production = report.production
+    state = "new production" if report.created else "existing production"
+    lines = [f"Estimate for {production.slug} ({state}; dry run on fakes, nothing kept):"]
+    reused = [o.stage for o in report.outcomes if o.reused]
+    lines.append(f"  runs: {', '.join(estimate.stages_to_run) or 'nothing'}")
+    if reused:
+        lines.append(f"  reuses: {', '.join(reused)}")
+    for line in plan.lines():
+        cached = f" ({line.cached} cached)" if line.cached else ""
+        lines.append(
+            f"  {line.provider} {line.model}: {_count(line.calls, 'call')}{cached}, "
+            f"${line.cost_usd:.4f}"
+        )
+    budget, spent = production.budget_usd, report.before.total_usd
+    lines.append(
+        f"Estimated cost: ${plan.total_usd:.4f} for {_count(len(plan.calls), 'planned call')} "
+        f"(budget ${budget:.4f}, ${spent:.4f} spent). It counts the retries the fakes "
+        "needed; another retry after a failed gate costs more."
+    )
+    if spent + plan.total_usd > budget:
+        lines.append(
+            "Warning: that's over the budget left; the run will stop before the call that "
+            "would pass it."
+        )
+    return lines
+
+
+def _run_lines(
+    report: RunReport, library_root: Path, estimate: RunEstimate | None = None
+) -> list[str]:
+    """What `br run` prints: the production, each stage's artifact, then the cost report
+    (with what the dry run estimated, for a live run)."""
     production = report.production
     started = "started" if report.created else "picked up"
     folder = production_folder(library_root, production)
@@ -442,12 +470,41 @@ def _run_lines(report: RunReport, library_root: Path) -> list[str]:
         for o in report.outcomes
         if isinstance(o.artifact, Render)
     ]
-    lines.append(f"This run: {_count(report.run_calls, 'call')}, ${report.run_cost_usd:.4f}")
+    this_run = f"This run: {_count(report.run_calls, 'call')}, ${report.run_cost_usd:.4f}"
+    if estimate is not None:
+        this_run += f" (estimated ${estimate.plan.total_usd:.4f})"
+    lines.append(this_run)
     return [*lines, *_cost_lines(production, report.after)]
 
 
+def _estimate(url: str, config: PipelineConfig, new: NewProduction) -> RunEstimate:
+    """Run the dry run and print it. Problems a live run would hit exit 1 on stderr."""
+    estimate = _with_engine(url, lambda engine: estimate_run(engine, config, new))
+    for line in _estimate_lines(estimate):
+        typer.echo(line)
+    problems = estimate.plan.problems()
+    if problems:
+        raise _problems_found(
+            "a live run would stop at these requests, so nothing was spent", problems
+        )
+    return estimate
+
+
+def _confirm_spend(estimate: RunEstimate, *, yes: bool) -> None:
+    """Ask before a live run spends; nothing to pay for, or --yes, goes ahead without asking."""
+    total = estimate.plan.total_usd
+    if total == 0:
+        typer.echo("Nothing to pay for: every planned call is saved or cached.")
+        return
+    if yes:
+        return
+    if not typer.confirm(f"Spend about ${total:.2f} on {estimate.report.production.slug}?"):
+        typer.echo("Nothing was spent.", err=True)
+        raise typer.Exit(code=1)
+
+
 @app.command("run")
-# Each parameter is a command-line option (those of `br new`, plus --offline and --brand).
+# Each parameter is a command-line option (those of `br new`, plus the run's own flags).
 def run(  # noqa: PLR0913, PLR0917
     ctx: typer.Context,
     topic: Annotated[
@@ -465,26 +522,48 @@ def run(  # noqa: PLR0913, PLR0917
     offline: Annotated[
         bool, typer.Option("--offline", help="Use fake providers; never call a paid API.")
     ] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Print the planned calls and their estimated cost, priced like the real "
+            "providers, then stop. Spends nothing and keeps nothing.",
+        ),
+    ] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help="Don't ask before spending the estimate.")
+    ] = False,
     brand: Annotated[
         Path, typer.Option("--brand", dir_okay=False, help="The brand bible.")
     ] = DEFAULT_BRAND_BIBLE,
 ) -> None:
-    """Run the pipeline for a topic and print what it cost. Rerunning reuses saved stages."""
+    """Run the pipeline for a topic and print what it cost. Rerunning reuses saved stages.
+
+    A live run first prints the estimate (as --dry-run does) and asks before spending it.
+    """
     settings = _settings(ctx, offline=offline)
     try:
         bible = load_brand_bible(brand)
     except BrandBibleError as error:
         raise _problems_found(str(error), error.problems) from error
     new = NewProduction(topic, minutes, pillar, slug)
+    url = str(settings.database_url)
     try:
-        config = _RunConfig(bible, load_gates(), load_models(), brand.parent)
+        config = PipelineConfig(
+            settings.library_root, bible, load_gates(), load_models(), brand.parent
+        )
+        estimate = None
+        if dry_run or not settings.offline:
+            estimate = _estimate(url, config, new)
+            if dry_run:
+                return
+            _confirm_spend(estimate, yes=yes)
         report = _with_sessions(
-            str(settings.database_url),
-            lambda sessions: _run_pipeline(sessions, settings, new, config),
+            url, lambda sessions: _run_pipeline(sessions, settings, new, config)
         )
     except BrStudioError as error:
         raise _database_failed(str(error)) from error
-    for line in _run_lines(report, settings.library_root):
+    for line in _run_lines(report, settings.library_root, estimate):
         typer.echo(line)
 
 
