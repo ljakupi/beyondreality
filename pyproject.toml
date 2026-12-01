@@ -139,6 +139,15 @@ type = "forbidden"
 source_modules = ["brstudio.*"]
 forbidden_modules = ["brstudio.cli"]
 
+# Stages make artifacts; the orchestrator persists them (.claude/rules/stages.md). Direct imports
+# only: a stage's providers record calls in the ledger, which is in `db`.
+[[tool.importlinter.contracts]]
+name = "stages never touch the database or the store"
+type = "forbidden"
+source_modules = ["brstudio.stages"]
+forbidden_modules = ["brstudio.db", "brstudio.store"]
+allow_indirect_imports = true
+
 # Lower layers never import higher ones. Parenthesised layers are optional until the package exists.
 [[tool.importlinter.contracts]]
 name = "providers, media and editors never import store, stages or orchestrator"

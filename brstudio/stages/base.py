@@ -92,7 +92,7 @@ class StageSpec[I, A: Artifact]:
 
 
 def schema_gate(artifact: Artifact) -> GateResult:
-    """The stub gate: pass if the artifact round-trips through its own contract unchanged."""
+    """The stub gate: pass if the artifact, as JSON, validates against its own contract."""
     model = type(artifact)
     try:
         model.model_validate_json(artifact.model_dump_json())

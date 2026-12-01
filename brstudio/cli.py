@@ -79,6 +79,12 @@ class _Invocation:
     offline: bool = False
     settings: Settings | None = field(default=None)
 
+    def force_offline(self) -> None:
+        """Switch to fake providers, including settings already loaded: never silently online."""
+        self.offline = True
+        if self.settings is not None and not self.settings.offline:
+            self.settings = self.settings.model_copy(update={"offline": True})
+
     def load(self) -> Settings:
         """Load settings and configure logging on first use. Bad settings exit 2 with a message."""
         if self.settings is None:
@@ -146,8 +152,8 @@ def _settings(ctx: typer.Context, *, offline: bool = False) -> Settings:
     invocation = ctx.find_root().obj
     if not isinstance(invocation, _Invocation):
         raise BrStudioError("commands must run under the br app")
-    if offline and invocation.settings is None:
-        invocation.offline = True
+    if offline:
+        invocation.force_offline()
     return invocation.load()
 
 

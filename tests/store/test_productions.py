@@ -200,6 +200,9 @@ async def test_find_or_create_production_reuses_the_production_of_the_same_topic
             "is about 'What if Earth had rings'",
             id="other-topic",
         ),
+        pytest.param(
+            NewProduction(RINGS, 1.5, Pillar.HISTORY), "science, not history", id="other-pillar"
+        ),
     ],
 )
 async def test_find_or_create_production_refuses_a_slug_taken_by_another_request(

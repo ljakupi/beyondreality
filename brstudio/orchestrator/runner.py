@@ -85,15 +85,16 @@ class StageRunner:
         self, production: Production, stage: RunnableStage, upstream: Upstream
     ) -> tuple[Artifact, StageOutcome]:
         ctx = self._context(production, stage)
+        if ctx.gate.autonomy.needs_human:
+            # Checked before reuse too: no approvals table yet (M9), so an L0 stage's artifact
+            # can't pass, nor be handed on, without a human (red line 4).
+            note = f"{stage.name} is an L0 stage: it needs a human approval, which arrives in M9"
+            raise StageGateError(stage.name, (note,), escalate=True)
         saved = await self._saved(production, stage.output)
         if saved is not None:
             artifact, record = saved
             ctx.log.info("stage.reused", kind=record.kind, version=record.version)
             return artifact, _outcome(stage, record, reused=True)
-        if ctx.gate.autonomy.needs_human:
-            # No approvals table yet (M9), so an L0 gate can never pass here (red line 4).
-            note = f"{stage.name} is an L0 stage: it needs a human approval, which arrives in M9"
-            raise StageGateError(stage.name, (note,), escalate=True)
         ctx.log.info("stage.started")
         attempt = await stage.attempt(ctx, upstream)
         if not attempt.gate.passed:
@@ -127,10 +128,7 @@ class StageRunner:
             record = await store.latest(production, model.kind)
             if record is None:
                 return None
-            artifact = await store.load_latest(production, model)
-        if artifact is None:  # deleted between the two reads; run the stage instead
-            return None
-        return artifact, record
+            return store.load(production, record, model), record
 
     async def _save(self, production: Production, artifact: Artifact) -> ArtifactRecord:
         async with self._setup.sessions() as session:

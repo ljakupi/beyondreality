@@ -32,9 +32,9 @@ even start.
 ## Decision
 
 Option 2. `br run` calls `find_or_create_production`. For an existing slug, it refuses a different topic
-(title) or a different `--minutes` rather than reusing a production made for another request. The runner
+(title), `--minutes` or `--pillar` rather than reusing a production made for another request. The runner
 skips each stage whose kind already has a saved artifact, and passes that artifact on as the stage's output.
-A saved file whose hash no longer matches raises `LibraryIntegrityError` instead of being silently
+An L0 stage is never skipped this way: it needs a human approval first, so it's refused until M9. A saved file whose hash no longer matches raises `LibraryIntegrityError` instead of being silently
 regenerated.
 
 ## Consequences

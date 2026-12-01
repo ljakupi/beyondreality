@@ -15,8 +15,8 @@ from brstudio.contracts.gate import GateResult
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
-from brstudio.db.models import ArtifactRecord
-from brstudio.errors import LibraryIntegrityError, StageGateError
+from brstudio.db.models import ArtifactRecord, Production
+from brstudio.errors import GatesConfigError, LibraryIntegrityError, StageGateError
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.run import PIPELINE, run_production
 from brstudio.providers.fakes import FakeProviders
@@ -165,3 +165,28 @@ async def test_run_production_passes_the_script_to_a_later_stage(
     await run_production(replace(setup, gates=gates), RINGS, stages=(script.STAGE, later))
 
     assert seen == ["What if Earth had rings"]
+
+
+async def test_run_production_refuses_to_reuse_a_saved_artifact_of_an_l0_stage(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = make_setup(new_fakes())
+    await run_production(setup, RINGS)
+    human = GatesConfig(stages={"script": StageGate(autonomy=Autonomy.L0, max_attempts=1)})
+
+    with pytest.raises(StageGateError, match="human approval"):
+        await run_production(replace(setup, gates=human), RINGS)
+
+
+async def test_run_production_checks_every_stage_has_a_gate_entry_before_starting(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    unknown = replace(script.STAGE, name="unknown")
+
+    with pytest.raises(GatesConfigError, match="unknown"):
+        await run_production(make_setup(new_fakes()), RINGS, stages=(unknown,))
+
+    async with sessions() as session:
+        assert (await session.scalars(select(Production))).all() == []

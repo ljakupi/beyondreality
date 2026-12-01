@@ -41,6 +41,7 @@ cli ──▶ orchestrator ──▶ stages ──▶ store ──▶ providers 
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
   The checks themselves may read `config`, `db` and `media`.
 - Nothing imports `cli`.
+- `stages` never import `db` or `store` directly: stages make artifacts and the orchestrator persists them.
 
 `make check` enforces these rules with import-linter (`lint-imports`), including indirect imports. The rules are in
 `pyproject.toml` under `[tool.importlinter]`. Wildcards (`brstudio.*`) cover packages added later, and the layer
@@ -813,7 +814,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - golden renders live in `tests/fixtures/prompts/`
   - a change is a new version file, which also changes the request hash
 - **The runner** (`orchestrator/runner.py`) runs `PIPELINE` (`orchestrator/run.py`) in order. For each stage:
-  1. If the production already has a saved artifact of the stage's kind, it loads it (hash-checked) and passes
+  1. An L0 stage is refused. If the production already has a saved artifact of the stage's kind, it loads it (hash-checked) and passes
      it on without calling anything ([ADR 0019](adr/0019-br-run-reuses-the-production-and-skips-saved-stages.md)).
   2. Otherwise it runs `inputs → run → gate`. On a pass it saves the artifact through `ArtifactStore` and
      commits. A failed gate raises `StageGateError` with the feedback and saves nothing.
@@ -822,7 +823,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   escalation and `stage_runs` are M5 (#35–#37).
 - **`br run "<topic>" --minutes N [--pillar] [--slug] [--offline] [--brand]`**:
   - finds the production by slug or starts it (`find_or_create_production`); an existing slug with another
-    topic or length is refused
+    topic, length or pillar is refused. Every stage's `gates.yaml` entry is checked before that.
   - builds the providers (fakes offline; online, the real adapters on one `httpx` client and the Postgres call
     ledger), then runs the pipeline
   - prints each stage's artifact (written or reused), this run's calls and cost (the ledger before and after),

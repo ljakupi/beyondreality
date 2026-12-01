@@ -39,7 +39,13 @@ class RunReport:
 async def run_production(
     setup: RunSetup, new: NewProduction, stages: Sequence[RunnableStage] = PIPELINE
 ) -> RunReport:
-    """Run `stages` for the production `new` names, starting it if it doesn't exist yet."""
+    """Run `stages` for the production `new` names, starting it if it doesn't exist yet.
+
+    Every stage's `gates.yaml` entry is looked up first, so a missing one fails before a
+    production is created.
+    """
+    for stage in stages:
+        setup.gates.stage(stage.name)
     async with setup.sessions() as session:
         production, created = await find_or_create_production(session, setup.library_root, new)
         before = await CostLedger(session).summary(production.id)
