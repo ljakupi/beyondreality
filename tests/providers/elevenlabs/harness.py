@@ -41,6 +41,17 @@ REGISTRY = ModelRegistry.model_validate_json(
                     "priced_at": "2026-11-30",
                     "source": _SOURCE,
                 },
+                # A speech model that applies voice speed (the shipped elevenlabs_tts, #121). The
+                # elevenlabs_tts above, with no speed range, stands for one that ignores it (v4).
+                "tts_with_speed": {
+                    "provider": "elevenlabs",
+                    "model_id": "eleven_multilingual_v2",
+                    "billing": "subscription",
+                    "prices": {"kchar": "0.08"},
+                    "limits": {"max_chars": 10000, "min_speed": 0.7, "max_speed": 1.2},
+                    "priced_at": "2026-12-01",
+                    "source": _SOURCE,
+                },
                 "elevenlabs_align": {
                     "provider": "elevenlabs",
                     "model_id": "elevenlabs-forced-alignment",

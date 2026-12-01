@@ -629,8 +629,11 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     a 5xx, so the sender retries it.
 - **ElevenLabs** (`providers/elevenlabs/`, #18, #19), with the key in `xi-api-key`:
   - **Adapters:**
-    - `ElevenLabsSpeech` is the `SpeechSynthesizer`, on `elevenlabs_tts` (Eleven v4, at most 10,000 characters a
-      request).
+    - `ElevenLabsSpeech` is the `SpeechSynthesizer`, on `elevenlabs_tts` (Eleven Multilingual v2, at most 10,000
+      characters a request, speed 0.7–1.2). The narration stage retimes a take by speed, and Eleven v4 ignores
+      speed, so v4 isn't used ([ADR 0026](adr/0026-narration-on-multilingual-v2-because-v4-ignores-speed.md)).
+      A model's `min_speed`/`max_speed` in `models.yaml` say which speeds it applies; a speed other than 1.0 for
+      a model without them, or outside them, is refused before anything is reserved, so a dry run lists it.
     - `ElevenLabsAligner` is the `Aligner`, on `elevenlabs_align`.
     - `ElevenLabsMusic` is the `MusicGenerator`, on `elevenlabs_music` (Eleven Music v2.5, 3–300 s).
     - `ElevenLabsSfx` is the `SfxGenerator`, on `elevenlabs_sfx` (text to sound v3, 0.5–30 s).

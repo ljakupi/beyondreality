@@ -44,6 +44,16 @@ def recorded_voice() -> Voice:
     return Voice(voice_id, settings)
 
 
+def recorded_speech_model() -> str:
+    """The speech model id the recorded speech asked for (models.yaml may name another since)."""
+    text = (CASSETTES / "elevenlabs" / "live" / SPEECH_CASSETTE).read_text(encoding="utf-8")
+    first = yamlserializer.deserialize(text)["interactions"][0]["request"]
+    model_id = json.loads(first["body"])["model_id"]
+    if not isinstance(model_id, str):
+        raise TypeError(f"the recorded speech request names no model: {model_id!r}")
+    return model_id
+
+
 async def speak_and_align(
     speech: ElevenLabsSpeech, aligner: ElevenLabsAligner, voice: Voice, production_id: int
 ) -> tuple[GeneratedMedia, AlignResult]:

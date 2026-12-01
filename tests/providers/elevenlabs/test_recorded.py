@@ -10,9 +10,18 @@ from tests.providers.elevenlabs.harness import LIVE_VCR, PRODUCTION, Harness
 
 
 def _harness(tmp_path: Path, keyring: InMemoryKeyring) -> Harness:
-    """The test harness on the shipped models.yaml, which the recording was made with."""
+    """The test harness on the shipped models.yaml, with the speech model the recording used.
+
+    The recording was made on Eleven v4; models.yaml has named Multilingual v2 since #121.
+    `make smoke-live` re-records it on the shipped model.
+    """
+    registry = load_models()
+    speech = registry.get("elevenlabs_tts").model_copy(
+        update={"model_id": smoke.recorded_speech_model()}
+    )
+    models = {**registry.models, "elevenlabs_tts": speech}
     harness = Harness(tmp_path, keyring)
-    harness.config = ElevenLabsConfig(registry=load_models())
+    harness.config = ElevenLabsConfig(registry=registry.model_copy(update={"models": models}))
     return harness
 
 

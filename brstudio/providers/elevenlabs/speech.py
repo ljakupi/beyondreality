@@ -1,7 +1,9 @@
 """ElevenLabsSpeech: narration in a brand-bible voice, as 48 kHz WAV, through the call pipeline.
 
 Docs read 2026-11-30 are listed in `wire.py` and `costs.py`. The text, voice and settings are
-checked before anything is reserved, so a placeholder voice leaves no ledger row. The reply
+checked before anything is reserved, so a placeholder voice leaves no ledger row. So is the
+speed: a model without a speed range in `models.yaml` ignores it (Eleven v4 does), so any speed
+but 1.0 is refused instead of coming back unchanged (#121). The reply
 must be 48 kHz WAV and not empty; `media.AudioRunner` checks and stores it inside the call.
 """
 
@@ -62,6 +64,14 @@ def _plan(config: ElevenLabsConfig, request: SpeechRequest) -> tuple[AudioCall, 
         raise UnusableInputError(
             f"{len(request.text)} characters, but {request.model_key!r} speaks at most "
             f"{limit} in one request; split the narration"
+        )
+    speed = request.settings.get("speed")
+    problem = None if speed is None else spec.limits.speed_problem(speed)
+    if problem is not None:
+        # Sent anyway, the model would speak at 1.0 and the take would come back the same length.
+        raise UnusableInputError(
+            f"{request.model_key!r} ({spec.model_id}): {problem}; give it a speech model with "
+            "min_speed and max_speed in models.yaml"
         )
     call = speech_call(
         text=request.text,

@@ -38,7 +38,7 @@ models:
     model_id: vendor-voice-1
     billing: subscription
     prices: {kchar: 0.1}
-    limits: {max_chars: 5000}
+    limits: {max_chars: 5000, min_speed: 0.7, max_speed: 1.2}
     priced_at: "2026-11-30"
     source: https://example.com/tts-pricing
 """
@@ -204,3 +204,43 @@ def test_load_models_rejects_a_concurrency_limit_below_one(tmp_path: Path) -> No
 
 def test_the_shipped_registry_limits_higgsfield_concurrency() -> None:
     assert Provider.HIGGSFIELD in load_models().providers
+
+
+def test_load_models_reads_a_voice_models_speed_range(tmp_path: Path) -> None:
+    limits = _load(tmp_path).get("narration").limits
+
+    assert (limits.min_speed, limits.max_speed) == (0.7, 1.2)
+
+
+def test_a_model_without_a_speed_range_has_none(tmp_path: Path) -> None:
+    limits = _load(tmp_path).get("motion_video").limits
+
+    assert (limits.min_speed, limits.max_speed) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("speeds", "problem"),
+    [
+        pytest.param("min_speed: 0.7", "set min_speed and max_speed together", id="min-only"),
+        pytest.param("max_speed: 1.2", "set min_speed and max_speed together", id="max-only"),
+        pytest.param(
+            "min_speed: 1.2, max_speed: 0.7", "min_speed must be below max_speed", id="reversed"
+        ),
+    ],
+)
+def test_load_models_rejects_a_bad_speed_range(tmp_path: Path, speeds: str, problem: str) -> None:
+    text = REGISTRY.replace("min_speed: 0.7, max_speed: 1.2", speeds)
+
+    with pytest.raises(ModelRegistryError) as caught:
+        _load(tmp_path, text)
+
+    assert any(problem in p for p in caught.value.problems), caught.value.problems
+
+
+def test_the_shipped_narration_model_applies_voice_speed() -> None:
+    spec = load_models(DEFAULT_MODELS_PATH).get("elevenlabs_tts")
+
+    assert (spec.provider, spec.model_id) == (Provider.ELEVENLABS, "eleven_multilingual_v2")
+    assert (spec.limits.min_speed, spec.limits.max_speed) == (0.7, 1.2)
+    assert spec.prices[PriceUnit.KCHAR] > 0
+    assert spec.limits.max_chars == 10_000
