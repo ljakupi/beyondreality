@@ -208,11 +208,22 @@ def test_live_cassette_holds_no_account_field(path: Path) -> None:
     assert {(k, v) for k, v in pairs if k in SCRUBBED_FIELDS and v != "FILTERED"} == set()
 
 
+def _decoded(path: Path) -> str:
+    """Every URI and body in a cassette as text, so base64 (`!!binary`) hides nothing."""
+
+    def text(value: object) -> str:
+        return value.decode("latin-1") if isinstance(value, bytes) else str(value or "")
+
+    parts = []
+    for interaction in _load(path)["interactions"]:
+        request, response = interaction["request"], interaction["response"]
+        parts += [text(request["uri"]), text(request["body"]), text(response["body"]["string"])]
+    return "\n".join(parts)
+
+
 @pytest.mark.parametrize("path", _LIVE, ids=_id)
 def test_live_cassette_holds_no_signed_link(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-
-    assert "Signature=" not in text, _id(path)
+    assert "Signature=" not in _decoded(path), _id(path)
 
 
 @pytest.mark.parametrize(
@@ -304,4 +315,4 @@ _STORAGE_ACCOUNT = re.compile(
 
 @pytest.mark.parametrize("path", _LIVE, ids=_id)
 def test_live_cassette_holds_no_storage_account_id(path: Path) -> None:
-    assert not _STORAGE_ACCOUNT.search(path.read_text(encoding="utf-8")), _id(path)
+    assert not _STORAGE_ACCOUNT.search(_decoded(path)), _id(path)
