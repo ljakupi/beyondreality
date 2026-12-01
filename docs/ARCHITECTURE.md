@@ -41,7 +41,8 @@ cli ──▶ orchestrator ──▶ stages ────────────
   stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
 - `media` holds deterministic measurements our own code takes of files (`media/audio.py`: `peak_dbfs`;
-  `media/video.py`: `probe_clip`, FFprobe's size, frame rate and length; `media/loudness.py`: `measure_loudness`,
+  `media/video.py`: `probe_clip`, FFprobe's size, frame rate and length, and `probe_render`, a render's picture and
+  sound; `media/loudness.py`: `measure_loudness`,
   FFmpeg's EBU R128 integrated loudness and true peak; `media/image.py`: `image_suffix`). `media/tools.py` runs
   FFmpeg and FFprobe for them. It sits in the layer with `providers` and `editors`, and imports neither.
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
@@ -247,6 +248,11 @@ and in this section together.
     `name`, `passed` and `details`), `flagged_shot_ids` and `ai_disclosure`.
     - Check names and flagged ids are unique, and flagged shots need at least one failed check.
     - `failed` lists the failed checks. `passed` is true only when none failed and the disclosure is set.
+- `render.py`: `Render` 1.0 (stage 11, #29) records one rendered export.
+  - It holds the `export` name, the `editor` and `encoder` that made it, the `file` (path and SHA-256) and its
+    `spec` as FFprobe read it: resolution, fps, length, video and audio codec, sample rate.
+  - The file must sit directly in `renders/`. Codec and container are the editor's choice, so they're recorded here
+    rather than in the plan.
 - `edit_plan.py`: `EditPlan` 1.0 (stage 10, #12) is the timeline every editor renders.
   - It's compiled by code, never written by an LLM (red line 7). The example is under
     [Edit plan contract](#edit-plan-contract-and-editing-adapters).
@@ -841,6 +847,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - `offline`: whether the providers are the fakes, whose media has no licence (from settings, through `RunSetup`;
     [ADR 0022](adr/0022-music-gate-checks-the-beds-terms-and-lets-fakes-through-offline.md))
   - `brand_dir`: the brand bible's folder, which the files it names (such as the LUT) are relative to
+  - `scratch`: a folder the runner made for this stage, on the library's disk, where a stage writes a large file
+    such as a render ([ADR 0024](adr/0024-renders-reach-the-library-through-a-runner-scratch-folder.md))
 
   It holds no database session, so a stage can't write state.
 - **Gates in M3 are stubs or deterministic.**
@@ -867,9 +875,14 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
      and maker (none for a fake's media). Files a stage derived (`Made.files`, `DerivedFile`: a library name and
      bytes, such as an alignment as JSON) are written into the production folder just before that transaction
      (`store/derived.place_derived`: atomic, never replacing other bytes, no `assets` row; the artifact names
-     them by path and hash). A failed gate registers and writes nothing
+     them by path and hash). Files a stage left in its scratch folder (`Made.moves`, `ScratchFile`: a library name
+     and hash, such as the master render) are hash-checked and renamed into the production folder at the same
+     point (`store/derived.place_scratch`, with a copy fallback across disks). Each stage that runs gets its scratch
+     folder under `library/.scratch/`, which the runner removes when the stage is done, passed or not. A failed gate
+     registers, writes and moves nothing
      ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md),
-     [ADR 0023](adr/0023-narration-writes-alignment-files-handed-to-the-runner.md)).
+     [ADR 0023](adr/0023-narration-writes-alignment-files-handed-to-the-runner.md),
+     [ADR 0024](adr/0024-renders-reach-the-library-through-a-runner-scratch-folder.md)).
   3. A failed gate gets **one retry** if the stage's `max_attempts` is 2 or more and the gate didn't escalate.
      The retry's context carries the feedback, the previous artifact and the media it made (`previous_media`), so a
      stage can keep the parts that passed. If that also fails, `StageGateError`
@@ -999,12 +1012,24 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     clips, narration audio and alignments and music in the production folder, the LUT in the repository); and
     each crossfade's outgoing clip has half the crossfade of source after `out_s`, against the length visuals
     measured. Any problem raises `EditPlanError` naming the file or clip, and the run stops: it's a bug.
+- **Assembly v0** (`stages/assembly.py`, stage 11, #29) renders the plan's master with the FFmpeg editor
+  ([below](#edit-plan-contract-and-editing-adapters)):
+  - `run` builds the plan in the stage's scratch folder and renders the full 16:9 export (VideoToolbox, then
+    libx264). It names the file by its hash (`renders/master-<sha8>.mp4`) and reads it back with FFprobe
+    (`media/video.probe_render`: picture size, frame rate, codec, sound codec and rate, length) into a `Render`
+    artifact (`renders/render.v<N>.json`). The file goes to the runner in `Made.moves`, so nothing reaches
+    `renders/` before the gate passes.
+  - **gate 11** (L2, `max_attempts: 2`) re-checks the schema, then compares the measurement with the plan: the same
+    frame size, the frame rate within `max_fps_drift` (0.01) and the length within `max_duration_drift_s` (0.1 s).
+    A retry renders with the encoder after the one that failed. With none left, `RenderError` stops the run.
+  - Integrated loudness (#50) and caption drift (#49) join gate 11 later.
+  - `br run` prints the master's path after the stage list.
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
   13 s). The offline run passes every gate; narration on its retry, since the fake voice reads the 27 words in
   10.8 s at speed 1.0 and in 13.0 s at the corrected 0.831 (the fake honours `speed`), which exercises the retry
   path end to end.
 - **`tests/e2e/test_offline_run.py`** runs `br run --offline` on Postgres with the shipped config, and grows
-  with each stage M3 adds.
+  with each stage M3 adds. It probes the rendered master against the plan with FFprobe.
 
 ## Edit plan contract and editing adapters
 
@@ -1043,15 +1068,40 @@ Compared with the first sketch in the plan:
 - Music always ducks under narration (`duck_db`, or null for none).
 - Codec and container are the adapter's choice, not the plan's.
 
-Every editor implements the same small interface:
+Every editor implements the same small interface (`brstudio/editors/base.py`):
 
 ```python
 class EditorAdapter(Protocol):
-    name: str
-    def capabilities(self) -> set[Capability]: ...      # e.g. LUT, XFADE, TITLES, REFRAME
+    @property
+    def name(self) -> str: ...
+    def capabilities(self) -> frozenset[Capability]: ...   # e.g. CROSSFADE, LUT, TITLES, REFRAME
     def build(self, plan: EditPlan, workdir: Path) -> BuildResult: ...   # project or filtergraph
-    def render(self, build: BuildResult, export: Export) -> Path: ...
+    async def render(self, build: BuildResult, export: Export) -> RenderedExport: ...   # file and encoder
 ```
+
+`render` is async because it waits on a subprocess. An editor doesn't measure its output: editors sit beside
+`media` and don't import it, so the caller reads the file with FFprobe
+([ADR 0024](adr/0024-renders-reach-the-library-through-a-runner-scratch-folder.md)).
+
+**FFmpegAdapter v0** (`editors/ffmpeg/`, #29):
+- `graph.py` builds a filtergraph as data (chains of filters between labelled pads) and renders it to text:
+  numbers to at most six decimals, and values the graph syntax would split are quoted.
+- `plan_graph.py` turns a plan into one graph. It's pure, and a snapshot test pins the rings fixture's graph
+  (`tests/fixtures/editors/rings.filtergraph.txt`; refresh with `pytest --update-snapshots` and review the diff).
+  - Times become frames on the master's timeline (`round(t * fps)`), and clips are trimmed by frame, so rounding
+    never accumulates and the film is exactly the plan's whole frames.
+  - Each clip is conformed to the master: frame rate, letterboxed size, square pixels, yuv420p and FFmpeg's default
+    timebase, which `xfade` after a `concat` needs.
+  - Crossfades extend both clips into their handles and start `xfade` half the crossfade before the cut (ADR 0009).
+    Straight cuts use `concat`. A dip to black fades each clip half the dip within its own frames, and the final dip
+    fades the last clip over its whole length.
+  - Narration and music are resampled to 48 kHz stereo, trimmed, delayed to their place by the sample and mixed at
+    unity. Until #50, music plays at a constant `duck_db`. The mix is padded or cut to the film's length.
+- `adapter.py` refuses a plan that needs camera moves, SFX, titles or burned-in captions, and any export but the
+  full 16:9 film. It logs what it leaves out: the LUT, loudness and ducking (#50), and the SRT sidecar (#49).
+  - It renders with `-filter_complex_script`, trying `h264_videotoolbox` then `libx264`, with AAC 48 kHz stereo and
+    `+faststart`. It writes under a temporary name and renames the file when FFmpeg exits cleanly.
+  - The command runner is injected, so tests can fail an encoder without FFmpeg.
 
 | Adapter | When | How it works | Trade-off |
 | --- | --- | --- | --- |
