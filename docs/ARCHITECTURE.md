@@ -943,16 +943,22 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
   - asks `openai_text` for a `Storyboard` from the script (`storyboard.v2`), with the brand bible's shot
     lengths kept inside the video model's clip limits
-  - v2 (#123) asks for each keyframe `prompt` to be written as a real photograph: literal nouns, camera and lens,
-    real light, daylight or twilight where the narration allows, one style phrase per film. Anything the image
-    model tends to add (aurora, beams, flares, text) is ruled out in the prompt itself, because neither Kling model
-    has a negative-prompt field. Each `motion` line says what moves, at what pace, and what stays rigid
+  - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
+    - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
+      lens, real light, daylight or twilight where the narration allows
+    - the film's look written once, in `style`; a rewrite (`scenes.v2`) returns the same `style`
+    - anything the models tend to add (aurora, beams, flares, text) listed in `negative_prompt`, which visuals
+      adds to both the keyframe and the clip prompt
+    - a `motion` line per shot: what moves, at what pace, and what stays rigid (no astronomical object visibly
+      moves; clouds, water, plants and people may)
   - **gate:** `find_problems` checks, deterministically:
     - every script line is shown by a shot, in the script's order, using only the script's line ids
     - each shot fits `higgsfield_video`'s `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes every
       shot a clip on that model, until the cost router (#45) routes tiers
     - the shots add up to the script's estimated narration length within `duration_tolerance` (15%); the
       narration stage (#25) fits shots to the real audio later
+    - each keyframe `prompt` runs at most `max_prompt_words` (90) words; the style and the exclusions are added
+      later and don't count
 
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
     order, which may move lines between scenes) names none. Scores: `line_coverage`,
