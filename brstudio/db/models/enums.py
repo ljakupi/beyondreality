@@ -61,3 +61,11 @@ class CostSource(StrEnum):
 
     ESTIMATE = "estimate"
     REPORTED = "reported"
+
+
+class MediaKind(StrEnum):
+    """What a media file holds. Mirrors `contracts.asset.MediaKind`; a test keeps them equal."""
+
+    IMAGE = "image"
+    VIDEO = "video"
+    AUDIO = "audio"

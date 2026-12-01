@@ -22,6 +22,13 @@ NAMING_CONVENTION = {
 }
 
 
+# CHECK expressions shared by tables that point at files (path and SHA-256 together).
+SHA256_HEX_CHECK = "sha256 ~ '^[0-9a-f]{64}$'"
+# The same segment rule as `contracts.base.RelativePath` and `library.safe_relative_path`:
+# relative, no empty, hidden or `..` segments, so a stored path never leaves its folder.
+RELATIVE_PATH_CHECK = "path ~ '^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$'"
+
+
 class Base(DeclarativeBase):
     """Base for every model: naming convention, money as Numeric(12, 4), timestamptz, JSONB."""
 
