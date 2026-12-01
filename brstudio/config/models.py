@@ -112,15 +112,35 @@ class ModelSpec(_Config):
         return MappingProxyType(dict(value))
 
 
+class ProviderLimits(_Config):
+    """What a vendor account allows across all its models."""
+
+    # Calls in flight at once, for every model of the provider together (the plan's limit).
+    max_concurrent: int = Field(ge=1, le=64)
+
+
 class ModelRegistry(_Config):
-    """Every model the app may call, by registry key."""
+    """Every model the app may call, by registry key, and each provider's account limits."""
 
     models: Mapping[RegistryKey, ModelSpec]
+    providers: Mapping[Provider, ProviderLimits] = Field(default_factory=dict)
 
     @field_validator("models", mode="after")
     @classmethod
     def _read_only(cls, value: Mapping[str, ModelSpec]) -> Mapping[str, ModelSpec]:
         return MappingProxyType(dict(sorted(value.items())))
+
+    @field_validator("providers", mode="after")
+    @classmethod
+    def _providers_read_only(
+        cls, value: Mapping[Provider, ProviderLimits]
+    ) -> Mapping[Provider, ProviderLimits]:
+        return MappingProxyType(dict(value))
+
+    def max_concurrent(self, provider: Provider) -> int:
+        """How many of `provider`'s calls may run at once: its limit, or 1 when none is set."""
+        limits = self.providers.get(provider)
+        return limits.max_concurrent if limits is not None else 1
 
     def keys(self) -> tuple[str, ...]:
         """The registry keys, sorted."""
