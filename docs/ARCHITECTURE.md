@@ -23,7 +23,7 @@ These hold for every change. `CLAUDE.md` lists them as red lines, and the review
 ## Dependency rules
 
 ```text
-cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendor APIs)
+cli ──▶ orchestrator ──▶ stages ──▶ store ──▶ providers ──▶ (vendor APIs)
                  │            ├──▶ media, editors
                  │            └──▶ contracts ◀── (everything may import contracts)
                  └──▶ db         review, publish, analytics ──▶ db, providers, contracts
@@ -31,6 +31,9 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 
 - `contracts` imports nothing from `brstudio`.
 - `providers`, `media` and `editors` never import `stages` or `orchestrator`.
+- `store` (production folders, artifact and asset records) sits between `stages` and `providers`: it may import
+  `providers` (for `GeneratedMedia` and `LicenceRecorder`), and `providers`, `media` and `editors` never import it
+  ([ADR 0018](adr/0018-production-records-folder-number-versioned-artifacts-store-layer.md)).
 - Only `cli` (and the review app's entry point) wires concrete implementations together.
 - Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
   stages or spends money goes through the orchestrator.
@@ -41,7 +44,8 @@ cli ──▶ orchestrator ──▶ stages ──▶ providers ──▶ (vendo
 
 `make check` enforces these rules with import-linter (`lint-imports`), including indirect imports. The rules are in
 `pyproject.toml` under `[tool.importlinter]`. Wildcards (`brstudio.*`) cover packages added later, and the layer
-rule's `stages`, `orchestrator`, `media` and `editors` are optional until those packages exist. Change the rules there
+rule's `stages`, `orchestrator`, `media` and `editors` are optional until those packages exist. `logging`, `errors`,
+`hashing` and `files` (atomic writes) import nothing from `brstudio`. Change the rules there
 and in this section together.
 
 ## Configuration and logging
@@ -350,6 +354,9 @@ brstudio/
   doctor/           # `br doctor`: check registry and environment checks
   brand/            # loads brand/brand_bible.yaml and checks the files it refers to (`br brand check`)
   db/               # SQLAlchemy models, Alembic migrations
+  store/            # production folders, ArtifactStore, AssetStore (`br new`, `br status`)
+  library.py        # numbered folders, hard links into the cache, safe relative paths
+  files.py          # atomic writes (temp file, fsync, rename)
 schemas/            # JSON Schemas exported from contracts/ by `make schemas` (never hand-edited)
 prompts/            # versioned prompt and rubric templates
 brand/              # brand_bible.yaml, LUTs, fonts, title templates, style references
@@ -386,9 +393,14 @@ How it's built (`brstudio/db/`):
   - a naming convention for every constraint
 - **Migrations** run synchronously in `db/migrations/env.py`, on the same URL. `db/migrate.py` builds an Alembic
   config for any URL, which tests use and `br doctor` will.
-- **Tables today:** `ideas`, `productions`, `provider_calls` and `licences`. A production's `idea_id` is nullable with
-  `ON DELETE SET NULL`, so a production can start from a command-line topic and outlive its idea. The other tables
-  arrive with the issues that need them.
+- **Tables today:** `ideas`, `productions`, `provider_calls`, `licences`, `artifacts` and `assets`. A production's
+  `idea_id` is nullable with `ON DELETE SET NULL`, so a production can start from a command-line topic and outlive its
+  idea. The other tables arrive with the issues that need them.
+- **Files on rows** (#22): `artifacts` and `assets` store `path`, relative to the production's folder, with its
+  `sha256`. A CHECK holds both: the hash is 64 lowercase hex characters, and the path's segments are safe (no `..`,
+  hidden or empty segments, never absolute), the same rule as `library.safe_relative_path()`. Both tables
+  `CASCADE` with their production. `assets.licence_id` points at `licences` with `ON DELETE RESTRICT`, so terms
+  can't disappear while an asset made under them exists. It's null for media without terms (fakes, our own renders).
 - **Spending** has one source of truth: the `provider_calls` ledger. A production's spend is the sum of its calls'
   `cost_usd`; there is no `spent_usd` column to drift out of step
   ([ADR 0007](adr/0007-ledger-is-the-only-record-of-spending.md)). A call's `production_id` is nullable with
@@ -398,12 +410,12 @@ How it's built (`brstudio/db/`):
 | Table | Purpose | Key columns |
 | --- | --- | --- |
 | `ideas` | Ranked content backlog | `title`, `pillar` (science, future, history), `score`, `signals` jsonb, `status` |
-| `productions` | One documentary (or short) in flight | `idea_id`, `slug`, `format`, `target_minutes`, `state`, `budget_usd` |
+| `productions` | One documentary (or short) in flight | `idea_id`, `slug`, `format`, `target_minutes`, `state`, `budget_usd`, `folder_number` |
 | `stage_runs` | Every attempt of every stage | `production_id`, `stage`, `attempt`, `status`, `gate_result` jsonb, `cost_usd`, `error` |
-| `artifacts` | Versioned structured outputs (dossier, script, storyboard, edit plan, QC report) | `kind`, `version`, `schema_version`, `path`, `sha256` |
+| `artifacts` | Versioned structured outputs (dossier, script, storyboard, edit plan, QC report) | `production_id`, `kind`, `version`, `schema_version`, `path`, `sha256` |
 | `claims` | Every factual claim in a script | `text`, `verdict` (supported, contested, removed), `sources` jsonb, `confidence` |
 | `shots` | Storyboard units | `scene_ref`, `order`, `duration_s`, `prompt`, `selected_asset_id`, `status` |
-| `assets` | Every generated or derived media file | `kind`, `provider`, `model`, `prompt`, `params` jsonb, `path`, `sha256`, `duration_s`, `resolution`, `qc_score`, `licence_id` |
+| `assets` | Every generated or derived media file | `production_id`, `kind`, `provider`, `model`, `prompt`, `params` jsonb, `path`, `sha256`, `duration_s`, `width`, `height`, `fps`, `qc_score`, `licence_id` |
 | `licences` | Provider terms captured at generation time | `provider`, `terms_url`, `terms_version`, `commercial_ok`, `captured_at` |
 | `provider_calls` | Cost ledger and idempotency cache | `production_id`, `provider`, `model`, `request_hash`, `status`, `cost_usd`, `cost_source` (estimate, reported), `latency_ms`, `error`, `external_job_id` |
 | `approvals` | The human gate | `production_id`, `decision`, `notes`, `decided_at` |
@@ -450,8 +462,8 @@ hash, cache lookup, budget check, call, ledger, cache write.
     one entry.
   - A file is hashed in the same pass that copies it, so a source still being written can't be filed under the
     wrong hash. Storing the same bytes again replaces the entry, which repairs a damaged copy.
-  - Every write goes to a temp file in the same folder, is fsynced, then renamed into place. A crash leaves no
-    readable entry, and a failed rewrite keeps the old one.
+  - Every write goes to a temp file in the same folder, is fsynced, then renamed into place (`brstudio/files.py`,
+    which the artifact store uses too). A crash leaves no readable entry, and a failed rewrite keeps the old one.
   - Keys must be 64 hex characters, so they can't escape the folder.
   - A corrupt entry (bad JSON or bad UTF-8) raises `CacheError` rather than counting as a miss, and
     `blob_path(..., verify=True)` re-hashes the file.
@@ -717,11 +729,41 @@ The filesystem mirrors this layout ([ADR 0012](adr/0012-numbered-library-folders
 
 - **One numbered folder per video:** `library/NNNN-<slug>/{research,script,storyboard,images,video,audio,edit,renders,publish}/`.
   - NNNN is the next sequence number (0001, 0002, …), so the folders sort oldest first.
-  - `library.py:create_numbered_folder()` assigns the number under a lock, counting across all slugs.
+  - `library.py:create_numbered_folder()` assigns the number under a lock, counting across all slugs. Its
+    `at_least` floor lets a caller skip numbers the database already holds.
+  - The production row stores the number as `folder_number`, and `store/productions.py:production_folder()` derives
+    the folder from the row, so the folder is found from the slug alone
+    ([ADR 0018](adr/0018-production-records-folder-number-versioned-artifacts-store-layer.md)).
 - **A content-addressed `library/_cache/`** holds every provider response, keyed by `request_hash`, and every media
   file, keyed by its SHA-256. A rerun never pays twice for the same prompt.
 - **Readable names inside a video folder** (`video/sh01.mp4`, `audio/narration.wav`) are hard links to the cache
   blobs, made by `library.py:link_into()`. They take no extra disk space, and become copies only across disks.
+- **Starting a production** (`store/productions.py:create_production()`, behind `br new <topic> --minutes N
+  [--pillar] [--slug]`):
+  - The slug comes from the topic (`slugify`: ASCII letters and digits, lowercased, hyphens between), or from
+    `--slug`, which must already be a valid slug.
+  - A taken slug is refused before any folder is made.
+  - The number is one above both the highest folder on disk and the highest `folder_number` in the database.
+  - The folder and its subfolders come first, then the idea row (`in_production`) and the production row, which
+    are committed. If the commit fails, the folder is removed.
+- **`ArtifactStore`** (`store/artifacts.py`) saves a contract as `<subfolder>/<kind>.v<N>.json` plus an `artifacts`
+  row, in the caller's session.
+  - `save()` locks the production row, takes the next version of that kind, writes the file atomically and records
+    its SHA-256.
+  - Each kind has one subfolder (`ARTIFACT_FOLDERS`): dossier and fact check in `research`, script in `script`,
+    storyboard in `storyboard`, alignment and sound plan in `audio`, edit plan in `edit`, QC report in `renders`, packaging in `publish`.
+    Gate results, asset refs and the brand bible aren't production artifacts, so they're refused.
+  - `load_latest(production, Model)` re-hashes the newest file before validating it. A missing file, a hash
+    mismatch, or a file the model no longer accepts raises `LibraryIntegrityError`.
+- **`AssetStore`** (`store/assets.py`) records a provider's `GeneratedMedia`.
+  - `register()` hard-links the blob at a readable name inside one of the subfolders (`video/sh01.mp4`).
+  - It captures the media's licence with `LicenceRecorder` and inserts the row in the same transaction.
+  - The kind comes from the media: video has a length and a size, audio a length, an image a size.
+  - Registering the same bytes at the same name again returns the existing row. Other bytes there are refused.
+  - `verify()` re-hashes the file and raises `LibraryIntegrityError` if it's missing or changed.
+  - Every path read back from a row goes through `safe_relative_path()` again before it touches the disk.
+- **`br status <slug>`** prints the production, its folder, each saved artifact version (kind, version, schema,
+  path, short hash) and the asset count.
 - **`br demo`** runs every fake provider once ($0, offline) into its own sequence, `library/_demos/NNNN-offline-demo/`.
   It writes named files and a `manifest.json` with each file's SHA-256.
 

@@ -21,3 +21,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0015](0015-subscription-calls-cost-notionally-against-the-budget.md) | Subscription calls are recorded at a notional price that counts toward the budget | Accepted |
 | [0016](0016-higgsfield-starting-rates-checked-against-estimate.md) | Higgsfield prices are its published starting rates, checked against `/estimate` live | Accepted |
 | [0017](0017-doctor-auth-outside-the-pipeline-and-smoke-runs-in-the-dev-ledger.md) | Doctor auth checks skip the call pipeline; live smoke runs record in the dev ledger | Accepted |
+| [0018](0018-production-records-folder-number-versioned-artifacts-store-layer.md) | Production records: the folder number on the row, versioned artifact files, a store layer | Accepted |
