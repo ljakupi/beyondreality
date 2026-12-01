@@ -52,35 +52,6 @@ class Upstream:
 
 
 @dataclass(frozen=True, slots=True)
-class StageContext:
-    """Everything one attempt of a stage works with. It holds no database session on purpose.
-
-    `upstream` holds the earlier stages' artifacts, so a gate can check against them. On a
-    retry, `feedback` is the failed gate's notes and `previous` what that attempt made.
-    """
-
-    production: ProductionBrief
-    stage: str
-    providers: Providers
-    brand: BrandBible
-    gate: StageGate
-    registry: ModelRegistry
-    upstream: Upstream = field(default_factory=Upstream)
-    attempt: int = 1
-    feedback: tuple[str, ...] = ()
-    previous: Artifact | None = None
-
-    @property
-    def log(self) -> FilteringBoundLogger:
-        """A logger bound to this production, stage and attempt."""
-        return get_logger(production_id=self.production.id, stage=self.stage, attempt=self.attempt)
-
-    def previous_as[A: Artifact](self, model: type[A]) -> A | None:
-        """What the last attempt made, if this is a retry and it was a `model`."""
-        return self.previous if isinstance(self.previous, model) else None
-
-
-@dataclass(frozen=True, slots=True)
 class NamedMedia:
     """A file a stage made, and the name it takes in the production folder.
 
@@ -93,6 +64,37 @@ class NamedMedia:
     media: GeneratedMedia
     model_key: str
     prompt: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StageContext:
+    """Everything one attempt of a stage works with. It holds no database session on purpose.
+
+    `upstream` holds the earlier stages' artifacts, so a gate can check against them. On a
+    retry, `feedback` is the failed gate's notes, `previous` what that attempt made and
+    `previous_media` the files it made, so a stage can keep the parts that passed.
+    """
+
+    production: ProductionBrief
+    stage: str
+    providers: Providers
+    brand: BrandBible
+    gate: StageGate
+    registry: ModelRegistry
+    upstream: Upstream = field(default_factory=Upstream)
+    attempt: int = 1
+    feedback: tuple[str, ...] = ()
+    previous: Artifact | None = None
+    previous_media: tuple[NamedMedia, ...] = ()
+
+    @property
+    def log(self) -> FilteringBoundLogger:
+        """A logger bound to this production, stage and attempt."""
+        return get_logger(production_id=self.production.id, stage=self.stage, attempt=self.attempt)
+
+    def previous_as[A: Artifact](self, model: type[A]) -> A | None:
+        """What the last attempt made, if this is a retry and it was a `model`."""
+        return self.previous if isinstance(self.previous, model) else None
 
 
 @dataclass(frozen=True, slots=True)
