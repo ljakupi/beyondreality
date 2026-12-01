@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 import psycopg
 import typer
 from pydantic import ValidationError
@@ -245,11 +246,14 @@ def _doctor_table(results: list[CheckResult]) -> list[str]:
     lines: list[str] = []
     for result in results:
         lines.append(f"{result.name:<{width}}{result.status.upper():<6}{result.detail}")
-        if result.hint and result.status is not Status.OK:
+        if result.hint and result.status in (Status.WARN, Status.FAIL):
             lines.append(f"{'':<{width + 6}}fix: {result.hint}")
     counts = {status: sum(r.status is status for r in results) for status in Status}
     warnings = _count(counts[Status.WARN], "warning")
-    lines += ["", f"{counts[Status.FAIL]} failed, {warnings}, {counts[Status.OK]} ok"]
+    summary = f"{counts[Status.FAIL]} failed, {warnings}, {counts[Status.OK]} ok"
+    if counts[Status.SKIP]:
+        summary += f", {counts[Status.SKIP]} skipped"
+    lines += ["", summary]
     return lines
 
 
@@ -261,14 +265,19 @@ def _doctor_json(results: list[CheckResult]) -> str:
     return json.dumps({"ok": not any_failed(results), "checks": checks}, indent=2)
 
 
+async def _doctor_results(settings: Settings, store: SecretStore) -> list[CheckResult]:
+    """Run every check, with one HTTP client for the auth checks, closed afterwards."""
+    async with httpx.AsyncClient() as http:
+        return await run_checks(builtin_checks(settings, store, http))
+
+
 @app.command("doctor")
 def doctor(
     ctx: typer.Context,
     as_json: Annotated[bool, typer.Option("--json", help="Print the report as JSON.")] = False,
 ) -> None:
     """Check that this machine can run the pipeline. Exits 1 if any check fails."""
-    registry = builtin_checks(_settings(ctx), SecretStore.from_keychain())
-    results = asyncio.run(run_checks(registry))
+    results = asyncio.run(_doctor_results(_settings(ctx), SecretStore.from_keychain()))
     for line in [_doctor_json(results)] if as_json else _doctor_table(results):
         typer.echo(line)
     if any_failed(results):

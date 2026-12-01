@@ -13,11 +13,12 @@ DEFAULT_TIMEOUT_S = 10.0
 
 
 class Status(StrEnum):
-    """A check's outcome. Only FAIL makes `br doctor` exit 1."""
+    """A check's outcome. Only FAIL makes `br doctor` exit 1. SKIP: not checked, and why."""
 
     OK = "ok"
     WARN = "warn"
     FAIL = "fail"
+    SKIP = "skip"
 
 
 @dataclass(frozen=True, slots=True)

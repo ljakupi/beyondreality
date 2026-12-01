@@ -332,7 +332,7 @@ class _Fixed:
 
 def _use_checks(monkeypatch: pytest.MonkeyPatch, *checks: _Fixed) -> None:
     monkeypatch.setattr(
-        "brstudio.cli.builtin_checks", lambda settings, store: CheckRegistry(checks)
+        "brstudio.cli.builtin_checks", lambda settings, store, http: CheckRegistry(checks)
     )
 
 
@@ -375,6 +375,26 @@ def test_cli_doctor_prints_a_row_per_check_and_a_summary(monkeypatch: pytest.Mon
         "                  fix: brew install ffmpeg",
         "",
         "1 failed, 1 warning, 1 ok",
+    ]
+
+
+def test_cli_doctor_counts_skipped_checks_without_a_fix_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_checks(
+        monkeypatch,
+        _Fixed("python", Status.OK),
+        _Fixed("openai auth", Status.SKIP, "never shown"),
+    )
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0
+    assert result.stdout.splitlines() == [
+        "python       OK    python detail",
+        "openai auth  SKIP  openai auth detail",
+        "",
+        "0 failed, 0 warnings, 1 ok, 1 skipped",
     ]
 
 

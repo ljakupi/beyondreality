@@ -148,7 +148,8 @@ class RetryingSender:
             return ProviderServerError(
                 message, provider=name, status_code=status, retry_after_s=retry_after
             )
-        return ProviderRequestError(message, provider=name, status_code=status)
+        body = response.text[:ERROR_BODY_CHARS]
+        return ProviderRequestError(message, provider=name, status_code=status, body=body)
 
     def _wait_before_retry(self, error: ProviderError, attempt: int) -> float | None:
         """How long to wait before trying again, or None to give up and raise `error`."""

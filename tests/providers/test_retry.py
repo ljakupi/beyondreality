@@ -175,6 +175,15 @@ async def test_retrying_sender_still_retries_a_request_that_never_left_when_told
     assert (response.status_code, len(script.requests)) == (200, 2)
 
 
+async def test_retrying_sender_keeps_the_start_of_a_4xx_body_on_the_error() -> None:
+    script = Script(httpx.Response(401, json={"detail": {"status": "missing_permissions"}}))
+
+    with pytest.raises(ProviderRequestError) as caught:
+        await _send(_sender(script, FakeClock()))
+
+    assert caught.value.body == '{"detail":{"status":"missing_permissions"}}'
+
+
 async def test_retrying_sender_maps_a_lasting_connection_failure_to_a_timeout_error() -> None:
     policy = RetryPolicy(max_attempts=2)
     script = Script(httpx.ConnectError("refused"), httpx.ConnectError("refused"))
