@@ -7,7 +7,7 @@ from brstudio.contracts.base import FileRef
 from brstudio.contracts.music import LicenceTerms, Loudness, Music, MusicBed
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.samples import load_sample
-from brstudio.errors import StageInputError
+from brstudio.errors import GatesConfigError, StageInputError
 from brstudio.hashing import sha256_file
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import music
@@ -166,6 +166,16 @@ async def test_music_gate_fails_an_artifact_that_breaks_its_schema(
     assert result.feedback[0].startswith("schema:")
 
 
+async def test_music_gate_refuses_a_loudness_range_no_bed_could_pass(
+    make_context: MakeContext,
+) -> None:
+    ctx = _context(make_context)
+    swapped = ctx.gate.model_copy(update={"thresholds": {"min_lufs": -8.0, "max_lufs": -30.0}})
+
+    with pytest.raises(GatesConfigError, match=r"min_lufs \(-8\) is above max_lufs \(-30\)"):
+        await music.gate(replace(ctx, gate=swapped), _music())
+
+
 # --- run ----------------------------------------------------------------------------------
 
 
@@ -193,7 +203,6 @@ async def test_music_run_hands_over_the_file_the_artifact_names(
     assert (named.model_key, named.prompt) == ("elevenlabs_music", bed.prompt)
 
 
-@pytest.mark.integration
 async def test_music_run_records_the_loudness_ffmpeg_measures(
     make_context: MakeContext,
 ) -> None:

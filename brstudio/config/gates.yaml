@@ -6,7 +6,8 @@
 #                 fallback. The retry loop arrives in M5 (#37); until then each stage runs once.
 #
 # Thresholds are added with the gate metric that uses them, each with a conservative default and
-# a comment saying what it measures.
+# a comment saying what it measures. They are finite and never negative, except a loudness level in
+# LUFS (a name ending in _lufs).
 stages:
   # Stage 3. Gate v0 checks the schema only; the critic rubric and length check arrive in M6 (#41).
   script:

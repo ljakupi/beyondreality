@@ -9,7 +9,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
 
 from brstudio.config.yaml_file import read_yaml_as_json
 from brstudio.errors import GatesConfigError, YamlFileError
@@ -17,8 +24,11 @@ from brstudio.errors import GatesConfigError, YamlFileError
 DEFAULT_GATES_PATH = Path(__file__).with_name("gates.yaml")
 
 StageName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
-# A gate limit: a finite number, such as a tolerance, a minimum score or a loudness in LUFS.
+# A gate limit: a finite number. Only a level in LUFS (a name ending in SIGNED_SUFFIX) may be
+# negative; anything else (a tolerance, a minimum score, a headroom) is refused below zero, so a
+# mistyped sign can't quietly loosen a gate.
 Threshold = Annotated[float, Field(allow_inf_nan=False)]
+SIGNED_SUFFIX = "_lufs"
 
 
 class Autonomy(StrEnum):
@@ -47,6 +57,17 @@ class StageGate(_Strict):
     thresholds: Mapping[StageName, Threshold] = Field(
         default_factory=dict, description="The gate's numeric limits, by name."
     )
+
+    @field_validator("thresholds", mode="after")
+    @classmethod
+    def _signs(cls, thresholds: Mapping[str, float]) -> Mapping[str, float]:
+        for name, value in thresholds.items():
+            if value < 0 and not name.endswith(SIGNED_SUFFIX):
+                raise ValueError(
+                    f"threshold {name!r} is {value:g}: only a level in LUFS "
+                    f"(a name ending in {SIGNED_SUFFIX}) may be negative"
+                )
+        return thresholds
 
     def threshold(self, name: str) -> float:
         """The named threshold, or GatesConfigError if this stage's entry doesn't set it."""

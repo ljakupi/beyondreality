@@ -18,7 +18,7 @@ from brstudio.contracts.base import TIME_TOLERANCE_S, FileRef
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.music import LicenceTerms, Music, MusicBed
 from brstudio.contracts.narration import Narration
-from brstudio.errors import StageInputError, StageOutputError
+from brstudio.errors import GatesConfigError, StageInputError, StageOutputError
 from brstudio.media.loudness import measure_loudness
 from brstudio.providers import licences
 from brstudio.providers.base import SoundRequest
@@ -70,8 +70,14 @@ class Take:
 
 
 def loudness_range(ctx: StageContext) -> LoudnessRange:
-    """The gate's loudness thresholds."""
-    return LoudnessRange(ctx.gate.threshold(MIN_LUFS), ctx.gate.threshold(MAX_LUFS))
+    """The gate's loudness thresholds; GatesConfigError if they make an empty range."""
+    low, high = ctx.gate.threshold(MIN_LUFS), ctx.gate.threshold(MAX_LUFS)
+    if low > high:
+        raise GatesConfigError(
+            f"gates.yaml music: {MIN_LUFS} ({low:g}) is above {MAX_LUFS} ({high:g}), so no bed "
+            "could pass"
+        )
+    return LoudnessRange(low, high)
 
 
 def inputs(ctx: StageContext, upstream: Upstream) -> MusicInputs:

@@ -93,6 +93,7 @@ def test_load_gates_reads_the_storyboard_stage_from_the_shipped_file() -> None:
     ("value", "problem"),
     [
         pytest.param('"0.1"', "thresholds.duration_tolerance", id="string"),
+        pytest.param("-0.1", "only a level in LUFS", id="negative"),
         pytest.param(".nan", "finite numbers", id="not-a-number"),
         pytest.param(".inf", "finite numbers", id="infinite"),
     ],
