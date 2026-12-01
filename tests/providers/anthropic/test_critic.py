@@ -507,3 +507,14 @@ async def test_estimate_cost_is_the_call_the_adapter_reserves(harness: Harness) 
     assert estimate_cost(AnthropicConfig(registry=REGISTRY), request, GateResult) == (
         harness.only_row().spec
     )
+
+
+async def test_estimate_cost_with_images_is_the_call_the_adapter_reserves(harness: Harness) -> None:
+    request = _image_request(harness.frame)
+
+    with VCR.use_cassette("critique_image.json"):
+        await harness.adapter().critique(request, GateResult)
+
+    spec = estimate_cost(AnthropicConfig(registry=REGISTRY), request, GateResult)
+    assert spec == harness.only_row().spec
+    assert spec.inputs

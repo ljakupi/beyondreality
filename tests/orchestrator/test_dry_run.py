@@ -13,8 +13,9 @@ from brstudio.config.gates import load_gates
 from brstudio.config.models import Provider, load_models
 from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import ArtifactRecord, Asset, Production
-from brstudio.orchestrator.dry_run import PipelineConfig, estimate_run
-from brstudio.orchestrator.run import PIPELINE, run_production
+from brstudio.hashing import sha256_file
+from brstudio.orchestrator.dry_run import estimate_run
+from brstudio.orchestrator.run import PIPELINE, PipelineConfig, run_production
 from brstudio.providers.estimates import Capability
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import script
@@ -64,6 +65,15 @@ async def _counts(sessions: async_sessionmaker[AsyncSession]) -> tuple[int, int,
     return counts[0] or 0, counts[1] or 0, counts[2] or 0
 
 
+def _hashes(folder: Path) -> dict[str, str]:
+    """Every file under `folder` with its SHA-256, to show a rehearsal left it as it was."""
+    return {
+        path.relative_to(folder).as_posix(): sha256_file(path)
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
 async def test_estimate_run_plans_a_priced_call_for_each_capability_a_new_run_uses(
     engine: AsyncEngine, config: PipelineConfig
 ) -> None:
@@ -110,7 +120,7 @@ async def test_estimate_run_of_a_finished_production_plans_nothing(
     await run_production(make_setup(new_fakes()), RINGS)
     before = await _counts(sessions)
     folder = config.library_root / FOLDER
-    files = sorted(folder.rglob("*"))
+    files = _hashes(folder)
 
     estimate = await estimate_run(engine, config, RINGS)
 
@@ -118,7 +128,7 @@ async def test_estimate_run_of_a_finished_production_plans_nothing(
     assert estimate.stages_to_run == ()
     assert not estimate.report.created
     assert await _counts(sessions) == before
-    assert sorted(folder.rglob("*")) == files
+    assert _hashes(folder) == files
 
 
 async def test_estimate_run_plans_only_the_stages_a_production_has_not_saved(
@@ -128,11 +138,14 @@ async def test_estimate_run_plans_only_the_stages_a_production_has_not_saved(
     new_fakes: Callable[[], FakeProviders],
 ) -> None:
     await run_production(make_setup(new_fakes()), RINGS, stages=(script.STAGE,))
+    folder = config.library_root / FOLDER
+    files = _hashes(folder)
 
     estimate = await estimate_run(engine, config, RINGS)
 
     assert estimate.stages_to_run == STAGES[1:]
     assert estimate.plan.total_usd > 0
+    assert _hashes(folder) == files  # the rehearsal wrote beside the links, never through them
 
 
 async def test_estimate_run_lists_the_placeholder_voice_a_live_run_would_stop_at(

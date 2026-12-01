@@ -3,7 +3,11 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
+from brstudio.config.gates import GatesConfig
+from brstudio.config.models import ModelRegistry
+from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import Production
 from brstudio.logging import get_logger
 from brstudio.orchestrator.runner import RunnableStage, RunSetup, StageOutcome, StageRunner
@@ -21,6 +25,17 @@ PIPELINE: tuple[RunnableStage, ...] = (
     edit_plan.STAGE,
     assembly.STAGE,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class PipelineConfig:
+    """What a run reads besides the database: the library, brand bible, gates and models."""
+
+    library_root: Path
+    brand: BrandBible
+    gates: GatesConfig
+    registry: ModelRegistry
+    brand_dir: Path = Path("brand")
 
 
 @dataclass(frozen=True, slots=True)

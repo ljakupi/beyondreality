@@ -22,13 +22,10 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from brstudio.config.gates import GatesConfig
-from brstudio.config.models import ModelRegistry
-from brstudio.contracts.brand import BrandBible
 from brstudio.db.productions import find_production
 from brstudio.library import link_into
 from brstudio.logging import get_logger
-from brstudio.orchestrator.run import PIPELINE, RunReport, run_production
+from brstudio.orchestrator.run import PIPELINE, PipelineConfig, RunReport, run_production
 from brstudio.orchestrator.runner import SCRATCH_FOLDER, RunnableStage, RunSetup
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.estimates import CallPlan, Estimators
@@ -38,17 +35,6 @@ from brstudio.providers.priced import Pricing, priced_providers
 from brstudio.store.productions import NewProduction, production_folder, production_slug
 
 DRY_RUN_PREFIX = "dry-run-"
-
-
-@dataclass(frozen=True, slots=True)
-class PipelineConfig:
-    """What a run reads besides the database: the library, brand bible, gates and models."""
-
-    library_root: Path
-    brand: BrandBible
-    gates: GatesConfig
-    registry: ModelRegistry
-    brand_dir: Path = Path("brand")
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,8 +82,14 @@ async def estimate_run(
                 report = await run_production(setup, new, stages)
         finally:
             await transaction.rollback()
+    production = report.production
     get_logger().info(
-        "run.estimated", calls=len(plan.calls), estimate_usd=str(plan.total_usd), slug=new.slug
+        "run.estimated",
+        # A production the rehearsal created was rolled back, so its id means nothing.
+        production_id=None if report.created else production.id,
+        slug=production.slug,
+        calls=len(plan.calls),
+        estimate_usd=str(plan.total_usd),
     )
     return RunEstimate(report, plan)
 

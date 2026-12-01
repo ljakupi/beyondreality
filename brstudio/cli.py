@@ -5,6 +5,7 @@ import json
 import math
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from decimal import ROUND_UP, Decimal
 from pathlib import Path
 from typing import Annotated
 
@@ -47,8 +48,8 @@ from brstudio.logging import (
     get_logger,
     resolve_log_options,
 )
-from brstudio.orchestrator.dry_run import PipelineConfig, RunEstimate, estimate_run
-from brstudio.orchestrator.run import RunReport, run_production
+from brstudio.orchestrator.dry_run import RunEstimate, estimate_run
+from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.call_ledger import PostgresCallLedger
 from brstudio.providers.factory import Services, build_providers
@@ -490,15 +491,29 @@ def _estimate(url: str, config: PipelineConfig, new: NewProduction) -> RunEstima
     return estimate
 
 
+CENT = Decimal("0.01")
+
+
 def _confirm_spend(estimate: RunEstimate, *, yes: bool) -> None:
-    """Ask before a live run spends; nothing to pay for, or --yes, goes ahead without asking."""
-    total = estimate.plan.total_usd
-    if total == 0:
-        typer.echo("Nothing to pay for: every planned call is saved or cached.")
+    """Ask before a live run spends; nothing to pay for, or --yes, goes ahead without asking.
+
+    The question rounds the estimate up to the cent. No answer (stdin closed) spends nothing.
+    """
+    plan = estimate.plan
+    if all(call.cost_usd == 0 for call in plan.calls):
+        typer.echo("Nothing to pay for: every planned call is saved, cached or free.")
         return
+    total = plan.total_usd.quantize(CENT, rounding=ROUND_UP)
     if yes:
         return
-    if not typer.confirm(f"Spend about ${total:.2f} on {estimate.report.production.slug}?"):
+    question = f"Spend about ${total:.2f} on {estimate.report.production.slug}?"
+    try:
+        confirmed = typer.confirm(question)
+    except typer.Abort as error:  # no answer: stdin is closed or not a terminal
+        typer.echo("", err=True)
+        typer.echo("Nothing was spent: no answer. Pass --yes to spend without asking.", err=True)
+        raise typer.Exit(code=1) from error
+    if not confirmed:
         typer.echo("Nothing was spent.", err=True)
         raise typer.Exit(code=1)
 

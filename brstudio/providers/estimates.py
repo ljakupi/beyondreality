@@ -16,7 +16,6 @@ from pydantic import BaseModel
 
 from brstudio.config.models import ModelRegistry, Provider
 from brstudio.providers.anthropic import critic as anthropic_critic
-from brstudio.providers.anthropic.critic import AnthropicConfig
 from brstudio.providers.base import (
     AlignRequest,
     CriticRequest,
@@ -28,15 +27,13 @@ from brstudio.providers.base import (
 )
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.calls import CallSpec
+from brstudio.providers.configs import adapter_configs
 from brstudio.providers.elevenlabs import aligner as elevenlabs_aligner
 from brstudio.providers.elevenlabs import sound as elevenlabs_sound
 from brstudio.providers.elevenlabs import speech as elevenlabs_speech
-from brstudio.providers.elevenlabs.common import ElevenLabsConfig
 from brstudio.providers.higgsfield import image as higgsfield_image
 from brstudio.providers.higgsfield import video as higgsfield_video
-from brstudio.providers.higgsfield.common import HiggsfieldConfig
 from brstudio.providers.openai import text as openai_text
-from brstudio.providers.openai.text import OpenAIConfig
 from brstudio.providers.request_hash import request_hash
 
 
@@ -145,10 +142,11 @@ class Estimators:
     """Each real adapter's `estimate_cost`, configured from the model registry alone."""
 
     def __init__(self, registry: ModelRegistry) -> None:
-        self._openai = OpenAIConfig(registry=registry)
-        self._anthropic = AnthropicConfig(registry=registry)
-        self._elevenlabs = ElevenLabsConfig(registry=registry)
-        self._higgsfield = HiggsfieldConfig(registry=registry)
+        configs = adapter_configs(registry)  # the configs the factory builds the adapters with
+        self._openai = configs.openai
+        self._anthropic = configs.anthropic
+        self._elevenlabs = configs.elevenlabs
+        self._higgsfield = configs.higgsfield
 
     def text(self, request: TextRequest, schema: type[BaseModel] | None = None) -> CallSpec:
         """OpenAIText's call for `request` (structured in `schema`'s shape when given)."""

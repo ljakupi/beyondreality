@@ -381,13 +381,14 @@ def test_br_run_dry_run_keeps_no_production_and_spends_nothing(
 ) -> None:
     library = tmp_path / "library"
 
-    _run(
+    code, _, stderr = _run(
         fresh_database_migrated,
         library,
         *("run", RINGS, "--minutes", "1.5", "--dry-run"),
         brand=chosen_voices,
     )
 
+    assert code == 0, stderr
     for table in ("productions", "artifacts", "assets", "provider_calls"):
         assert _query(fresh_database_migrated, f"SELECT count(*) FROM {table}") == [(0,)]
     assert not (library / FOLDER).exists()
@@ -430,6 +431,22 @@ def test_br_run_live_asks_before_spending_and_declining_spends_nothing(
 
 
 @pytest.mark.integration
+def test_br_run_live_without_an_answer_spends_nothing_and_points_at_yes(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
+) -> None:
+    code, _, stderr = _run(
+        fresh_database_migrated,
+        tmp_path / "library",
+        *("run", RINGS, "--minutes", "1.5"),
+        brand=chosen_voices,
+    )
+
+    assert code == 1
+    assert "Nothing was spent: no answer. Pass --yes to spend without asking." in stderr
+    assert _query(fresh_database_migrated, "SELECT count(*) FROM provider_calls") == [(0,)]
+
+
+@pytest.mark.integration
 @pytest.mark.usefixtures("no_network")
 def test_br_run_live_rerun_of_a_completed_production_costs_nothing_without_asking(
     fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
@@ -441,7 +458,7 @@ def test_br_run_live_rerun_of_a_completed_production_costs_nothing_without_askin
     code, stdout, stderr = _run(fresh_database_migrated, library, *args, brand=chosen_voices)
 
     assert code == 0, stderr
-    assert "Nothing to pay for: every planned call is saved or cached." in stdout
+    assert "Nothing to pay for: every planned call is saved, cached or free." in stdout
     assert "Spend about" not in stdout
     assert "This run: 0 calls, $0.0000 (estimated $0.0000)" in stdout
     assert _query(fresh_database_migrated, "SELECT count(*) FROM provider_calls") == [(0,)]
