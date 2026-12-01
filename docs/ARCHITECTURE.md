@@ -130,8 +130,8 @@ and in this section together.
       parsing the body.
     - A key without the User permission answers `GET /user` with 401, `status: missing_permissions`, inside the
       newer `type`/`code` envelope.
-  - Higgsfield: the free `/estimate` for a 720p Soul still. A 403 means a disabled or expired key, or an empty
-    balance.
+  - Higgsfield: the free `/estimate` for a 1280x720 still on `higgsfield_image`, in its own body format. A 403
+    means a disabled or expired key, or an empty balance.
   - A refused key (401/403) fails with the command that replaces it. No answer, a 429 or a 5xx is a `warn`.
     Offline, or without a key, the row is `skip` (the key row already warns).
 - `br doctor` prints a table, or `--json`. It exits 1 only when a check fails.
@@ -683,8 +683,14 @@ request hash → cache lookup → reserve (budget check) → call with retries �
       `alignment_loss`. The fake aligner reports `None`.
     - The words carry no `line_id`: the narration stage assigns each word its script line to build the
       `Alignment` contract.
-- **Higgsfield** (`providers/higgsfield/`, #20): `HiggsfieldImage` is the `ImageGenerator` (`higgsfield_image`,
-  Soul V2) and `HiggsfieldVideo` the `VideoGenerator` (`higgsfield_video`, Kling 3.0 standard image-to-video).
+- **Higgsfield** (`providers/higgsfield/`, #20, #131): `HiggsfieldImage` is the `ImageGenerator`
+  (`higgsfield_image`, Kling Image 4.0 at 2k) and `HiggsfieldVideo` the `VideoGenerator` (`higgsfield_video`,
+  Kling 4.0 image-to-video at 1080p). They replaced Soul V2 and Kling 3.0 standard after the first live film
+  ([ADR 0027](adr/0027-visuals-on-kling-image-4-and-kling-4-with-per-model-request-bodies.md)).
+  - **Bodies** (`bodies.py`): each model family takes its own body, named by the registry entry's
+    `request_format`, so switching models is a `models.yaml` edit. Stills: `soul`, `kling_image`. Clips:
+    `kling_sound`, `kling_resolution`. A missing or unknown format raises `UnusableModelError` before anything is
+    reserved.
   - **Key:** one Keychain entry, stored as `<key id>:<key secret>` and sent as `Authorization: Key <id>:<secret>`.
     A key in any other form raises `MalformedSecretError` (which never shows the value) before anything is
     reserved.
@@ -706,25 +712,36 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     the blob cache and read by FFprobe (`providers/probe.py`, injected as a `MediaProbe` so tests need no FFmpeg),
     all inside the last poll. Only `{sha256, width, height[, duration_s]}` is cached, so a cached answer always
     names stored media. Results report the size and length FFprobe read, not the ones asked for.
-  - **Images:** the requested size becomes Soul's `aspect_ratio` (1:1, 16:9, 9:16, 4:3, 3:4, 3:2 or 2:3, exactly)
-    and `resolution`: a short edge up to 720 px asks for `720p`, up to 1080 px for `1080p`, and anything larger is
-    refused. `enhance_prompt: false`, the default style id and `batch_size: 1` are pinned. The seed must be within
-    1–1,000,000.
+  - **Images:** the requested size becomes the model's `aspect_ratio` (1:1, 16:9, 9:16, 4:3, 3:4, 3:2 or 2:3,
+    exactly; `kling_image` also takes 21:9).
+    - `kling_image` (shipped) sends only `prompt`, `resolution: "2k"` and `aspect_ratio`, and refuses a long
+      edge over 2,048 px. A 2k still comes back larger than the 1920×1080 asked for. It takes no seed: a seed (a
+      retake) goes into the request hash as `take`, not into the body, so a retake is a new request.
+    - `soul`: a short edge up to 720 px asks for `720p`, up to 1080 px for `1080p`, and anything larger is
+      refused. `enhance_prompt: false`, the default style id and `batch_size: 1` are pinned. The seed is sent and
+      must be within 1–1,000,000.
   - **Clips:** the keyframe (PNG, JPEG or WebP) is required. Inside `submit()`, after the reservation, it's
     uploaded through a presigned slot (`POST /files/generate-upload-url`, then a `PUT` with only the slot's own
     headers), and its `public_url` is sent as `image_url`. The request hash covers the keyframe's SHA-256, not the
     throwaway URL, and a resumed job never uploads again. The length is rounded up to whole seconds and checked
-    against 3–15 s. `sound: "off"` and `cfg_scale: 0.5` are pinned. The endpoint takes no seed, so a seed is
+    against the model's `min_clip_s`/`max_clip_s` (3–30 s shipped). No clip endpoint takes a seed, so a seed is
     ignored.
-  - **Cost:** $0.006 an image and $0.0714 a second (720p, sound off), recorded as `estimate` because Higgsfield
-    reports no cost. They began as published starting rates. Before spending anything, the live smoke test asks
-    Higgsfield's free `/estimate` about every shape it checks, and fails listing each registry price that's too
-    low ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)).
-    - `/estimate` answers `{"usd": …}` for Soul, but describes Kling's per-second rates in words
-      (`"type": "description"`), so the test reads the sound-off rate from that text.
-    - The first runs corrected the image price from $0.0032 to $0.006 (the 1080p quote; 720p is $0.004), and the
-      clip price from $0.112 to $0.0714.
-    - Kling standard clips come out at 720p.
+    - `kling_resolution` (shipped) pins `resolution: "1080p"` and `dynamic_range: "sdr"`. It has no sound switch,
+      and the FFmpeg editor uses only a clip's picture, so any audio track is ignored.
+    - `kling_sound` pins `sound: "off"` and `cfg_scale: 0.5`, and makes 720p.
+  - **Cost:** $0.063 a 2k still and $0.1879 a second of 1080p SDR clip, the list prices on each model's API page
+    (2026-12-01), recorded as `estimate` because Higgsfield reports no cost. A 30-second film of six ~5 s shots
+    (6 s clips with their handles) costs about $7.14 before retakes. Before spending anything, the live smoke test
+    (capped at $0.70; its shortest clip alone is $0.56) asks Higgsfield's free `/estimate` about every shape it
+    checks, and fails listing each registry price that's too low
+    ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)).
+    - `/estimate` answered `{"usd": …}` for Soul, but described Kling 3.0's per-second rates in words
+      (`"type": "description"`), so the test reads the 720p sound-off rate from that text. The wording for
+      Kling 4.0 hasn't been seen yet.
+    - The earlier models were $0.006 a still and $0.0714 a second (720p, sound off), corrected from the published
+      starting rates by the first runs.
+    - The offline replays of the live recordings run on the models they were recorded with (Soul V2 and
+      Kling 3.0), read from the cassettes (`tests/providers/higgsfield/recorded.py`).
   - **Terms:** the terms of use (last updated 2026-10-23). Outputs may be used commercially, and Higgsfield may
     train on them.
 - **Cassettes** (`tests/cassettes/<vendor>/`) replay through vcrpy (`tests/providers/cassettes.py`):
@@ -969,7 +986,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     `higgsfield_video` until tiers arrive (M7)
   - keyframes first (`higgsfield_image`, 1920×1080, the shot's prompt plus its atmosphere), then clips from them
     (the shot's prompt plus its camera move). A clip is asked for the fitted length plus a 0.5 s crossfade handle
-    (ADR 0009), in whole seconds within the model's `min_clip_s`/`max_clip_s` (3–15 s)
+    (ADR 0009), in whole seconds within the model's `min_clip_s`/`max_clip_s` (3–30 s)
   - **fan-out** ([ADR 0021](adr/0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md)): each phase runs in a `TaskGroup` behind the provider's semaphore (`models.yaml`
     `max_concurrent`, shared by image and video since both are Higgsfield). `fan_out` sends each distinct
     request once and hands every shot that asked for it the same result, so identical shots make one submit
@@ -977,13 +994,14 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - `run` reads each clip's spec with FFprobe (`probe_clip`) into the artifact; the media goes to the runner in a
     `Made`, as `images/kf-<shot>-<sha8>.<png|jpg|webp>` and `video/<shot>-<sha8>.mp4`
   - **gate** (`find_problems`): every fitted shot has a clip, in order; each clip is 16:9 within
-    `aspect_tolerance`, at least `min_height` (720p, Kling's output) and `min_fps`–`max_fps` (23.9–60), and at
+    `aspect_tolerance`, at least `min_height` (1080p, the master's and the clip model's) and `min_fps`–`max_fps` (23.9–60), and at
     least as long as its shot is on screen. A shot longer than the model's longest clip **escalates**, since no
     retry can make a longer clip: split it in the storyboard. `inputs()` refuses such a shot first (anything longer
     than the longest whole-second clip), before any call is paid for, so the gate's check is a backstop only.
     Score: `clips_within_spec`.
   - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a keyframe with the
-    attempt number as its seed (Higgsfield's video endpoint takes no seed, so a new clip needs a new keyframe).
+    attempt number as its seed (Higgsfield's video endpoint takes no seed, so a new clip needs a new keyframe;
+    a seedless image model hashes it as the take, ADR 0027).
     A clip that came back shorter than its shot is asked for a second more, within the longest clip. The other
     shots keep their entries and files from `previous_media`, with no provider call.
   - when every failure in a fan-out is a typed error (a budget pause, a provider failure, FFprobe missing), the

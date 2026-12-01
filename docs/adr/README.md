@@ -30,3 +30,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0024](0024-renders-reach-the-library-through-a-runner-scratch-folder.md) | Renders reach the library through a scratch folder the runner owns; the stage, not the editor, measures them | Accepted |
 | [0025](0025-br-run-estimates-on-priced-fakes-in-a-rolled-back-rehearsal.md) | `br run` estimates on priced fakes, in a rehearsal that keeps nothing | Accepted |
 | [0026](0026-narration-on-multilingual-v2-because-v4-ignores-speed.md) | Narration runs on Eleven Multilingual v2, because Eleven v4 ignores voice speed | Accepted |
+| [0027](0027-visuals-on-kling-image-4-and-kling-4-with-per-model-request-bodies.md) | Visuals on Kling Image 4.0 and Kling 4.0 at 1080p, each Higgsfield model with its own request body | Accepted |
