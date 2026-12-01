@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "voice_id": "placeholder-primary",
   "tracks": [
     {
@@ -30,7 +30,8 @@
             "line_id": "h1"
           }
         ]
-      }
+      },
+      "alignment_file": null
     },
     {
       "id": "ch1",
@@ -66,7 +67,8 @@
             "line_id": "ch1-l1"
           }
         ]
-      }
+      },
+      "alignment_file": null
     }
   ],
   "shots": [
@@ -85,5 +87,6 @@
       "at_s": 2.3,
       "duration_s": 0.7
     }
-  ]
+  ],
+  "alignment_file": null
 }

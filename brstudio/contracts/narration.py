@@ -3,6 +3,9 @@
 Stage 7 speaks the hook and each chapter as its own track, aligns every word to its script
 line, and retimes the storyboard's shots to the real audio. The storyboard stays the plan; the
 `shots` here are when each shot is really on screen.
+
+1.1 adds `alignment_file` to each track and to the narration: the same word timings as an
+`Alignment` file of their own, for the edit plan and captions (ADR 0023).
 """
 
 from collections.abc import Sequence
@@ -54,6 +57,9 @@ class NarrationTrack(ContractModel):
     alignment: Alignment = Field(
         description="Every word with its line id, in seconds from the start of this track."
     )
+    alignment_file: FileRef | None = Field(
+        description="This track's alignment as an Alignment JSON file; null if none was written."
+    )
 
     @property
     def duration_s(self) -> float:
@@ -84,7 +90,7 @@ class Narration(Artifact):
 
     kind: ClassVar[str] = "narration"
 
-    schema_version: Literal["1.0"] = Field(description='Version of this contract. Always "1.0".')
+    schema_version: Literal["1.1"] = Field(description='Version of this contract. Always "1.1".')
     voice_id: NonBlank = Field(description="The brand-bible voice every track is spoken in.")
     tracks: tuple[NarrationTrack, ...] = Field(
         min_length=1, description="The tracks in order, back to back from 0 s."
@@ -92,6 +98,12 @@ class Narration(Artifact):
     shots: tuple[ShotTiming, ...] = Field(
         min_length=1,
         description="Every storyboard shot in order, back to back from 0 s to the narration's end.",
+    )
+    alignment_file: FileRef | None = Field(
+        description=(
+            "The whole narration's alignment (combined_alignment) as an Alignment JSON file, for "
+            "captions; null if none was written."
+        )
     )
 
     @property

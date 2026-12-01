@@ -2,6 +2,7 @@ from itertools import pairwise
 
 import pytest
 
+from brstudio.contracts.alignment import Alignment
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.script import Line, Script
@@ -147,6 +148,35 @@ async def test_narration_run_hands_over_each_tracks_audio_under_the_name_it_refe
         assert named.name == f"audio/narration-{track.id}-{track.audio.sha256[:8]}.wav"
         assert sha256_file(named.media.path) == track.audio.sha256
         assert named.model_key == "elevenlabs_tts"
+
+
+async def test_narration_run_writes_each_tracks_alignment_as_a_file_it_names(
+    make_context: MakeContext,
+) -> None:
+    made = await _run(_context(make_context, BOARD))
+
+    files = {derived.name: derived for derived in made.files}
+    for track in made.artifact.tracks:
+        ref = track.alignment_file
+        assert ref is not None
+        assert ref.path == f"audio/align-{track.id}-{ref.sha256[:8]}.json"
+        derived = files[ref.path]
+        assert derived.sha256 == ref.sha256
+        assert Alignment.model_validate_json(derived.data) == track.alignment
+
+
+async def test_narration_run_writes_the_whole_narrations_alignment_for_captions(
+    make_context: MakeContext,
+) -> None:
+    made = await _run(_context(make_context, BOARD))
+
+    ref = made.artifact.alignment_file
+    assert ref is not None
+    (derived,) = [d for d in made.files if d.name == ref.path]
+    assert ref.path.startswith("audio/align-full-")
+    assert derived.sha256 == ref.sha256
+    assert Alignment.model_validate_json(derived.data) == made.artifact.combined_alignment()
+    assert len(made.files) == len(made.artifact.tracks) + 1
 
 
 async def test_narration_run_gives_every_word_its_script_line(make_context: MakeContext) -> None:
