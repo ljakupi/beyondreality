@@ -79,10 +79,11 @@ and in this section together.
 
 - `base.py` defines the `Check` protocol (`name` and `async run() -> CheckResult`), an ordered `CheckRegistry` and
   `run_checks()`.
-  - A result is `ok`, `warn` or `fail`, with a detail and a hint that says how to fix it.
+  - A result is `ok`, `warn`, `fail` or `skip` (not checked, and why), with a detail and a hint that says how
+    to fix it.
   - A check that crashes becomes a `fail` row, so one broken check never hides the rest of the report.
   - A 10 s timeout also turns a check into a `fail` row, but it only covers work the check awaits (the database,
-    subprocesses, and network auth checks later). The Keychain, file and disk checks are quick synchronous calls that
+    subprocesses, and the network auth checks). The Keychain, file and disk checks are quick synchronous calls that
     a timeout can't interrupt.
 - `builtin_checks(settings, store)` registers the default checks:
   - Python 3.12+
@@ -93,7 +94,23 @@ and in this section together.
   - each API key (missing is a `warn`)
   - a writable `BR_LIBRARY_ROOT`
   - free disk (below `BR_MIN_FREE_DISK_GB` is a `warn`)
-- M2 providers will add their auth checks to the registry (#21).
+- Then an auth check per vendor (`<vendor> auth`, #21), each one free request with the stored key. They live in
+  `providers/<vendor>/auth.py` (`AuthCheck` in `providers/auth.py`, assembled by `providers/auth_checks.py`)
+  and skip the call pipeline: nothing is generated, so nothing is reserved, recorded or cached
+  ([ADR 0017](adr/0017-doctor-auth-outside-the-pipeline-and-smoke-runs-in-the-dev-ledger.md)). Each request
+  has a 3 s timeout and one retry, and answers are reported without their bodies.
+  - OpenAI and Anthropic: `GET /models/{id}` for each of their models in `models.yaml`. A 404 fails, naming
+    the model.
+  - ElevenLabs: `GET /user` shows plan usage. A key without the User permission still passes, since its
+    `missing_permissions` answer proves it's valid. Then one request per permission the adapters use, each
+    built to fail validation: an unknown voice (Text to Speech), a non-audio file (Forced Alignment), and a
+    length below the minimum (Music, Sound Effects). `missing_permissions` or `insufficient_permissions` fails,
+    naming the permission. Only the text-to-speech probe is known to hit the permission check first; for the
+    others that's inferred.
+  - Higgsfield: the free `/estimate` for a 720p Soul still. A 403 means a disabled or expired key, or an empty
+    balance.
+  - A refused key (401/403) fails with the command that replaces it. No answer, a 429 or a 5xx is a `warn`.
+    Offline, or without a key, the row is `skip` (the key row already warns).
 - `br doctor` prints a table, or `--json`. It exits 1 only when a check fails.
 
 ## Contracts
@@ -470,6 +487,8 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   refused the request with an HTTP error status, or the estimate if there was no answer.
 - **Retries** (`retry.py`, `RetryingSender` around `httpx.AsyncClient`):
   - only 429, 5xx, timeouts and connection failures are retried; a 3xx is an unexpected response
+  - a policy with `resend_unanswered=False` doesn't resend a request that may have reached the vendor (a read
+    timeout, a connection dropped mid-answer); only failures before it left (connect, pool) are retried
   - `Retry-After` (seconds or an HTTP date) is waited exactly, up to `max_retry_after_s`
   - otherwise the backoff is exponential with full jitter
   - any other 4xx fails at once
@@ -560,6 +579,9 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     - $0.22 per hour of audio aligned
     - $0.15 per minute of music
     - $0.12 per minute of sound effects
+  - **Timeouts and retries:** 300 s to read an answer, 600 s for music (a 300 s track is the slowest request).
+    ElevenLabs takes no idempotency key, so its senders never resend an unanswered request
+    (`RETRY_POLICY`, wired by the provider factory): a retry could generate, and charge, the audio twice.
   - **Audio path** (`media.py`, `AudioRunner`), shared by speech, music and SFX:
     - one POST with a JSON body, answered with the audio file
     - inside the call, the reply is turned into WAV, checked (48 kHz, not empty) and stored in the blob cache
@@ -646,10 +668,24 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   - Request bodies are compared as JSON values, or byte for byte when they aren't JSON (multipart).
   - OpenAI and Anthropic cassettes are JSON. ElevenLabs and Higgsfield cassettes are YAML, because they carry
     binary media (`!!binary`), which JSON can't hold.
-  - All of them are hand-written from the documented shapes until #21 records real ones. To keep them small, the
-    music cassette asks for 0.1 s, which only the test registry allows; the real minimum is 3 s.
+  - The cassettes beside the tests are hand-written from the documented shapes, for the error paths and exact
+    request shapes they pin.
+  - **Recorded cassettes** (`<vendor>/live/`) come from `make smoke-live`. The live tests record every call
+    through `recording_vcr`. Recording, and replaying them, also:
+    - keeps only `content-type` among response headers
+    - replaces account fields in JSON bodies (`xi_api_key_preview`, `user_id`, ...) with `FILTERED`
+    - strips the query string from any URL to a host other than a vendor's API (signed CDN and storage
+      links), in requests and inside JSON bodies, so a replayed request still matches
+    Replay tests run the same smoke steps against them offline (`live_cassette_vcr`).
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
   tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
+  - `make smoke-live` runs all of them with `--budget-usd 2`. The first live test creates a
+    `smoke-live-<UTC time>` production in the configured (dev) database, with that budget
+    (`tests/live_ledger.py`, ADR 0017).
+  - Every live call is reserved and recorded under it in `provider_calls`, so the budget guard caps the whole
+    run, and pauses it at 90%. Each test also asserts its own share stays under $0.50.
+  - The run ends with the ledger summary, and `uv run br cost <slug>` shows it later. Without Postgres, live
+    tests fail before spending anything.
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
   (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
   are refused.
