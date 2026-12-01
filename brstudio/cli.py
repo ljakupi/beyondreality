@@ -19,6 +19,7 @@ from brstudio import __version__
 from brstudio.brand.bible import DEFAULT_PATH as DEFAULT_BRAND_BIBLE
 from brstudio.brand.bible import load_brand_bible, missing_files, placeholder_warnings
 from brstudio.config.gates import GatesConfig, load_gates
+from brstudio.config.models import ModelRegistry, load_models
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
 from brstudio.contracts.base import schema_version_of, validation_problems
@@ -388,21 +389,36 @@ def status(
 # --- br run -------------------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class _RunConfig:
+    """The hand-edited config a run reads: brand bible, gate config and model registry."""
+
+    brand: BrandBible
+    gates: GatesConfig
+    registry: ModelRegistry
+
+
 async def _run_pipeline(
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
     new: NewProduction,
-    config: tuple[BrandBible, GatesConfig],
+    config: _RunConfig,
 ) -> RunReport:
     """Build the run's providers (fakes offline; real adapters on a shared client) and run."""
-    brand, gates = config
     async with httpx.AsyncClient() as http:
         services = None
         if not settings.offline:
             ledger = PostgresCallLedger(sessions)
             services = Services(ledger=ledger, http=http, secrets=SecretStore.from_keychain())
-        providers = build_providers(settings, services=services)
-        setup = RunSetup(sessions, settings.library_root, providers, brand, gates)
+        providers = build_providers(settings, services=services, registry=config.registry)
+        setup = RunSetup(
+            sessions,
+            settings.library_root,
+            providers,
+            config.brand,
+            config.gates,
+            config.registry,
+        )
         return await run_production(setup, new)
 
 
@@ -451,10 +467,10 @@ def run(  # noqa: PLR0913, PLR0917
         raise _problems_found(str(error), error.problems) from error
     new = NewProduction(topic, minutes, pillar, slug)
     try:
-        gates = load_gates()
+        config = _RunConfig(bible, load_gates(), load_models())
         report = _with_sessions(
             str(settings.database_url),
-            lambda sessions: _run_pipeline(sessions, settings, new, (bible, gates)),
+            lambda sessions: _run_pipeline(sessions, settings, new, config),
         )
     except BrStudioError as error:
         raise _database_failed(str(error)) from error

@@ -39,7 +39,8 @@ uv run br secrets status         # each key as present or missing, never its val
 ```
 
 Run the pipeline on a topic. It starts the production (or picks it up again), runs each stage, and ends
-with a cost report. Today that's the script stage. A second run reuses what's saved and calls nothing.
+with a cost report. Today that's the script, then the storyboard. A second run reuses what's saved
+and calls nothing.
 
 ```bash
 uv run br run "What if Earth had rings" --minutes 1.5 --offline   # fake providers, $0

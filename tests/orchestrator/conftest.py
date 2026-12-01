@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from brstudio.brand.bible import load_brand_bible
 from brstudio.config.gates import load_gates
+from brstudio.config.models import load_models
 from brstudio.db.engine import create_db_engine, session_factory
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.cache import ResponseCache
@@ -46,5 +47,5 @@ def new_fakes(library_root: Path) -> Callable[[], FakeProviders]:
 def make_setup(sessions: async_sessionmaker[AsyncSession], library_root: Path) -> MakeSetup:
     """A run setup on these fakes, the shipped brand bible and the shipped gates.yaml."""
     brand = load_brand_bible(REPO / "brand" / "brand_bible.yaml")
-    gates = load_gates()
-    return lambda fakes: RunSetup(sessions, library_root, fakes.providers(), brand, gates)
+    gates, registry = load_gates(), load_models()
+    return lambda fakes: RunSetup(sessions, library_root, fakes.providers(), brand, gates, registry)

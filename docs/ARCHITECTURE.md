@@ -796,21 +796,31 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 
 **Discernment rule:** the model that grades an output is never the one that produced it. Gates 3, 4, 8 and 12 use a separate critic call (Claude) with its own rubric prompt. The critic sees the brand bible but never the generator's reasoning.
 
-### How stages run (`br run`, #23)
+### How stages run (`br run`, #23, #24)
 
 - **A stage** (`brstudio/stages/<name>.py`) exposes three functions, bound in a `StageSpec` (`stages/base.py`):
   - `inputs(ctx, upstream)` builds its typed inputs from the production and the earlier stages' artifacts
     (`Upstream.require(Model)`)
   - `run(ctx, inputs)` makes the artifact through `ctx.providers` only
   - `gate(ctx, artifact)` returns a `GateResult`
-- **`StageContext`** carries the production's brief (id, slug, title, target minutes), the `Providers`, the brand
-  bible, the stage's `gates.yaml` entry, the attempt number and the last gate's feedback. It holds no database
-  session, so a stage can't write state.
-- **Gates in M3 are stubs.** `schema_gate()` re-validates the artifact against its contract (score
-  `schema_valid`). The real gates replace them stage by stage (script: #41).
-- **Gate config** (`brstudio/config/gates.yaml`, loaded strictly by `config/gates.py`) gives each stage its
-  `autonomy` (L0–L3) and `max_attempts`. Thresholds are added with the metrics that use them. The runner
-  refuses an L0 stage outright until approvals exist (M9).
+- **`StageContext`** carries:
+  - the production's brief (id, slug, title, target minutes)
+  - the `Providers`, the brand bible and the model registry (for limits such as clip lengths)
+  - the stage's `gates.yaml` entry
+  - `upstream`: the earlier stages' artifacts, so a gate can check against them
+  - the attempt number and, on a retry, the last gate's feedback and the `previous` attempt's artifact
+
+  It holds no database session, so a stage can't write state.
+- **Gates in M3 are stubs or deterministic.**
+  - `schema_gate()` re-validates the artifact against its contract (score `schema_valid`). The script's gate
+    is only that until the critic arrives (#41).
+  - The storyboard's gate is deterministic (below).
+- **Gate config** (`brstudio/config/gates.yaml`, loaded strictly by `config/gates.py`) gives each stage:
+  - its `autonomy` (L0–L3)
+  - its `max_attempts`
+  - named `thresholds`, read with `StageGate.threshold(name)`; a missing one is an error naming the ones set
+
+  The runner refuses an L0 stage outright until approvals exist (M9).
 - **Prompts** are `prompts/<stage>/<name>.v<N>.md`, loaded by `stages/prompts.py`:
   - YAML front matter declares `inputs`, `output_schema` (an artifact kind) and `model_role`
   - the body is Jinja2 with `StrictUndefined`, and rendering takes exactly the declared inputs
@@ -820,9 +830,15 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   1. An L0 stage is refused. If the production already has a saved artifact of the stage's kind, it loads
      it (hash-checked) and passes it on without calling anything ([ADR 0019](adr/0019-br-run-reuses-the-production-and-skips-saved-stages.md)).
   2. Otherwise it runs `inputs → run → gate`. On a pass it saves the artifact through `ArtifactStore` and
-     commits. A failed gate raises `StageGateError` with the feedback and saves nothing.
+     commits.
+  3. A failed gate gets **one retry** if the stage's `max_attempts` is 2 or more and the gate didn't escalate.
+     The retry's context carries the feedback and the previous artifact. If that also fails, `StageGateError`
+     stops the run and nothing is saved.
+     - Running it again makes the same requests, which the response cache answers with the same outputs, so it
+       fails the same way at no cost.
+     - Until M5's fallbacks, start a new production (`--slug`) or change the inputs to move on.
 
-  Sessions are short, so no transaction stays open across a provider call. Retries with feedback, fallbacks,
+  Sessions are short, so no transaction stays open across a provider call. Full retry budgets, fallbacks,
   escalation and `stage_runs` are M5 (#35–#37).
 - **`br run "<topic>" --minutes N [--pillar] [--slug] [--offline] [--brand]`**:
   - finds the production by slug or starts it (`find_or_create_production`); an existing slug with another
@@ -836,6 +852,27 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     bible's hook window and banned claims
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
+- **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v1`), with the brand bible's shot
+    lengths kept inside the video model's clip limits
+  - **gate:** `find_problems` checks, deterministically:
+    - every script line is shown by a shot, in the script's order, using only the script's line ids
+    - each shot fits `higgsfield_video`'s `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes every
+      shot a clip on that model, until the cost router (#45) routes tiers
+    - the shots add up to the script's estimated narration length within `duration_tolerance` (15%); the
+      narration stage (#25) fits shots to the real audio later
+
+    Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
+    order, which may move lines between scenes) names none. Scores: `line_coverage`,
+    `shots_within_clip_limits`, `duration_ratio`.
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v1`) and spliced back
+    by id.
+    - A problem of the whole storyboard rewrites all of it.
+    - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
+    - If the new scenes still don't fit (the narration out of order), the same attempt rewrites the whole
+      storyboard instead.
+- **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
+  13 s), so the offline run passes every gate.
 - **`tests/e2e/test_offline_run.py`** runs `br run --offline` on Postgres with the shipped config, and grows
   with each stage M3 adds.
 

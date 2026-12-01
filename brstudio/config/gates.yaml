@@ -12,3 +12,14 @@ stages:
   script:
     autonomy: L2
     max_attempts: 3
+
+  # Stage 6. Gate v0 is deterministic: the schema, every script line covered by a shot, each shot
+  # within the video model's clip limits in models.yaml, and the total length below.
+  storyboard:
+    autonomy: L3
+    # One retry regenerates only the failing scenes (the runner retries once until M5, #37).
+    max_attempts: 2
+    thresholds:
+      # How far the shots' total may be from the script's estimated narration length, as a
+      # fraction (0.15 = within 15%). The narration stage (#25) later fits shots to the real audio.
+      duration_tolerance: 0.15

@@ -103,6 +103,10 @@ class StageInputError(BrStudioError):
     """A stage needs an upstream artifact the run hasn't produced (a wiring bug in the pipeline)."""
 
 
+class StageOutputError(BrStudioError):
+    """A stage couldn't build a valid artifact from what its model returned (a retry's splice)."""
+
+
 class StageGateError(BrStudioError):
     """A stage's gate failed, or can't be passed automatically; `feedback` says why."""
 

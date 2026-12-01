@@ -2,18 +2,19 @@
 
 A stage whose artifact the production already has is skipped, and the saved artifact is passed
 on, so running a production again makes no new provider calls for the stages it finished
-(ADR 0019). Retries with feedback, fallbacks and `stage_runs` arrive in M5 (#35-#37); until
-then a failed gate stops the run.
+(ADR 0019). A failed gate gets one retry with its feedback, if the stage's `max_attempts`
+allows it; full retry budgets, fallbacks and `stage_runs` arrive in M5 (#35-#37).
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from brstudio.config.gates import GatesConfig
+from brstudio.config.models import ModelRegistry
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import ArtifactRecord, Production
@@ -21,6 +22,9 @@ from brstudio.errors import StageGateError
 from brstudio.providers.base import Providers
 from brstudio.stages.base import Attempt, ProductionBrief, StageContext, Upstream
 from brstudio.store.artifacts import ArtifactStore
+
+# The most attempts a stage gets until M5 brings full retry budgets (#37): one retry.
+MAX_ATTEMPTS_UNTIL_M5 = 2
 
 
 class RunnableStage(Protocol):
@@ -36,7 +40,7 @@ class RunnableStage(Protocol):
         """The contract the stage makes."""
         ...
 
-    async def attempt(self, ctx: StageContext, upstream: Upstream) -> Attempt:
+    async def attempt(self, ctx: StageContext) -> Attempt:
         """Run the stage once and gate the result."""
         ...
 
@@ -61,6 +65,7 @@ class RunSetup:
     providers: Providers
     brand: BrandBible
     gates: GatesConfig
+    registry: ModelRegistry
 
 
 class StageRunner:
@@ -84,7 +89,7 @@ class StageRunner:
     async def _stage(
         self, production: Production, stage: RunnableStage, upstream: Upstream
     ) -> tuple[Artifact, StageOutcome]:
-        ctx = self._context(production, stage)
+        ctx = self._context(production, stage, upstream)
         if ctx.gate.autonomy.needs_human:
             # Checked before reuse too: no approvals table yet (M9), so an L0 stage's artifact
             # can't pass, nor be handed on, without a human (red line 4).
@@ -95,16 +100,31 @@ class StageRunner:
             artifact, record = saved
             ctx.log.info("stage.reused", kind=record.kind, version=record.version)
             return artifact, _outcome(stage, record, reused=True)
-        ctx.log.info("stage.started")
-        attempt = await stage.attempt(ctx, upstream)
-        if not attempt.gate.passed:
-            ctx.log.warning("stage.gate_failed", feedback=list(attempt.gate.feedback))
-            raise StageGateError(stage.name, attempt.gate.feedback, escalate=attempt.gate.escalate)
+        attempt = await self._attempt_until_passed(stage, ctx)
         record = await self._save(production, attempt.artifact)
         ctx.log.info("stage.passed", kind=record.kind, version=record.version, path=record.path)
         return attempt.artifact, _outcome(stage, record, reused=False)
 
-    def _context(self, production: Production, stage: RunnableStage) -> StageContext:
+    async def _attempt_until_passed(self, stage: RunnableStage, ctx: StageContext) -> Attempt:
+        """Run the stage; on a failed gate, retry with its feedback while attempts remain."""
+        # Until M5's retry budgets (#37), a stage gets at most one retry.
+        limit = min(ctx.gate.max_attempts, MAX_ATTEMPTS_UNTIL_M5)
+        while True:
+            ctx.log.info("stage.started")
+            attempt = await stage.attempt(ctx)
+            if attempt.gate.passed:
+                return attempt
+            feedback = attempt.gate.feedback
+            ctx.log.warning("stage.gate_failed", feedback=list(feedback))
+            if attempt.gate.escalate or ctx.attempt >= limit:
+                raise StageGateError(stage.name, feedback, escalate=attempt.gate.escalate)
+            ctx = replace(
+                ctx, attempt=ctx.attempt + 1, feedback=feedback, previous=attempt.artifact
+            )
+
+    def _context(
+        self, production: Production, stage: RunnableStage, upstream: Upstream
+    ) -> StageContext:
         brief = ProductionBrief(
             id=production.id,
             slug=production.slug,
@@ -117,6 +137,8 @@ class StageRunner:
             providers=self._setup.providers,
             brand=self._setup.brand,
             gate=self._setup.gates.stage(stage.name),
+            registry=self._setup.registry,
+            upstream=upstream,
         )
 
     async def _saved(

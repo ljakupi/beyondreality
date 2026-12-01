@@ -6,13 +6,14 @@ to the database or the library (.claude/rules/stages.md).
 """
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from pydantic import ValidationError
 from structlog.typing import FilteringBoundLogger
 
 from brstudio.config.gates import StageGate
+from brstudio.config.models import ModelRegistry
 from brstudio.contracts.base import Artifact, validation_problems
 from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.gate import GateResult
@@ -29,24 +30,6 @@ class ProductionBrief:
     slug: str
     title: str
     target_minutes: float
-
-
-@dataclass(frozen=True, slots=True)
-class StageContext:
-    """Everything one attempt of a stage works with. It holds no database session on purpose."""
-
-    production: ProductionBrief
-    stage: str
-    providers: Providers
-    brand: BrandBible
-    gate: StageGate
-    attempt: int = 1
-    feedback: tuple[str, ...] = ()
-
-    @property
-    def log(self) -> FilteringBoundLogger:
-        """A logger bound to this production, stage and attempt."""
-        return get_logger(production_id=self.production.id, stage=self.stage, attempt=self.attempt)
 
 
 class Upstream:
@@ -68,6 +51,35 @@ class Upstream:
 
 
 @dataclass(frozen=True, slots=True)
+class StageContext:
+    """Everything one attempt of a stage works with. It holds no database session on purpose.
+
+    `upstream` holds the earlier stages' artifacts, so a gate can check against them. On a
+    retry, `feedback` is the failed gate's notes and `previous` what that attempt made.
+    """
+
+    production: ProductionBrief
+    stage: str
+    providers: Providers
+    brand: BrandBible
+    gate: StageGate
+    registry: ModelRegistry
+    upstream: Upstream = field(default_factory=Upstream)
+    attempt: int = 1
+    feedback: tuple[str, ...] = ()
+    previous: Artifact | None = None
+
+    @property
+    def log(self) -> FilteringBoundLogger:
+        """A logger bound to this production, stage and attempt."""
+        return get_logger(production_id=self.production.id, stage=self.stage, attempt=self.attempt)
+
+    def previous_as[A: Artifact](self, model: type[A]) -> A | None:
+        """What the last attempt made, if this is a retry and it was a `model`."""
+        return self.previous if isinstance(self.previous, model) else None
+
+
+@dataclass(frozen=True, slots=True)
 class Attempt:
     """What one attempt of a stage made, and its gate's verdict."""
 
@@ -85,9 +97,9 @@ class StageSpec[I, A: Artifact]:
     run: Callable[[StageContext, I], Awaitable[A]]
     gate: Callable[[StageContext, A], Awaitable[GateResult]]
 
-    async def attempt(self, ctx: StageContext, upstream: Upstream) -> Attempt:
-        """Build the inputs, run the stage, then gate what it made."""
-        artifact = await self.run(ctx, self.inputs(ctx, upstream))
+    async def attempt(self, ctx: StageContext) -> Attempt:
+        """Build the inputs from `ctx.upstream`, run the stage, then gate what it made."""
+        artifact = await self.run(ctx, self.inputs(ctx, ctx.upstream))
         return Attempt(artifact, await self.gate(ctx, artifact))
 
 

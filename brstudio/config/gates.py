@@ -17,6 +17,8 @@ from brstudio.errors import GatesConfigError, YamlFileError
 DEFAULT_GATES_PATH = Path(__file__).with_name("gates.yaml")
 
 StageName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
+# A gate limit: a finite, non-negative number such as a tolerance or a minimum score.
+Threshold = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 
 
 class Autonomy(StrEnum):
@@ -42,6 +44,17 @@ class StageGate(_Strict):
 
     autonomy: Autonomy = Field(description="L0 (human) to L3 (unattended).")
     max_attempts: int = Field(ge=1, le=10, description="Runs of the stage before its fallback.")
+    thresholds: Mapping[StageName, Threshold] = Field(
+        default_factory=dict, description="The gate's numeric limits, by name."
+    )
+
+    def threshold(self, name: str) -> float:
+        """The named threshold, or GatesConfigError if this stage's entry doesn't set it."""
+        value = self.thresholds.get(name)
+        if value is None:
+            known = ", ".join(sorted(self.thresholds)) or "none"
+            raise GatesConfigError(f"gates.yaml sets no threshold {name!r} here. Known: {known}")
+        return value
 
 
 class GatesConfig(_Strict):
