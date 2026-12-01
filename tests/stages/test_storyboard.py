@@ -126,8 +126,9 @@ def test_find_problems_names_lines_out_of_script_order() -> None:
 
     problems = find_problems(board, load_sample(Script), LIMITS, TOLERANCE)
 
+    # Fixing an order problem can move lines between scenes, so it's one for the whole board.
     assert [(p.scene_id, p.message) for p in problems] == [
-        ("sc2", "Shot sh3 shows line ch2-l1 before ch1-l2: follow the script's order.")
+        (None, "Shot sh3 shows line ch2-l1 before ch1-l2: follow the script's order.")
     ]
 
 
@@ -137,6 +138,21 @@ def test_find_problems_skips_a_limit_the_model_doesnt_set() -> None:
     problems = find_problems(board, load_sample(Script), ClipLimits(None, None), 1.0)
 
     assert problems == ()
+
+
+@pytest.mark.parametrize(
+    ("brand", "limits", "expected"),
+    [
+        pytest.param((3.0, 8.0), ClipLimits(3.0, 15.0), (3.0, 8.0), id="brand-inside-clip"),
+        pytest.param((2.0, 20.0), ClipLimits(3.0, 15.0), (3.0, 15.0), id="clip-narrows-it"),
+        pytest.param((1.0, 2.0), ClipLimits(3.0, 15.0), (3.0, 15.0), id="no-overlap-uses-clip"),
+        pytest.param((3.0, 8.0), ClipLimits(None, None), (3.0, 8.0), id="no-clip-limits"),
+    ],
+)
+def test_shot_range_keeps_the_brand_lengths_inside_the_clip_limits(
+    brand: tuple[float, float], limits: ClipLimits, expected: tuple[float, float]
+) -> None:
+    assert storyboard.shot_range(*brand, limits) == expected
 
 
 # --- the gate ------------------------------------------------------------------------
@@ -181,7 +197,7 @@ async def test_storyboard_gate_fails_an_over_long_shot_with_its_feedback(
     assert result.feedback[0].startswith("Shot sh3 runs 16 s, longer than the 15 s")
 
 
-async def test_storyboard_gate_reads_the_video_models_clip_limits(
+async def test_clip_limits_reads_the_video_models_limits(
     make_context: MakeContext,
 ) -> None:
     ctx = _ctx(make_context)
@@ -264,18 +280,36 @@ async def test_storyboard_retry_regenerates_everything_for_a_problem_of_the_whol
     assert result == load_sample(Storyboard)
 
 
-async def test_storyboard_retry_refuses_replacement_scenes_that_break_the_storyboard(
+async def test_storyboard_retry_regenerates_everything_for_lines_out_of_order(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    previous = _board(
+        **{"scenes.1.shots.0.line_ids": ["ch2-l1"], "scenes.2.shots.0.line_ids": ["ch1-l2"]}
+    )
+    ctx = _ctx(make_context, attempt=2, feedback=("out of order",), previous=previous)
+
+    result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+
+    assert "Regenerate only" not in fakes.text.requests[0].messages[-1].content
+    assert result == load_sample(Storyboard)
+
+
+async def test_storyboard_retry_falls_back_to_a_whole_storyboard_when_the_splice_breaks_it(
     make_context: MakeContext, tmp_path: Path
 ) -> None:
-    # The model's new sc3 reuses shot id sh1, which scene sc1 still has.
-    clash = _board(**{"scenes.2.shots.0.id": "sh1", "scenes.1": _DROP, "scenes.0": _DROP})
-    fakes = fake_providers(ResponseCache(tmp_path / "clash"), samples={Storyboard: clash})
+    # The model's new sc3 shows h1 again, after the narration moved on: it can't be spliced in.
+    broken = _board(**{"scenes.2.shots.0.line_ids": ["h1"], "scenes.1": _DROP, "scenes.0": _DROP})
+    fakes = fake_providers(ResponseCache(tmp_path / "broken"), samples={Storyboard: broken})
     previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
-    ctx = _ctx(make_context, attempt=2, feedback=("too long",), previous=previous)
+    ctx = _ctx(make_context, attempt=2, feedback=("too short",), previous=previous)
     ctx = replace(ctx, providers=fakes.providers())
 
-    with pytest.raises(StageOutputError, match="duplicate shot id 'sh1'"):
-        await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+    result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+
+    scenes_request, whole_request = fakes.text.requests
+    assert "Regenerate only these scenes: sc3" in scenes_request.messages[-1].content
+    assert "Regenerate only" not in whole_request.messages[-1].content
+    assert result == broken
 
 
 # --- splice --------------------------------------------------------------------------
@@ -292,6 +326,24 @@ def test_splice_replaces_scenes_by_id_and_keeps_the_rest() -> None:
         "What the rings are made of.",
         "Our night sky with a ring across it.",
     ]
+
+
+def test_splice_renumbers_a_new_shot_id_another_scene_already_has() -> None:
+    previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
+    replacement = _board(**{"scenes.2.shots.0.id": "sh1", "scenes.1": _DROP, "scenes.0": _DROP})
+
+    result = splice(previous, replacement, ("sc3",))
+
+    assert [shot.id for shot in result.shots] == ["sh1", "sh2", "sh3", "sh5"]
+
+
+def test_splice_raises_when_the_new_scenes_break_the_narration_order() -> None:
+    replacement = _board(
+        **{"scenes.2.shots.0.line_ids": ["h1"], "scenes.1": _DROP, "scenes.0": _DROP}
+    )
+
+    with pytest.raises(StageOutputError, match="returns to line 'h1'"):
+        splice(load_sample(Storyboard), replacement, ("sc3",))
 
 
 def test_splice_keeps_a_scene_the_model_didnt_send_back() -> None:

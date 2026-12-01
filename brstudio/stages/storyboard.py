@@ -6,6 +6,7 @@ a tolerance from `gates.yaml`. A retry regenerates only the scenes with problems
 them back in; a problem of the whole storyboard (its length) regenerates all of it.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -66,17 +67,34 @@ def clip_limits(ctx: StageContext) -> ClipLimits:
     return ClipLimits(limits.min_clip_s, limits.max_clip_s)
 
 
+def _gate_settings(ctx: StageContext) -> tuple[ClipLimits, float]:
+    """The clip limits and length tolerance, the same for the inputs and the gate."""
+    return clip_limits(ctx), ctx.gate.threshold(DURATION_TOLERANCE)
+
+
+def shot_range(brand_min: float, brand_max: float, limits: ClipLimits) -> tuple[float, float]:
+    """The brand's preferred shot lengths, kept inside what the video model can make.
+
+    If the two don't overlap, the model's limits win: a shot it can't make is no use.
+    """
+    low = max(brand_min, limits.min_s or brand_min)
+    high = min(brand_max, limits.max_s or brand_max)
+    if low > high:
+        return limits.min_s or brand_min, limits.max_s or brand_max
+    return low, high
+
+
 def inputs(ctx: StageContext, upstream: Upstream) -> StoryboardInputs:
     """The script, the clip limits, the brand's shot lengths and the length tolerance."""
-    limits = clip_limits(ctx)
+    limits, tolerance = _gate_settings(ctx)
     pacing = ctx.brand.pacing.shot_seconds
+    shot_min_s, shot_max_s = shot_range(pacing.min, pacing.max, limits)
     return StoryboardInputs(
         script=upstream.require(Script),
         limits=limits,
-        # The brand's preferred shot lengths, kept inside what the video model can make.
-        shot_min_s=max(pacing.min, limits.min_s or pacing.min),
-        shot_max_s=min(pacing.max, limits.max_s or pacing.max),
-        tolerance=ctx.gate.threshold(DURATION_TOLERANCE),
+        shot_min_s=shot_min_s,
+        shot_max_s=shot_max_s,
+        tolerance=tolerance,
     )
 
 
@@ -150,7 +168,6 @@ def _unknown_lines(board: Storyboard, script: Script) -> list[Problem]:
 def _out_of_order(board: Storyboard, script: Script) -> list[Problem]:
     """A shot that shows a line while an earlier script line is still to come later."""
     order = {line.id: index for index, line in enumerate(script.lines)}
-    scenes = _scene_of_shots(board)
     sequence = [  # each known line once, with the shot that first shows it, in screen order
         (line_id, shot.id) for shot in board.shots for line_id in shot.line_ids if line_id in order
     ]
@@ -165,7 +182,8 @@ def _out_of_order(board: Storyboard, script: Script) -> list[Problem]:
             message = (
                 f"Shot {shot} shows line {line_id} before {earliest}: follow the script's order."
             )
-            problems.append(Problem(scenes[shot], message))
+            # Fixing the order can move lines between scenes, so the whole board is redone.
+            problems.append(Problem(None, message))
     return problems
 
 
@@ -227,8 +245,7 @@ async def gate(ctx: StageContext, artifact: Storyboard) -> GateResult:
     if not schema.passed:
         return schema
     script = ctx.upstream.require(Script)
-    tolerance = ctx.gate.threshold(DURATION_TOLERANCE)
-    limits = clip_limits(ctx)
+    limits, tolerance = _gate_settings(ctx)
     problems = find_problems(artifact, script, limits, tolerance)
     return GateResult(
         schema_version="1.0",
@@ -247,7 +264,13 @@ async def run(ctx: StageContext, inputs: StoryboardInputs) -> Storyboard:
         board = await _ask(ctx, render_prompt(ctx, inputs))
     else:
         replacement = await _ask(ctx, render_scenes_prompt(ctx, inputs, previous, failing))
-        board = splice(previous, replacement, failing)
+        try:
+            board = splice(previous, replacement, failing)
+        except StageOutputError as error:
+            # The new scenes don't fit around the kept ones: redo the whole storyboard instead.
+            ctx.log.warning("storyboard.splice_failed", error=str(error))
+            failing = ()
+            board = await _ask(ctx, render_prompt(ctx, inputs))
     ctx.log.info(
         "storyboard.written",
         scenes=len(board.scenes),
@@ -281,11 +304,18 @@ async def _ask(ctx: StageContext, prompt: str) -> Storyboard:
 def splice(previous: Storyboard, replacement: Storyboard, scene_ids: Sequence[str]) -> Storyboard:
     """`previous` with each of `scene_ids` swapped for the replacement scene of the same id.
 
-    A scene the model didn't send back stays as it was, so the gate judges it again. A splice
-    that breaks the storyboard (a shot id used twice, narration out of order) raises
-    StageOutputError with the problems.
+    A scene the model didn't send back stays as it was, so the gate judges it again. A new shot
+    whose id another scene already has gets the next free `sh<N>` id (shot ids only matter
+    inside the storyboard). A splice that breaks the narration order raises StageOutputError.
     """
-    new: dict[str, Scene] = {s.id: s for s in replacement.scenes if s.id in scene_ids}
+    kept = (scene for scene in previous.scenes if scene.id not in scene_ids)
+    taken = {shot.id for scene in kept for shot in scene.shots}
+    numbers = (_shot_number(shot.id) for shot in (*previous.shots, *replacement.shots))
+    next_number = max(numbers, default=0) + 1
+    new: dict[str, Scene] = {}
+    for scene in replacement.scenes:
+        if scene.id in scene_ids:
+            new[scene.id], next_number = _renumbered(scene, taken, next_number)
     scenes = tuple(new.get(scene.id, scene) for scene in previous.scenes)
     try:
         return Storyboard(schema_version="1.0", scenes=scenes)
@@ -294,6 +324,28 @@ def splice(previous: Storyboard, replacement: Storyboard, scene_ids: Sequence[st
         raise StageOutputError(
             f"the regenerated scenes don't fit the storyboard: {problems}"
         ) from error
+
+
+def _renumbered(scene: Scene, taken: set[str], next_number: int) -> tuple[Scene, int]:
+    """`scene` with each shot id in `taken` replaced by `sh<next_number>`, counting up.
+
+    Adds the scene's final ids to `taken`, and returns the next free number.
+    """
+    shots = []
+    for shot in scene.shots:
+        fresh = shot
+        if shot.id in taken:
+            fresh = shot.model_copy(update={"id": f"sh{next_number}"})
+            next_number += 1
+        taken.add(fresh.id)
+        shots.append(fresh)
+    return scene.model_copy(update={"shots": tuple(shots)}), next_number
+
+
+def _shot_number(shot_id: str) -> int:
+    """The N of an `sh<N>` shot id, or 0 for any other id."""
+    match = re.fullmatch(r"sh(\d+)", shot_id)
+    return int(match.group(1)) if match else 0
 
 
 def render_prompt(ctx: StageContext, inputs: StoryboardInputs) -> str:

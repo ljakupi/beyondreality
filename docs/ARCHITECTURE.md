@@ -834,6 +834,9 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   3. A failed gate gets **one retry** if the stage's `max_attempts` is 2 or more and the gate didn't escalate.
      The retry's context carries the feedback and the previous artifact. If that also fails, `StageGateError`
      stops the run and nothing is saved.
+     - Running it again makes the same requests, which the response cache answers with the same outputs, so it
+       fails the same way at no cost.
+     - Until M5's fallbacks, start a new production (`--slug`) or change the inputs to move on.
 
   Sessions are short, so no transaction stays open across a provider call. Full retry budgets, fallbacks,
   escalation and `stage_runs` are M5 (#35–#37).
@@ -859,11 +862,15 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - the shots add up to the script's estimated narration length within `duration_tolerance` (15%); the
       narration stage (#25) fits shots to the real audio later
 
-    Each problem names the scene to fix and how. Scores: `line_coverage`, `shots_within_clip_limits`,
-    `duration_ratio`.
+    Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
+    order, which may move lines between scenes) names none. Scores: `line_coverage`,
+    `shots_within_clip_limits`, `duration_ratio`.
   - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v1`) and spliced back
-    by id. A problem of the whole storyboard (its length) rewrites all of it. A splice that breaks the
-    storyboard raises `StageOutputError`.
+    by id.
+    - A problem of the whole storyboard rewrites all of it.
+    - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
+    - If the new scenes still don't fit (the narration out of order), the same attempt rewrites the whole
+      storyboard instead.
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
   13 s), so the offline run passes every gate.
 - **`tests/e2e/test_offline_run.py`** runs `br run --offline` on Postgres with the shipped config, and grows
