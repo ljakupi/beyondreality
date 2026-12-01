@@ -68,7 +68,8 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 - **Providers** implement async submit/poll with `httpx`, are keyed by `request_hash` for the cache, and record
   every call in `provider_calls`. Use `/new-provider`.
 - **Editors** implement `EditorAdapter` (`capabilities`, `build`, `render`) and never reach into stage internals.
-- **Dependency direction:** `cli` → `orchestrator` → `stages` → (`providers`, `media`, `editors`, `contracts`, `db`).
+- **Dependency direction:** `cli` → `orchestrator` → `stages` → (`providers`, `media`, `editors`, `contracts`).
+  Stages never import `db` or `store`: the orchestrator persists what they make.
   `contracts` imports nothing from the app. `providers` never import `stages`. No cycles. `lint-imports` enforces these.
 - Database rows that point at files store the path **and** a SHA-256. Media goes under `library/` (git-ignored).
 - Every schema change ships with an Alembic migration in the same PR, with a working `downgrade()`.

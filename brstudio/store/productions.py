@@ -113,6 +113,7 @@ async def find_or_create_production(
             f"{new.target_minutes:g}; run it with --minutes {existing.target_minutes:g} "
             "or give another --slug"
         )
+    # A production whose idea was deleted (idea_id is SET NULL) has no pillar left to compare.
     idea = await session.get(Idea, existing.idea_id) if existing.idea_id is not None else None
     if idea is not None and idea.pillar != new.pillar:
         raise LibraryError(

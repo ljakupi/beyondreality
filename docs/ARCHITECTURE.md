@@ -23,16 +23,18 @@ These hold for every change. `CLAUDE.md` lists them as red lines, and the review
 ## Dependency rules
 
 ```text
-cli ──▶ orchestrator ──▶ stages ──▶ store ──▶ providers ──▶ (vendor APIs)
-                 │            ├──▶ media, editors
-                 │            └──▶ contracts ◀── (everything may import contracts)
-                 └──▶ db         review, publish, analytics ──▶ db, providers, contracts
+cli ──▶ orchestrator ──▶ stages ─────────────▶ providers ──▶ (vendor APIs)
+              │  │            ├──▶ media, editors     ▲
+              │  │            └──▶ contracts ◀── (everything may import contracts)
+              │  └──▶ store ──────────────────────────┘
+              └──▶ db            review, publish, analytics ──▶ db, providers, contracts
 ```
 
 - `contracts` imports nothing from `brstudio`.
 - `providers`, `media` and `editors` never import `stages` or `orchestrator`.
-- `store` (production folders, artifact and asset records) sits between `stages` and `providers`: it may import
-  `providers` (for `GeneratedMedia` and `LicenceRecorder`), and `providers`, `media` and `editors` never import it
+- `store` (production folders, artifact and asset records) sits below `orchestrator` and above `providers`: it
+  may import `providers` (for `GeneratedMedia` and `LicenceRecorder`), and `providers`, `media` and `editors`
+  never import it
   ([ADR 0018](adr/0018-production-records-folder-number-versioned-artifacts-store-layer.md)).
 - Only `cli` (and the review app's entry point) wires concrete implementations together.
 - Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
@@ -43,7 +45,8 @@ cli ──▶ orchestrator ──▶ stages ──▶ store ──▶ providers 
 - Nothing imports `cli`.
 - `stages` never import `db` or `store` directly: stages make artifacts and the orchestrator persists them.
 
-`make check` enforces these rules with import-linter (`lint-imports`), including indirect imports. The rules are in
+`make check` enforces these rules with import-linter (`lint-imports`), including indirect imports (except the
+stages → `db`/`store` rule, which checks direct imports: a stage's providers reach `db` through the ledger). The rules are in
 `pyproject.toml` under `[tool.importlinter]`. Wildcards (`brstudio.*`) cover packages added later, and the layer
 rule's `stages`, `orchestrator`, `media` and `editors` are optional until those packages exist. `logging`, `errors`,
 `hashing` and `files` (atomic writes) import nothing from `brstudio`. Change the rules there
@@ -814,8 +817,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - golden renders live in `tests/fixtures/prompts/`
   - a change is a new version file, which also changes the request hash
 - **The runner** (`orchestrator/runner.py`) runs `PIPELINE` (`orchestrator/run.py`) in order. For each stage:
-  1. An L0 stage is refused. If the production already has a saved artifact of the stage's kind, it loads it (hash-checked) and passes
-     it on without calling anything ([ADR 0019](adr/0019-br-run-reuses-the-production-and-skips-saved-stages.md)).
+  1. An L0 stage is refused. If the production already has a saved artifact of the stage's kind, it loads
+     it (hash-checked) and passes it on without calling anything ([ADR 0019](adr/0019-br-run-reuses-the-production-and-skips-saved-stages.md)).
   2. Otherwise it runs `inputs → run → gate`. On a pass it saves the artifact through `ArtifactStore` and
      commits. A failed gate raises `StageGateError` with the feedback and saves nothing.
 
