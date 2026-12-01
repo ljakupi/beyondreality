@@ -107,6 +107,15 @@ def safe_relative_path(path: str) -> PurePosixPath:
     return PurePosixPath(path)
 
 
+def subfolder_path(name: str) -> PurePosixPath:
+    """`name` as a path to a file inside one of the production's subfolders, or LibraryError."""
+    relative = safe_relative_path(name)
+    if len(relative.parts) < 2 or relative.parts[0] not in PRODUCTION_SUBFOLDERS:
+        allowed = ", ".join(PRODUCTION_SUBFOLDERS)
+        raise LibraryError(f"{name!r} must be a file inside one of: {allowed}")
+    return relative
+
+
 def link_into(blob: Path, target: Path) -> Path:
     """Give `blob` a readable name at `target`: a hard link, or a copy across disks."""
     if target.exists():

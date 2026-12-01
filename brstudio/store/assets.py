@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from brstudio.db.models import Asset, JsonObject, MediaKind, Production, ProviderName
 from brstudio.errors import LibraryError, LibraryIntegrityError
 from brstudio.hashing import sha256_file
-from brstudio.library import PRODUCTION_SUBFOLDERS, link_into, safe_relative_path
+from brstudio.library import link_into, subfolder_path
 from brstudio.logging import get_logger
 from brstudio.providers.base import GeneratedMedia
 from brstudio.providers.licences import LicenceRecorder
@@ -53,7 +53,7 @@ class AssetStore:
         the same bytes at the same name again returns the existing row, so a resumed stage
         can repeat it. Other bytes already at that name are refused.
         """
-        relative = _asset_path(name)
+        relative = subfolder_path(name)
         existing = await self._session.scalar(
             select(Asset).where(Asset.production_id == production.id, Asset.path == str(relative))
         )
@@ -118,15 +118,6 @@ class AssetStore:
         self._session.add(asset)
         await self._session.flush()
         return asset
-
-
-def _asset_path(name: str) -> PurePosixPath:
-    """`name` as a path inside one of the production's subfolders."""
-    relative = safe_relative_path(name)
-    if len(relative.parts) < 2 or relative.parts[0] not in PRODUCTION_SUBFOLDERS:
-        allowed = ", ".join(PRODUCTION_SUBFOLDERS)
-        raise LibraryError(f"asset {name!r} must be a file inside one of: {allowed}")
-    return relative
 
 
 def _media_kind(media: GeneratedMedia) -> MediaKind:

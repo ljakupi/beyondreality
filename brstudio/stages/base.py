@@ -2,8 +2,8 @@
 
 A stage module exposes `inputs()`, `run()` and `gate()` and binds them in a `StageSpec`. The
 orchestrator runs specs in order and persists what they make; stages themselves never write
-to the database or the library (.claude/rules/stages.md). A stage that makes media returns it
-in a `Made`, for the runner to register with the artifact.
+to the database or the library (.claude/rules/stages.md). A stage that makes media, or files
+derived from it, returns them in a `Made`, for the runner to save with the artifact.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -15,10 +15,11 @@ from structlog.typing import FilteringBoundLogger
 
 from brstudio.config.gates import StageGate
 from brstudio.config.models import ModelRegistry
-from brstudio.contracts.base import Artifact, validation_problems
+from brstudio.contracts.base import Artifact, FileRef, validation_problems
 from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.gate import GateResult
 from brstudio.errors import StageInputError
+from brstudio.hashing import sha256_hex
 from brstudio.logging import get_logger
 from brstudio.providers.base import GeneratedMedia, Providers
 
@@ -67,6 +68,29 @@ class NamedMedia:
 
 
 @dataclass(frozen=True, slots=True)
+class DerivedFile:
+    """A small file a stage computes from what it made, such as an alignment as JSON.
+
+    `name` is library-relative, such as `audio/align-hook-1a2b3c4d.json`. No provider made it,
+    so it has no `assets` row: the artifact names it by `ref`, and the runner writes it into the
+    production folder when it saves that artifact (ADR 0023).
+    """
+
+    name: str
+    data: bytes
+
+    @property
+    def sha256(self) -> str:
+        """The SHA-256 of `data`."""
+        return sha256_hex(self.data)
+
+    @property
+    def ref(self) -> FileRef:
+        """How an artifact refers to this file: its name and hash."""
+        return FileRef(path=self.name, sha256=self.sha256)
+
+
+@dataclass(frozen=True, slots=True)
 class StageContext:
     """Everything one attempt of a stage works with. It holds no database session on purpose.
 
@@ -103,13 +127,14 @@ class StageContext:
 class Made[A: Artifact]:
     """What a stage that makes media returns: its artifact and the files the artifact names.
 
-    The runner registers `media` as assets when it saves the artifact, in one transaction, so
-    the stage itself never writes to the library. Stages that make no media return the bare
-    artifact instead (ADR 0020).
+    The runner registers `media` as assets and writes `files` when it saves the artifact, in one
+    transaction, so the stage itself never writes to the library. Stages that make no files
+    return the bare artifact instead (ADR 0020).
     """
 
     artifact: A
     media: tuple[NamedMedia, ...] = ()
+    files: tuple[DerivedFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +144,7 @@ class Attempt:
     artifact: Artifact
     gate: GateResult
     media: tuple[NamedMedia, ...] = ()
+    files: tuple[DerivedFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +162,8 @@ class StageSpec[I, A: Artifact]:
         made = await self.run(ctx, self.inputs(ctx, ctx.upstream))
         if not isinstance(made, Made):
             made = Made(made)
-        return Attempt(made.artifact, await self.gate(ctx, made.artifact), made.media)
+        verdict = await self.gate(ctx, made.artifact)
+        return Attempt(made.artifact, verdict, made.media, made.files)
 
 
 def schema_gate(artifact: Artifact) -> GateResult:

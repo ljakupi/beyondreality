@@ -2,12 +2,14 @@
 
 import pytest
 
+from brstudio.contracts.base import FileRef
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
 from brstudio.errors import StageInputError
-from brstudio.stages.base import StageContext, StageSpec, Upstream, schema_gate
+from brstudio.hashing import sha256_hex
+from brstudio.stages.base import DerivedFile, StageContext, StageSpec, Upstream, schema_gate
 from tests.stages.conftest import MakeContext
 
 
@@ -77,3 +79,9 @@ async def test_stage_spec_attempt_runs_then_gates_what_the_stage_made(
         load_sample(Script),
         True,
     )
+
+
+def test_derived_file_refers_to_itself_by_name_and_hash() -> None:
+    derived = DerivedFile("audio/align-hook.json", b"{}")
+
+    assert derived.ref == FileRef(path="audio/align-hook.json", sha256=sha256_hex(b"{}"))
