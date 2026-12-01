@@ -101,7 +101,7 @@ class Made[A: Artifact]:
 
     The runner registers `media` as assets when it saves the artifact, in one transaction, so
     the stage itself never writes to the library. Stages that make no media return the bare
-    artifact instead.
+    artifact instead (ADR 0020).
     """
 
     artifact: A
