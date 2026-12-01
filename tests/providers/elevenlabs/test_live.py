@@ -12,7 +12,7 @@ Speech, Forced Alignment, Music and Sound Effects permissions, a paid plan that 
 audio, and Postgres. It speaks in the brand bible's primary voice once one is chosen; while
 that's a placeholder it uses the voice from ElevenLabs' API reference examples. Calls are
 recorded in the run's smoke production (`tests/live_ledger.py`), capped at --budget-usd for
-the whole run, and into `tests/cassettes/elevenlabs/live/`, which the replay tests use.
+the whole run, and into `tests/cassettes/elevenlabs/live/`, which `test_recorded.py` replays.
 """
 
 from decimal import Decimal
@@ -25,11 +25,9 @@ from brstudio.brand.bible import DEFAULT_PATH, load_brand_bible
 from brstudio.config.models import Provider, load_models
 from brstudio.config.secrets import SecretStore
 from brstudio.config.settings import Settings
-from brstudio.providers.base import AlignRequest, SoundRequest, SpeechRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.clock import SystemClock
 from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
-from brstudio.providers.elevenlabs.audio import read_wav_info
 from brstudio.providers.elevenlabs.common import RETRY_POLICY, ElevenLabsConfig
 from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
@@ -37,15 +35,7 @@ from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender
 from tests.live_ledger import LiveLedger
 from tests.providers.cassettes import recording_vcr
-from tests.providers.elevenlabs.smoke import (
-    MUSIC_PROMPT,
-    MUSIC_SECONDS,
-    SFX_PROMPT,
-    SFX_SECONDS,
-    SOUND_CASSETTE,
-    SPEECH_CASSETTE,
-    TEXT,
-)
+from tests.providers.elevenlabs import smoke
 
 pytestmark = pytest.mark.live
 
@@ -57,11 +47,11 @@ RECORD = recording_vcr("elevenlabs", serializer="yaml")
 CLIENT_TIMEOUT = httpx.Timeout(600.0, connect=10.0)
 
 
-def _voice() -> tuple[str, dict[str, float]]:
+def _voice() -> smoke.Voice:
     voice = load_brand_bible(REPO / DEFAULT_PATH).narrator.primary
     if voice.is_placeholder:
-        return DOCS_EXAMPLE_VOICE, {}
-    return voice.voice_id, voice.settings.model_dump()
+        return smoke.Voice(DOCS_EXAMPLE_VOICE, {})
+    return smoke.Voice(voice.voice_id, voice.settings.model_dump())
 
 
 class _Kit:
@@ -86,10 +76,7 @@ async def test_live_elevenlabs_speaks_and_aligns_a_line(
 ) -> None:
     before = await live_ledger.spent()
     kit = _Kit(tmp_path, live_ledger, live_secrets)
-    production = live_ledger.production_id
-    voice_id, voice_settings = _voice()
-
-    with RECORD.use_cassette(SPEECH_CASSETTE):
+    with RECORD.use_cassette(smoke.SPEECH_CASSETTE):
         async with httpx.AsyncClient(timeout=CLIENT_TIMEOUT) as client:
             sender = kit.sender(client)
             speech = ElevenLabsSpeech(
@@ -107,17 +94,11 @@ async def test_live_elevenlabs_speaks_and_aligns_a_line(
                 sender=sender,
                 config=kit.config,
             )
-            media = await speech.synthesize(
-                SpeechRequest("elevenlabs_tts", TEXT, voice_id, voice_settings, production)
-            )
-            aligned = await aligner.align(
-                AlignRequest("elevenlabs_align", media.path, TEXT, production)
+            media, aligned = await smoke.speak_and_align(
+                speech, aligner, _voice(), live_ledger.production_id
             )
 
-    assert media.duration_s is not None
-    assert media.duration_s > 1.0
-    assert [w.text for w in aligned.words] == TEXT.split()
-    assert aligned.words[-1].end_s <= media.duration_s
+    smoke.check_speech(media, aligned)
     assert await live_ledger.spent() - before < SMOKE_CAP_USD
 
 
@@ -126,9 +107,7 @@ async def test_live_elevenlabs_composes_a_music_bed_and_an_effect(
 ) -> None:
     before = await live_ledger.spent()
     kit = _Kit(tmp_path, live_ledger, live_secrets)
-    production = live_ledger.production_id
-
-    with RECORD.use_cassette(SOUND_CASSETTE):
+    with RECORD.use_cassette(smoke.SOUND_CASSETTE):
         async with httpx.AsyncClient(timeout=CLIENT_TIMEOUT) as client:
             sender = kit.sender(client)
             composer = ElevenLabsMusic(
@@ -147,16 +126,7 @@ async def test_live_elevenlabs_composes_a_music_bed_and_an_effect(
                 cache=kit.cache,
                 config=kit.config,
             )
-            music = await composer.compose(
-                SoundRequest("elevenlabs_music", MUSIC_PROMPT, MUSIC_SECONDS, production)
-            )
-            effect = await foley.generate(
-                SoundRequest("elevenlabs_sfx", SFX_PROMPT, SFX_SECONDS, production)
-            )
+            music, effect = await smoke.music_and_effect(composer, foley, live_ledger.production_id)
 
-    for media, seconds in ((music, MUSIC_SECONDS), (effect, SFX_SECONDS)):
-        info = read_wav_info(media.path.read_bytes())
-        assert info.sample_rate_hz == 48_000
-        assert media.duration_s is not None
-        assert media.duration_s >= seconds * 0.8
+    smoke.check_sound(music, effect)
     assert await live_ledger.spent() - before < SMOKE_CAP_USD

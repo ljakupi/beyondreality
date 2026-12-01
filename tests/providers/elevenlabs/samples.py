@@ -1,8 +1,9 @@
 """What the ElevenLabs cassettes were written with, and tiny WAV files for the tests.
 
 The cassettes in tests/cassettes/elevenlabs/ were built from the documented request and
-response shapes (until #21 records real ones): each request is exactly what the adapter sends
-for these inputs, and each response follows ElevenLabs' API reference.
+response shapes: each request is exactly what the adapter sends for these inputs, and each
+response follows ElevenLabs' API reference. Music replays the real recording in `live/`
+(`smoke.py` says what it asked for), because the API's shortest piece is 3 s.
 """
 
 import io
@@ -19,7 +20,6 @@ SPEECH_SETTINGS = {
 }
 SPEECH_SECONDS = 0.1  # the cassette's audio: 0.1 s of 48 kHz silence
 MUSIC_PROMPT = "Slow ambient synth pads, awe and wonder, no drums."
-MUSIC_SECONDS = 0.1  # the cassette asks for 0.1 s (the test registry allows it) to stay small
 SFX_PROMPT = "A deep spacecraft engine rumble."
 SFX_SECONDS = 0.5  # the API's shortest effect
 ALIGN_TEXT = "Saturn's rings are mostly water ice."

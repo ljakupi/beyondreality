@@ -107,6 +107,12 @@ and in this section together.
     length below the minimum (Music, Sound Effects). `missing_permissions` or `insufficient_permissions` fails,
     naming the permission. Only the text-to-speech probe is known to hit the permission check first; for the
     others that's inferred.
+    - Observed with a fully permitted key (2026-12-01): text to speech 404 `voice_not_found`, alignment 400
+      `invalid_audio`, sound effects 400 `invalid_generation_settings` (handler checks), music 422 (schema
+      validation). The music probe therefore proves the permission only if ElevenLabs checks permissions before
+      parsing the body.
+    - A key without the User permission answers `GET /user` with 401, `status: missing_permissions`, inside the
+      newer `type`/`code` envelope.
   - Higgsfield: the free `/estimate` for a 720p Soul still. A 403 means a disabled or expired key, or an empty
     balance.
   - A refused key (401/403) fails with the command that replaces it. No answer, a 429 or a 5xx is a `warn`.
@@ -676,7 +682,12 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     - replaces account fields in JSON bodies (`xi_api_key_preview`, `user_id`, ...) with `FILTERED`
     - strips the query string from any URL to a host other than a vendor's API (signed CDN and storage
       links), in requests and inside JSON bodies, so a replayed request still matches
-    Replay tests run the same smoke steps against them offline (`live_cassette_vcr`).
+    - replaces any image or video body over 64 KB, sent or received, with a tiny stand-in of its kind (a 1x1
+      PNG, a few bytes for a clip). Higgsfield's first recording was 12 MB, its 2.4 MB still stored twice.
+      Audio stays real, because its length is checked against its bytes.
+  - Each vendor's `smoke.py` holds the smoke steps and checks. The live test runs them for real, and
+    `test_recorded.py` replays them offline (`live_cassette_vcr`); Higgsfield's replay reads sizes from a fake
+    FFprobe. The music tests replay the recorded 3 s bed, the API's minimum.
 - **Live tests** read keys through the `live_secrets` fixture, which loads the macOS Keychain backend by name for
   tests marked `live` only, without installing it as keyring's active backend (ADR 0013).
   - `make smoke-live` runs all of them with `--budget-usd 2`. The first live test creates a
@@ -686,6 +697,8 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     run, and pauses it at 90%. Each test also asserts its own share stays under $0.50.
   - The run ends with the ledger summary, and `uv run br cost <slug>` shows it later. Without Postgres, live
     tests fail before spending anything.
+  - The first run (2026-12-01) cost $0.2537 over 10 calls, in about 2.5 minutes. Higgsfield's clip was $0.2142
+    of that.
 - **Licences** (`licences.py`, `LicenceRecorder.capture()`) records provider terms in `licences`, one row per
   (provider, terms URL, version), in the caller's session. Terms that contradict the recorded row on commercial use
   are refused.

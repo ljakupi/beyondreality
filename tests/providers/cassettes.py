@@ -8,12 +8,17 @@ record into `tests/cassettes/<vendor>/live/` (`recording_vcr`) through the same 
 - JSON response bodies lose account fields (`SCRUBBED_FIELDS`), and URLs to anything but a
   vendor's API (signed CDN and storage links) lose their query string. Requests to those hosts
   lose theirs too, so a replayed request still matches the recording.
+- An image or video body over MEDIA_LIMIT, sent or received, becomes a tiny stand-in of its
+  kind (a 1x1 PNG, a few bytes for a clip), so Higgsfield's stills and clips don't put
+  megabytes in git. Replays of them read sizes from a fake FFprobe. Audio stays real: its
+  length is checked against the bytes.
 
 Most vendors' cassettes are JSON. A vendor whose requests or responses carry binary media (audio
 from ElevenLabs) uses YAML, which stores bytes as `!!binary`; JSON can only hold text. Bodies
 are compared as JSON values when both parse as JSON, and byte for byte otherwise (multipart).
 """
 
+import base64
 import json
 import re
 from pathlib import Path
@@ -48,6 +53,12 @@ SCRUBBED_FIELDS = frozenset(
     {"xi_api_key_preview", "user_id", "workspace_id", "email", "first_name", "organization_id"}
 )
 SCRUBBED = "FILTERED"
+MEDIA_LIMIT = 64 * 1024
+# The smallest valid PNG (1x1), standing in for any recorded image.
+STAND_IN_IMAGE = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+STAND_IN_VIDEO = b"brstudio cassette stand-in for a recorded clip"
 _URL = re.compile(r"https://[^\s\"'<>]+")
 
 
@@ -59,8 +70,24 @@ def _without_query(url: str) -> str:
     return urlunsplit(parts._replace(query=""))
 
 
+def stand_in(content_type: str, body: bytes) -> tuple[str, bytes] | None:
+    """A tiny stand-in (content type, bytes) for a large image or video body, else None."""
+    if len(body) <= MEDIA_LIMIT:
+        return None
+    if content_type.startswith("image/"):
+        return "image/png", STAND_IN_IMAGE
+    if content_type.startswith("video/"):
+        return content_type, STAND_IN_VIDEO
+    return None
+
+
 def _scrub_request(request: Request) -> Request:
     request.uri = _without_query(request.uri)
+    body = request.body
+    content_type = str(request.headers.get("content-type", ""))
+    if isinstance(body, bytes) and (small := stand_in(content_type, body)) is not None:
+        request.headers["content-type"], request.body = small
+        request.headers["content-length"] = str(len(small[1]))
     return request
 
 
@@ -81,6 +108,10 @@ def _scrub_response(response: dict[str, Any]) -> dict[str, Any]:
     content_type = " ".join(
         v for k, vs in headers.items() if k.lower() == "content-type" for v in vs
     )
+    if isinstance(body, bytes) and (small := stand_in(content_type, body)) is not None:
+        response["headers"] = {"content-type": [small[0]]}
+        response["body"]["string"] = small[1]
+        return response
     if body and "json" in content_type:
         try:
             data = json.loads(body)

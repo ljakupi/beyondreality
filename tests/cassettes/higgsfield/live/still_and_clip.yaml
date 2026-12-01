@@ -1,0 +1,364 @@
+interactions:
+- request:
+    body: '{"prompt":"A lone observatory on a mountain ridge under a starry sky, editorial
+      photograph.","aspect_ratio":"16:9","resolution":"720p","enhance_prompt":false,"style_id":"3db34ab5-3439-4317-9e03-08dc30852e69","batch_size":1}'
+    headers:
+      content-length:
+      - '223'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+      idempotency-key:
+      - 48baa54b-7c99-4a11-80b0-9db2d2d66f64
+    method: POST
+    uri: https://api.higgsfield.ai/higgsfield-ai/soul/v2/standard
+  response:
+    body:
+      string: '{"status":"queued","request_id":"01a230a3-a2c2-73e6-933b-15cbf3cbda6b","status_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/cancel","expires_after":604800}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-a2c2-73e6-933b-15cbf3cbda6b","status_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-a2c2-73e6-933b-15cbf3cbda6b","status_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-a2c2-73e6-933b-15cbf3cbda6b","status_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status
+  response:
+    body:
+      string: '{"status":"completed","request_id":"01a230a3-a2c2-73e6-933b-15cbf3cbda6b","status_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/cancel","expires_at":"2026-12-08T08:06:15.429078+00:00","images":[{"url":"https://d3u0tzju9qaucj.cloudfront.net/ed35be2d-379d-4ee8-906a-b671e890b76f/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/7e7ca98c-42c1-4b01-8d55-daeae52546e4.png"}]}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - d3u0tzju9qaucj.cloudfront.net
+    method: GET
+    uri: https://d3u0tzju9qaucj.cloudfront.net/ed35be2d-379d-4ee8-906a-b671e890b76f/01a230a3-a2c2-73e6-933b-15cbf3cbda6b/7e7ca98c-42c1-4b01-8d55-daeae52546e4.png
+  response:
+    body:
+      string: !!binary |
+        iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+        awAAAABJRU5ErkJggg==
+    headers:
+      content-type:
+      - image/png
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"content_type":"image/png"}'
+    headers:
+      content-length:
+      - '28'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/files/generate-upload-url
+  response:
+    body:
+      string: '{"public_url":"https://d3snorpfx4xhv8.cloudfront.net/ed35be2d-379d-4ee8-906a-b671e890b76f/86983361-2438-4717-bc4c-c27ac831ec65.png","upload_url":"https://fnf-api-input-prod-20250414194641741400000002.s3.amazonaws.com/ed35be2d-379d-4ee8-906a-b671e890b76f/86983361-2438-4717-bc4c-c27ac831ec65.png","content_type":"image/png","upload_headers":{"Content-Type":"image/png","x-amz-tagging":"retention=temporary"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: !!binary |
+      iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+      awAAAABJRU5ErkJggg==
+    headers:
+      content-length:
+      - '70'
+      content-type:
+      - image/png
+      host:
+      - fnf-api-input-prod-20250414194641741400000002.s3.amazonaws.com
+      x-amz-tagging:
+      - retention=temporary
+    method: PUT
+    uri: https://fnf-api-input-prod-20250414194641741400000002.s3.amazonaws.com/ed35be2d-379d-4ee8-906a-b671e890b76f/86983361-2438-4717-bc4c-c27ac831ec65.png
+  response:
+    body:
+      string: ''
+    headers: {}
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"A slow push-in towards the observatory as the stars wheel overhead.","image_url":"https://d3snorpfx4xhv8.cloudfront.net/ed35be2d-379d-4ee8-906a-b671e890b76f/86983361-2438-4717-bc4c-c27ac831ec65.png","duration":3,"sound":"off","cfg_scale":0.5}'
+    headers:
+      content-length:
+      - '253'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+      idempotency-key:
+      - 5c14a683-dce0-4ce3-bb4b-8e6bafe4a00d
+    method: POST
+    uri: https://api.higgsfield.ai/kling-video/v3.0/std/image-to-video
+  response:
+    body:
+      string: '{"status":"queued","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel","expires_after":604800}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"in_progress","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel"}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - api.higgsfield.ai
+    method: GET
+    uri: https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status
+  response:
+    body:
+      string: '{"status":"completed","request_id":"01a230a3-ef4a-75fc-a975-24bf8cad9d30","status_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/status","cancel_url":"https://api.higgsfield.ai/requests/01a230a3-ef4a-75fc-a975-24bf8cad9d30/cancel","expires_at":"2026-12-08T08:07:56.966415+00:00","video":{"url":"https://d3u0tzju9qaucj.cloudfront.net/ed35be2d-379d-4ee8-906a-b671e890b76f/01a230a3-ef4a-75fc-a975-24bf8cad9d30/3a6f1728-fae2-4f41-a5cc-e93f61da3993.mp4"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: ''
+    headers:
+      host:
+      - d3u0tzju9qaucj.cloudfront.net
+    method: GET
+    uri: https://d3u0tzju9qaucj.cloudfront.net/ed35be2d-379d-4ee8-906a-b671e890b76f/01a230a3-ef4a-75fc-a975-24bf8cad9d30/3a6f1728-fae2-4f41-a5cc-e93f61da3993.mp4
+  response:
+    body:
+      string: !!binary |
+        YnJzdHVkaW8gY2Fzc2V0dGUgc3RhbmQtaW4gZm9yIGEgcmVjb3JkZWQgY2xpcA==
+    headers:
+      content-type:
+      - video/mp4
+    status:
+      code: 200
+      message: OK
+version: 1

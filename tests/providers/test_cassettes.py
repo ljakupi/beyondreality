@@ -15,9 +15,11 @@ from tests.providers.cassettes import (
     FILTERED_QUERY,
     KEPT_RESPONSE_HEADERS,
     SCRUBBED_FIELDS,
+    STAND_IN_IMAGE,
     cassette_vcr,
     live_cassette_vcr,
     recording_vcr,
+    stand_in,
 )
 
 _FILES = sorted([*CASSETTES.rglob("*.json"), *CASSETTES.rglob("*.yaml")])
@@ -209,3 +211,46 @@ def test_live_cassette_holds_no_signed_link(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
 
     assert "Signature=" not in text, _id(path)
+
+
+@pytest.mark.parametrize(
+    ("content_type", "size", "replaced"),
+    [
+        ("image/png", 70_000, True),
+        ("image/jpeg", 70_000, True),
+        ("video/mp4", 70_000, True),
+        ("image/png", 60_000, False),
+        ("audio/wav", 700_000, False),
+        ("application/json", 700_000, False),
+    ],
+)
+def test_stand_in_replaces_only_large_images_and_clips(
+    content_type: str, size: int, replaced: bool
+) -> None:
+    assert (stand_in(content_type, b"x" * size) is not None) is replaced
+
+
+def test_recording_vcr_swaps_a_large_downloaded_image_for_a_tiny_png() -> None:
+    response = {
+        "status": {"code": 200, "message": "OK"},
+        "headers": {"Content-Type": ["image/jpeg"]},
+        "body": {"string": b"\xff\xd8" + b"x" * 100_000},
+    }
+
+    kept = _before_record_response()(response)
+
+    assert (kept["headers"], kept["body"]["string"]) == (
+        {"content-type": ["image/png"]},
+        STAND_IN_IMAGE,
+    )
+
+
+def test_recording_vcr_swaps_a_large_uploaded_image_the_same_way() -> None:
+    before_record = recording_vcr("higgsfield", serializer="yaml").get_merged_config()[
+        "before_record_request"
+    ]
+    request = Request(
+        "PUT", "https://storage.example.com/slot.png", b"x" * 100_000, {"content-type": "image/png"}
+    )
+
+    assert before_record(request).body == STAND_IN_IMAGE
