@@ -19,6 +19,7 @@ from brstudio.db.models import ArtifactRecord, Production
 from brstudio.errors import GatesConfigError, LibraryIntegrityError, StageGateError
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.run import PIPELINE, run_production
+from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import script
 from brstudio.stages.base import StageContext, StageSpec, schema_gate
@@ -190,3 +191,101 @@ async def test_run_production_checks_every_stage_has_a_gate_entry_before_startin
 
     async with sessions() as session:
         assert (await session.scalars(select(Production))).all() == []
+
+
+def _verdict(*, passed: bool, escalate: bool = False) -> GateResult:
+    return GateResult(
+        schema_version="1.0",
+        passed=passed,
+        scores={"length": 1.0 if passed else 0.2},
+        feedback=() if passed else ("Too short: write about 225 words.",),
+        escalate=escalate,
+    )
+
+
+def _recording_stage(
+    seen: list[StageContext], *, passes_on: int | None, escalate: bool = False
+) -> StageSpec[None, Script]:
+    """A script stage that records each attempt's context and passes from `passes_on` on."""
+
+    async def run(ctx: StageContext, inputs: None) -> Script:
+        seen.append(ctx)
+        return load_sample(Script)
+
+    async def gate(ctx: StageContext, artifact: Script) -> GateResult:
+        passed = passes_on is not None and ctx.attempt >= passes_on
+        return _verdict(passed=passed, escalate=escalate and not passed)
+
+    return StageSpec(
+        name="script", output=Script, inputs=lambda ctx, upstream: None, run=run, gate=gate
+    )
+
+
+def _gates(setup: RunSetup, max_attempts: int) -> RunSetup:
+    entry = StageGate(autonomy=Autonomy.L2, max_attempts=max_attempts)
+    return replace(setup, gates=GatesConfig(stages={"script": entry}))
+
+
+async def test_run_production_retries_a_failed_gate_once_with_its_feedback(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    seen: list[StageContext] = []
+    stage = _recording_stage(seen, passes_on=2)
+
+    await run_production(_gates(make_setup(new_fakes()), 3), RINGS, stages=(stage,))
+
+    first, second = seen
+    assert (first.attempt, first.feedback, first.previous) == (1, (), None)
+    assert (second.attempt, second.feedback, second.previous) == (
+        2,
+        ("Too short: write about 225 words.",),
+        load_sample(Script),
+    )
+    assert [row[:2] for row in await _artifact_rows(sessions)] == [("script", 1)]
+
+
+async def test_run_production_stops_after_one_retry_until_m5(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    seen: list[StageContext] = []
+
+    with pytest.raises(StageGateError, match="Too short"):
+        await run_production(
+            _gates(make_setup(new_fakes()), 3),
+            RINGS,
+            stages=(_recording_stage(seen, passes_on=None),),
+        )
+
+    assert [ctx.attempt for ctx in seen] == [1, 2]
+
+
+async def test_run_production_doesnt_retry_a_stage_with_one_attempt(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    seen: list[StageContext] = []
+
+    with pytest.raises(StageGateError):
+        await run_production(
+            _gates(make_setup(new_fakes()), 1),
+            RINGS,
+            stages=(_recording_stage(seen, passes_on=2),),
+        )
+
+    assert len(seen) == 1
+
+
+async def test_run_production_doesnt_retry_a_gate_that_escalates(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    seen: list[StageContext] = []
+
+    with pytest.raises(StageGateError) as caught:
+        await run_production(
+            _gates(make_setup(new_fakes()), 3),
+            RINGS,
+            stages=(_recording_stage(seen, passes_on=2, escalate=True),),
+        )
+
+    assert (len(seen), caught.value.escalate) == (1, True)

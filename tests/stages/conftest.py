@@ -6,11 +6,13 @@ from pathlib import Path
 import pytest
 
 from brstudio.brand.bible import load_brand_bible
-from brstudio.config.gates import Autonomy, StageGate
+from brstudio.config.gates import load_gates
+from brstudio.config.models import load_models
+from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.fakes import FakeProviders, fake_providers
-from brstudio.stages.base import ProductionBrief, StageContext
+from brstudio.stages.base import ProductionBrief, StageContext, Upstream
 
 REPO = Path(__file__).resolve().parents[2]
 RINGS = ProductionBrief(
@@ -32,19 +34,28 @@ def fakes(tmp_path: Path) -> FakeProviders:
 
 @pytest.fixture
 def make_context(fakes: FakeProviders, brand: BrandBible) -> MakeContext:
-    """A context for `stage` at a given attempt, with the last gate's feedback."""
+    """A context for `stage` with its shipped gates.yaml entry, at a given attempt."""
+    gates, registry = load_gates(), load_models()
 
     def make(
-        stage: str = "script", *, attempt: int = 1, feedback: tuple[str, ...] = ()
+        stage: str = "script",
+        *,
+        attempt: int = 1,
+        feedback: tuple[str, ...] = (),
+        upstream: Upstream | None = None,
+        previous: Artifact | None = None,
     ) -> StageContext:
         return StageContext(
             production=RINGS,
             stage=stage,
             providers=fakes.providers(),
             brand=brand,
-            gate=StageGate(autonomy=Autonomy.L2, max_attempts=3),
+            gate=gates.stage(stage),
+            registry=registry,
+            upstream=upstream or Upstream(),
             attempt=attempt,
             feedback=feedback,
+            previous=previous,
         )
 
     return make

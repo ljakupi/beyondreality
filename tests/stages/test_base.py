@@ -70,7 +70,7 @@ async def test_stage_spec_attempt_runs_then_gates_what_the_stage_made(
         gate=gate,
     )
 
-    attempt = await spec.attempt(make_context(), Upstream())
+    attempt = await spec.attempt(make_context())
 
     assert (seen, attempt.artifact, attempt.gate.passed) == (
         ["What if Earth had rings"],
