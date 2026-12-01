@@ -16,9 +16,9 @@ from brstudio.contracts.base import (
     TIME_TOLERANCE_S,
     Artifact,
     ContractModel,
+    FileRef,
     ItemId,
     NonBlank,
-    RelativePath,
     Seconds,
     Sha256,
     Slug,
@@ -29,13 +29,6 @@ from brstudio.contracts.base import (
 from brstudio.contracts.brand import LutPath
 from brstudio.contracts.packaging import ChapterMarker
 from brstudio.contracts.storyboard import CameraMove
-
-
-class FileRef(ContractModel):
-    """A file in the production's library, with the hash it must still have."""
-
-    path: RelativePath = Field(description="The file, relative to the production's library folder.")
-    sha256: Sha256 = Field(description="The file's SHA-256 when the plan was compiled.")
 
 
 class Production(ContractModel):

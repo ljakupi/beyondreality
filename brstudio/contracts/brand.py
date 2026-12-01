@@ -34,6 +34,10 @@ class Pillar(StrEnum):
     HISTORY = "history"
 
 
+# The speaking rates an ElevenLabs voice takes. The narration stage keeps a corrected speed inside.
+MIN_SPEED, MAX_SPEED = 0.7, 1.2
+
+
 class VoiceSettings(ContractModel):
     """ElevenLabs voice settings, pinned so every chapter sounds the same."""
 
@@ -41,7 +45,9 @@ class VoiceSettings(ContractModel):
     similarity_boost: UnitInterval = Field(description="How closely to match the voice.")
     style: UnitInterval = Field(description="Style exaggeration; 0 keeps the read neutral.")
     use_speaker_boost: bool = Field(description="Boost similarity to the original speaker.")
-    speed: float = Field(ge=0.7, le=1.2, description="Speaking rate; 1.0 is the voice's default.")
+    speed: float = Field(
+        ge=MIN_SPEED, le=MAX_SPEED, description="Speaking rate; 1.0 is the voice's default."
+    )
 
 
 class Voice(ContractModel):

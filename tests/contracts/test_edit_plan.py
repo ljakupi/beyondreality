@@ -4,13 +4,12 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from brstudio.contracts.base import schema_version_of
+from brstudio.contracts.base import FileRef, schema_version_of
 from brstudio.contracts.edit_plan import (
     BrandLook,
     Captions,
     EditPlan,
     Export,
-    FileRef,
     LutFile,
     MusicClip,
     NarrationClip,

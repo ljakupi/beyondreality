@@ -72,9 +72,18 @@ class AudioCall:
 
 
 def speech_call(
-    *, text: str, voice_id: str, settings: Mapping[str, float], model_id: str
+    *,
+    text: str,
+    voice_id: str,
+    settings: Mapping[str, float],
+    model_id: str,
+    seed: int | None = None,
 ) -> AudioCall:
-    """The request for `text` in `voice_id`. Raises UnusableInputError for a bad voice."""
+    """The request for `text` in `voice_id`. Raises UnusableInputError for a bad voice.
+
+    A `seed` asks for another take of the same text (the API samples deterministically for a
+    given seed, best effort); None leaves it out, so the request is the voice's first take.
+    """
     if voice_id.startswith(PLACEHOLDER_PREFIX):
         raise UnusableInputError(
             f"voice {voice_id!r} is a placeholder: choose an ElevenLabs voice in "
@@ -88,6 +97,8 @@ def speech_call(
     body: Body = {"text": text, "model_id": model_id}
     if settings:
         body["voice_settings"] = dict(sorted(settings.items()))
+    if seed is not None:
+        body["seed"] = seed
     return AudioCall(f"/text-to-speech/{voice_id}", {"output_format": OUTPUT_FORMAT}, body)
 
 

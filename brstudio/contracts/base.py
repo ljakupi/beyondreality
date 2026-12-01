@@ -124,6 +124,13 @@ class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
+class FileRef(ContractModel):
+    """A file in the production's library, with the hash it must still have."""
+
+    path: RelativePath = Field(description="The file, relative to the production's library folder.")
+    sha256: Sha256 = Field(description="The file's SHA-256 when it was recorded.")
+
+
 class Artifact(ContractModel):
     """A typed, versioned stage output that is never mutated after it's built.
 

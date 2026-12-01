@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0",
+  "voice_id": "placeholder-primary",
+  "tracks": [
+    {
+      "id": "hook",
+      "audio": {
+        "path": "audio/narration-hook-1a2b3c4d.wav",
+        "sha256": "1a2b3c4d11111111111111111111111111111111111111111111111111111111"
+      },
+      "at_s": 0.0,
+      "peak_dbfs": -6.2,
+      "speed": 1.0,
+      "seed": null,
+      "alignment_loss": 0.12,
+      "alignment": {
+        "schema_version": "1.0",
+        "duration_s": 1.0,
+        "words": [
+          {
+            "text": "Look",
+            "start_s": 0.1,
+            "end_s": 0.4,
+            "line_id": "h1"
+          },
+          {
+            "text": "up.",
+            "start_s": 0.4,
+            "end_s": 0.7,
+            "line_id": "h1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ch1",
+      "audio": {
+        "path": "audio/narration-ch1-5e6f7a8b.wav",
+        "sha256": "5e6f7a8b22222222222222222222222222222222222222222222222222222222"
+      },
+      "at_s": 1.5,
+      "peak_dbfs": -5.8,
+      "speed": 1.0,
+      "seed": null,
+      "alignment_loss": 0.09,
+      "alignment": {
+        "schema_version": "1.0",
+        "duration_s": 2.0,
+        "words": [
+          {
+            "text": "Saturn's",
+            "start_s": 0.1,
+            "end_s": 0.5,
+            "line_id": "ch1-l1"
+          },
+          {
+            "text": "rings",
+            "start_s": 0.5,
+            "end_s": 0.9,
+            "line_id": "ch1-l1"
+          },
+          {
+            "text": "shine.",
+            "start_s": 1.0,
+            "end_s": 1.8,
+            "line_id": "ch1-l1"
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "id": "sh1",
+      "at_s": 0.0,
+      "duration_s": 1.1
+    },
+    {
+      "id": "sh2",
+      "at_s": 1.1,
+      "duration_s": 1.2
+    },
+    {
+      "id": "sh3",
+      "at_s": 2.3,
+      "duration_s": 0.7
+    }
+  ]
+}

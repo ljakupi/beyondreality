@@ -10,6 +10,7 @@ from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.edit_plan import EditPlan
 from brstudio.contracts.fact_check import FactCheckReport
 from brstudio.contracts.gate import GateResult
+from brstudio.contracts.narration import Narration
 from brstudio.contracts.packaging import Packaging
 from brstudio.contracts.qc import QCReport
 from brstudio.contracts.research import Dossier
@@ -25,6 +26,7 @@ _MODELS: tuple[type[Artifact], ...] = (
     EditPlan,
     FactCheckReport,
     GateResult,
+    Narration,
     Packaging,
     QCReport,
     Script,

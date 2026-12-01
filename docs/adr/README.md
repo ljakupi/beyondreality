@@ -23,3 +23,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0017](0017-doctor-auth-outside-the-pipeline-and-smoke-runs-in-the-dev-ledger.md) | Doctor auth checks skip the call pipeline; live smoke runs record in the dev ledger | Accepted |
 | [0018](0018-production-records-folder-number-versioned-artifacts-store-layer.md) | Production records: the folder number on the row, versioned artifact files, a store layer | Accepted |
 | [0019](0019-br-run-reuses-the-production-and-skips-saved-stages.md) | `br run` reuses a production by slug and skips stages whose artifact is saved | Accepted |
+| [0020](0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md) | Stages hand media to the runner in `Made`; the narration artifact holds the fitted shots | Accepted |

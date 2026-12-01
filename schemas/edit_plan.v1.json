@@ -185,7 +185,7 @@
           "type": "string"
         },
         "sha256": {
-          "description": "The file's SHA-256 when the plan was compiled.",
+          "description": "The file's SHA-256 when it was recorded.",
           "pattern": "^[0-9a-f]{64}$",
           "title": "Sha256",
           "type": "string"

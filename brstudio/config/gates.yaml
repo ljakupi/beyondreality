@@ -23,3 +23,19 @@ stages:
       # How far the shots' total may be from the script's estimated narration length, as a
       # fraction (0.15 = within 15%). The narration stage (#25) later fits shots to the real audio.
       duration_tolerance: 0.15
+
+  # Stage 7. Gate v0 is deterministic: the schema, no clipping, and the narration's length against
+  # the storyboard's. The aligner's loss is recorded as a score but not gated until real runs show
+  # what a good loss is.
+  narration:
+    autonomy: L3
+    # One retry re-synthesizes what failed: every track at a corrected speed when the length is
+    # off, a clipped track as another take (the runner retries once until M5, #37).
+    max_attempts: 2
+    thresholds:
+      # How far below full scale (0 dBFS) every track's sample peak must stay, in dB. A peak closer
+      # than this counts as clipping. True peak (oversampled) can read higher; the loudness and QC
+      # checks measure that later.
+      min_headroom_db: 1.0
+      # How far the narration's length may be from the storyboard's, as a fraction (0.05 = 5%).
+      duration_tolerance: 0.05

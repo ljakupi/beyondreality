@@ -40,6 +40,8 @@ cli ──▶ orchestrator ──▶ stages ────────────
 - Read-only reporting commands (such as `br cost`) may read `db` and the cost ledger directly; anything that runs
   stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
+- `media` holds deterministic measurements our own code takes of files (`media/audio.py`: `peak_dbfs`). It sits in
+  the layer with `providers` and `editors`, and imports neither.
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
   The checks themselves may read `config`, `db` and `media`.
 - Nothing imports `cli`.
@@ -206,6 +208,16 @@ and in this section together.
       `TIME_TOLERANCE_S`, since the audio's duration is measured separately). A line's words are consecutive.
     - Provider adapters tidy raw alignments to meet these rules.
     - `line_spans` maps each line to its (start, end).
+  - `narration.py`: `Narration` 1.0 (stage 7) holds the `voice_id`, the `tracks` and the fitted `shots`.
+    - A track is one spoken part (`hook`, or a chapter id): its `audio` (a `FileRef`, path and SHA-256), `at_s`,
+      `peak_dbfs`, the take's `speed` and `seed`, the aligner's `alignment_loss`, and its own `Alignment` (word
+      times from the track's start). Its length is its alignment's `duration_s`.
+    - Tracks run back to back from 0 s, and each script line is spoken in one track only.
+    - `shots` (id, `at_s`, `duration_s`) are the storyboard's shots retimed to the audio: back to back from 0 s
+      to the narration's end. The storyboard stays the plan
+      ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md)).
+    - `combined_alignment()` puts every word on the narration's one timeline, for captions.
+    - `FileRef` lives in `contracts/base.py`, shared with the edit plan.
   - `asset.py`: `AssetRef` 1.0 records one media file. It holds `media` (a `MediaKind`: image, video or audio; it
     isn't called `kind`, because `kind` is the artifact's registry key), a library-relative `path`, `sha256`,
     `duration_s`, `resolution` {width, height}, `fps`, `provider` and `model`.
@@ -755,7 +767,7 @@ The filesystem mirrors this layout ([ADR 0012](adr/0012-numbered-library-folders
   - `save()` locks the production row, takes the next version of that kind, writes the file atomically and records
     its SHA-256.
   - Each kind has one subfolder (`ARTIFACT_FOLDERS`): dossier and fact check in `research`, script in `script`,
-    storyboard in `storyboard`, alignment and sound plan in `audio`, edit plan in `edit`, QC report in `renders`, packaging in `publish`.
+    storyboard in `storyboard`, alignment, narration and sound plan in `audio`, edit plan in `edit`, QC report in `renders`, packaging in `publish`.
     Gate results, asset refs and the brand bible aren't production artifacts, so they're refused.
   - `load_latest(production, Model)` re-hashes the newest file before validating it. A missing file, a hash
     mismatch, or a file the model no longer accepts raises `LibraryIntegrityError`.
@@ -830,7 +842,10 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   1. An L0 stage is refused. If the production already has a saved artifact of the stage's kind, it loads
      it (hash-checked) and passes it on without calling anything ([ADR 0019](adr/0019-br-run-reuses-the-production-and-skips-saved-stages.md)).
   2. Otherwise it runs `inputs → run → gate`. On a pass it saves the artifact through `ArtifactStore` and
-     commits.
+     commits. A stage that makes media returns `Made(artifact, media)`: each `NamedMedia` (library name,
+     `GeneratedMedia`, model key) is registered through `AssetStore` in the same transaction, with its licence
+     and maker (none for a fake's media). A failed gate registers nothing
+     ([ADR 0020](adr/0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md)).
   3. A failed gate gets **one retry** if the stage's `max_attempts` is 2 or more and the gate didn't escalate.
      The retry's context carries the feedback and the previous artifact. If that also fails, `StageGateError`
      stops the run and nothing is saved.
@@ -871,8 +886,33 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
     - If the new scenes still don't fit (the narration out of order), the same attempt rewrites the whole
       storyboard instead.
+- **Narration v0** (`stages/narration.py`, `stages/retime.py`), no prompt:
+  - speaks the hook and each chapter as one track, one after another, in the brand's primary voice
+    (`elevenlabs_tts`, the voice's settings), then aligns it (`elevenlabs_align`)
+  - `assign_lines` gives each aligned word its script line by finding the words in the lines' text in order
+    (ignoring case), so the aligner's word splitting doesn't matter
+  - measures each track's peak (`media/audio.py`: `peak_dbfs` reads PCM WAV samples with the standard library)
+  - the media go to the runner in a `Made`, named `audio/narration-<part>-<sha8>.wav`
+  - **retime** (pure): a piecewise-linear warp of the storyboard's planned timeline onto the real one. Each shot
+    that starts a new line is pinned to when that line is first heard; shots between two pins share the time in
+    their planned proportions; the first shot starts at 0 s and the last ends with the narration. A pin that
+    would run backwards (a line heard out of order) is dropped.
+  - **gate:** `find_problems` checks, deterministically:
+    - no track clips: every sample peak stays `min_headroom_db` (1 dB) below full scale (true peak, which
+      can read higher, is left to the loudness and QC checks)
+    - the narration's length is within `duration_tolerance` (5%) of the storyboard's
+    - the fitted shots are the storyboard's, in order
+
+    Scores: `headroom_db`, `duration_ratio`, and `alignment_loss` (the worst track's; recorded, not gated until
+    real runs show what a good loss is).
+  - **retry** (L3, `max_attempts: 2`), from the previous attempt's narration: a length off the storyboard
+    re-synthesizes every track at its speed × (narration ÷ storyboard), within the voice's 0.7–1.2; a clipped
+    track is taken again with the attempt number as its `seed` (`SpeechRequest.seed`, sent to ElevenLabs only
+    when set). Unchanged takes repeat their request, so the cache answers them.
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
-  13 s), so the offline run passes every gate.
+  13 s). The offline run passes every gate; narration on its retry, since the fake voice reads the 27 words in
+  10.8 s at speed 1.0 and in 13.0 s at the corrected 0.831 (the fake honours `speed`), which exercises the retry
+  path end to end.
 - **`tests/e2e/test_offline_run.py`** runs `br run --offline` on Postgres with the shipped config, and grows
   with each stage M3 adds.
 

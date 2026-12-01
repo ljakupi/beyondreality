@@ -281,7 +281,7 @@ class ProviderUnavailableError(BrStudioError):
 
 
 class MediaProbeError(BrStudioError):
-    """FFprobe couldn't read a media file (it failed, or found no usable size or length)."""
+    """A media file couldn't be read or measured (by FFprobe, or by our own WAV reader)."""
 
 
 class MediaToolMissingError(MediaProbeError):
