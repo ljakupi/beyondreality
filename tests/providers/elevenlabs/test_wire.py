@@ -35,6 +35,18 @@ def test_elevenlabs_speech_call_leaves_out_voice_settings_when_none_are_given() 
     assert "voice_settings" not in call.body
 
 
+def test_elevenlabs_speech_call_sends_a_seed_for_another_take() -> None:
+    call = speech_call(text="Ice.", voice_id=VOICE_ID, settings={}, model_id=MODEL, seed=2)
+
+    assert call.body == {"text": "Ice.", "model_id": MODEL, "seed": 2}
+
+
+def test_elevenlabs_speech_call_leaves_out_the_seed_when_none_is_given() -> None:
+    call = speech_call(text="Ice.", voice_id=VOICE_ID, settings={}, model_id=MODEL)
+
+    assert "seed" not in call.body
+
+
 def test_elevenlabs_speech_call_params_cover_voice_format_and_body() -> None:
     call = speech_call(text="Ice.", voice_id=VOICE_ID, settings=SPEECH_SETTINGS, model_id=MODEL)
 

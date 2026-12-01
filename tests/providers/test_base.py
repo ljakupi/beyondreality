@@ -69,6 +69,8 @@ async def test_critic_protocol_grades_into_the_requested_schema() -> None:
     [
         (lambda: TextRequest("m", ()), "at least one message"),
         (lambda: SpeechRequest("m", "  ", voice_id="v"), "text to speak"),
+        (lambda: SpeechRequest("m", "Ice.", voice_id="v", seed=-1), "seed"),
+        (lambda: SpeechRequest("m", "Ice.", voice_id="v", seed=2**32), "seed"),
         (lambda: SoundRequest("m", "rain", duration_s=0), "positive duration"),
         (lambda: ImageRequest("m", "rings", width=0, height=1080), "positive size"),
         (lambda: VideoRequest("m", "rings", duration_s=-1, keyframe=Path("k.png")), "duration"),

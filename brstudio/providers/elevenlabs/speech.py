@@ -54,6 +54,7 @@ class ElevenLabsSpeech:
             voice_id=request.voice_id,
             settings=request.settings,
             model_id=spec.model_id,
+            seed=request.seed,
         )
         pipeline_call = CallSpec(
             provider=PROVIDER,

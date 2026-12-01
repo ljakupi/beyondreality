@@ -20,6 +20,8 @@ from brstudio.providers.licences import LicenceTerms
 
 type Role = Literal["system", "user", "assistant"]
 
+MAX_SEED = 2**32 - 1  # the largest seed a speech take takes
+
 
 def _require(condition: bool, problem: str) -> None:
     if not condition:
@@ -118,16 +120,18 @@ class GeneratedMedia:
 
 @dataclass(frozen=True, slots=True)
 class SpeechRequest:
-    """Narration to speak, in a brand-bible voice."""
+    """Narration to speak, in a brand-bible voice. A `seed` asks for another take."""
 
     model_key: str
     text: str
     voice_id: str
     settings: Mapping[str, float] = field(default_factory=dict)
     production_id: int | None = None
+    seed: int | None = None
 
     def __post_init__(self) -> None:
         _require(bool(self.text.strip()), "speech needs text to speak")
+        _require(self.seed is None or 0 <= self.seed <= MAX_SEED, "a seed is 0 to 2**32 - 1")
 
 
 @dataclass(frozen=True, slots=True)
