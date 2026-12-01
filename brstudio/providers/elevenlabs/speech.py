@@ -15,7 +15,7 @@ from brstudio.providers.calls import CallSpec
 from brstudio.providers.elevenlabs.common import PROVIDER, ElevenLabsConfig
 from brstudio.providers.elevenlabs.costs import speech_usd
 from brstudio.providers.elevenlabs.media import AudioRunner, wav_reply
-from brstudio.providers.elevenlabs.wire import SAMPLE_RATE_HZ, speech_call
+from brstudio.providers.elevenlabs.wire import SAMPLE_RATE_HZ, AudioCall, speech_call
 from brstudio.providers.offline import require_online
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender
@@ -42,27 +42,39 @@ class ElevenLabsSpeech:
 
     async def synthesize(self, request: SpeechRequest) -> GeneratedMedia:
         """The narration as a 48 kHz WAV file in the blob cache, with the terms it's under."""
-        spec = self._config.model(request.model_key, PriceUnit.KCHAR)
-        limit = spec.limits.max_chars
-        if limit is not None and len(request.text) > limit:
-            raise UnusableInputError(
-                f"{len(request.text)} characters, but {request.model_key!r} speaks at most "
-                f"{limit} in one request; split the narration"
-            )
-        call = speech_call(
-            text=request.text,
-            voice_id=request.voice_id,
-            settings=request.settings,
-            model_id=spec.model_id,
-            seed=request.seed,
-        )
-        pipeline_call = CallSpec(
-            provider=PROVIDER,
-            model=spec.model_id,
-            params=call.params(),
-            estimate_usd=speech_usd(spec, request.text),
-            production_id=request.production_id,
-        )
+        call, pipeline_call = _plan(self._config, request)
         return await self._runner.run(
             call, pipeline_call, wav_reply(SAMPLE_RATE_HZ), self._config.speech_terms
         )
+
+
+def estimate_cost(config: ElevenLabsConfig, request: SpeechRequest) -> CallSpec:
+    """The call ElevenLabsSpeech would make for `request`, with its estimate. Pure: no key, no
+    network (a dry run prices with it)."""
+    return _plan(config, request)[1]
+
+
+def _plan(config: ElevenLabsConfig, request: SpeechRequest) -> tuple[AudioCall, CallSpec]:
+    """The request to send and the pipeline's call for it, once the text is known to fit."""
+    spec = config.model(request.model_key, PriceUnit.KCHAR)
+    limit = spec.limits.max_chars
+    if limit is not None and len(request.text) > limit:
+        raise UnusableInputError(
+            f"{len(request.text)} characters, but {request.model_key!r} speaks at most "
+            f"{limit} in one request; split the narration"
+        )
+    call = speech_call(
+        text=request.text,
+        voice_id=request.voice_id,
+        settings=request.settings,
+        model_id=spec.model_id,
+        seed=request.seed,
+    )
+    pipeline_call = CallSpec(
+        provider=PROVIDER,
+        model=spec.model_id,
+        params=call.params(),
+        estimate_usd=speech_usd(spec, request.text),
+        production_id=request.production_id,
+    )
+    return call, pipeline_call

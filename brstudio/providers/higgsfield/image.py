@@ -87,20 +87,9 @@ class HiggsfieldImage:
 
     async def generate(self, request: ImageRequest) -> GeneratedMedia:
         """A still in the shape asked for, from the cache or from Higgsfield."""
-        spec = self._config.model(request.model_key, PriceUnit.IMAGE)
-        require_prompt(request.model_key, spec, request.prompt)
-        body = image_body(
-            prompt=request.prompt, width=request.width, height=request.height, seed=request.seed
-        )
+        body, call = _plan(self._config, request)
         auth = authorization(self._secrets.require(SecretName.HIGGSFIELD))
-        call = CallSpec(
-            provider=PROVIDER,
-            model=spec.model_id,
-            params={"endpoint": spec.model_id, "body": body},
-            estimate_usd=image_usd(spec),
-            production_id=request.production_id,
-        )
-        job = _ImageJob(self._client, auth, spec.model_id, body)
+        job = _ImageJob(self._client, auth, call.model, body)
         result = await self._pipeline.run_job(call, job, poll_policy=self._config.image_poll)
         cached = parse_cached(CachedImage, result.response, result.receipt)
         path = cached_media_path(self._cache, cached.sha256, result.receipt)
@@ -112,3 +101,26 @@ class HiggsfieldImage:
             width=cached.width,
             height=cached.height,
         )
+
+
+def estimate_cost(config: HiggsfieldConfig, request: ImageRequest) -> CallSpec:
+    """The call HiggsfieldImage would make for `request`, with its estimate. Pure: no key, no
+    network (a dry run prices with it)."""
+    return _plan(config, request)[1]
+
+
+def _plan(config: HiggsfieldConfig, request: ImageRequest) -> tuple[Body, CallSpec]:
+    """The body to submit and the pipeline's call for it, once the prompt is known to fit."""
+    spec = config.model(request.model_key, PriceUnit.IMAGE)
+    require_prompt(request.model_key, spec, request.prompt)
+    body = image_body(
+        prompt=request.prompt, width=request.width, height=request.height, seed=request.seed
+    )
+    call = CallSpec(
+        provider=PROVIDER,
+        model=spec.model_id,
+        params={"endpoint": spec.model_id, "body": body},
+        estimate_usd=image_usd(spec),
+        production_id=request.production_id,
+    )
+    return body, call

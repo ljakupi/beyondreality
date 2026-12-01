@@ -133,23 +133,17 @@ class HiggsfieldVideo:
 
     async def generate(self, request: VideoRequest) -> GeneratedMedia:
         """A clip of at least `request.duration_s` from its keyframe, cached or from Higgsfield."""
-        spec = self._config.model(request.model_key, PriceUnit.VIDEO_SECOND)
-        require_prompt(request.model_key, spec, request.prompt)
-        seconds = whole_seconds(request.duration_s)
-        require_clip_length(request.model_key, spec, seconds)
-        if request.keyframe is None:
-            raise UnusableInputError("a Higgsfield clip animates a keyframe; the request has none")
-        keyframe = load_keyframe(request.keyframe)
+        planned = _plan(self._config, request)
         auth = authorization(self._secrets.require(SecretName.HIGGSFIELD))
-        call = CallSpec(
-            provider=PROVIDER,
-            model=spec.model_id,
-            params=video_params(endpoint=spec.model_id, prompt=request.prompt, duration_s=seconds),
-            estimate_usd=video_usd(spec, seconds),
-            production_id=request.production_id,
-            inputs={KEYFRAME_ROLE: keyframe.sha256},
+        job = _VideoJob(
+            self._client,
+            auth,
+            planned.call.model,
+            request.prompt,
+            planned.seconds,
+            planned.keyframe,
         )
-        job = _VideoJob(self._client, auth, spec.model_id, request.prompt, seconds, keyframe)
+        call = planned.call
         result = await self._pipeline.run_job(call, job, poll_policy=self._config.video_poll)
         cached = parse_cached(CachedVideo, result.response, result.receipt)
         path = cached_media_path(self._cache, cached.sha256, result.receipt)
@@ -162,3 +156,39 @@ class HiggsfieldVideo:
             width=cached.width,
             height=cached.height,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class _Planned:
+    """A clip as it will be asked for: its whole seconds, its keyframe and the pipeline's call."""
+
+    seconds: int
+    keyframe: Keyframe
+    call: CallSpec
+
+
+def estimate_cost(config: HiggsfieldConfig, request: VideoRequest) -> CallSpec:
+    """The call HiggsfieldVideo would make for `request`, with its estimate. It reads the
+    keyframe (its hash is an input) but needs no key and no network (a dry run prices with
+    it)."""
+    return _plan(config, request).call
+
+
+def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
+    """The clip's length, keyframe and call, once the inputs are known to fit the model."""
+    spec = config.model(request.model_key, PriceUnit.VIDEO_SECOND)
+    require_prompt(request.model_key, spec, request.prompt)
+    seconds = whole_seconds(request.duration_s)
+    require_clip_length(request.model_key, spec, seconds)
+    if request.keyframe is None:
+        raise UnusableInputError("a Higgsfield clip animates a keyframe; the request has none")
+    keyframe = load_keyframe(request.keyframe)
+    call = CallSpec(
+        provider=PROVIDER,
+        model=spec.model_id,
+        params=video_params(endpoint=spec.model_id, prompt=request.prompt, duration_s=seconds),
+        estimate_usd=video_usd(spec, seconds),
+        production_id=request.production_id,
+        inputs={KEYFRAME_ROLE: keyframe.sha256},
+    )
+    return _Planned(seconds, keyframe, call)

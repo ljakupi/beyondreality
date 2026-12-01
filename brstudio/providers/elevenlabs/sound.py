@@ -79,14 +79,11 @@ class ElevenLabsMusic:
 
     async def compose(self, request: SoundRequest) -> GeneratedMedia:
         """An instrumental bed of about `request.duration_s`, as 48 kHz WAV in the blob cache."""
-        spec = _checked(self._config, request)
-        length_ms = round(request.duration_s * _MS_PER_S)
-        call = music_call(prompt=request.prompt, length_ms=length_ms, model_id=spec.model_id)
-        seconds = length_ms / _MS_PER_S
+        call, pipeline_call = _music_plan(self._config, request)
         return await self._runner.run(
             call,
-            _pipeline_call(spec, call, request, seconds),
-            pcm_reply(SAMPLE_RATE_HZ, seconds),
+            pipeline_call,
+            pcm_reply(SAMPLE_RATE_HZ, _music_seconds(request)),
             self._config.music_terms,
             timeout_s=self._config.music_timeout_s,
         )
@@ -113,12 +110,41 @@ class ElevenLabsSfx:
 
     async def generate(self, request: SoundRequest) -> GeneratedMedia:
         """An effect `request.duration_s` long, as 48 kHz WAV in the blob cache."""
-        spec = _checked(self._config, request)
-        seconds = round(request.duration_s, 3)
-        call = sfx_call(prompt=request.prompt, duration_s=seconds, model_id=spec.model_id)
+        call, pipeline_call = _sfx_plan(self._config, request)
         return await self._runner.run(
             call,
-            _pipeline_call(spec, call, request, seconds),
+            pipeline_call,
             wav_reply(SAMPLE_RATE_HZ),
             self._config.sfx_terms,
         )
+
+
+def estimate_music_cost(config: ElevenLabsConfig, request: SoundRequest) -> CallSpec:
+    """The call ElevenLabsMusic would make for `request`, with its estimate. Pure: no key, no
+    network (a dry run prices with it)."""
+    return _music_plan(config, request)[1]
+
+
+def estimate_sfx_cost(config: ElevenLabsConfig, request: SoundRequest) -> CallSpec:
+    """The call ElevenLabsSfx would make for `request`, with its estimate. Pure: no key, no
+    network (a dry run prices with it)."""
+    return _sfx_plan(config, request)[1]
+
+
+def _music_seconds(request: SoundRequest) -> float:
+    """The length a bed is asked for: whole milliseconds, as the Music API takes it."""
+    return round(request.duration_s * _MS_PER_S) / _MS_PER_S
+
+
+def _music_plan(config: ElevenLabsConfig, request: SoundRequest) -> tuple[AudioCall, CallSpec]:
+    spec = _checked(config, request)
+    length_ms = round(request.duration_s * _MS_PER_S)
+    call = music_call(prompt=request.prompt, length_ms=length_ms, model_id=spec.model_id)
+    return call, _pipeline_call(spec, call, request, _music_seconds(request))
+
+
+def _sfx_plan(config: ElevenLabsConfig, request: SoundRequest) -> tuple[AudioCall, CallSpec]:
+    spec = _checked(config, request)
+    seconds = round(request.duration_s, 3)
+    call = sfx_call(prompt=request.prompt, duration_s=seconds, model_id=spec.model_id)
+    return call, _pipeline_call(spec, call, request, seconds)
