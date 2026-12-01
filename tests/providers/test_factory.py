@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from brstudio.config.models import ModelRegistry
+from brstudio.config.models import ModelRegistry, Provider
 from brstudio.config.secrets import SecretStore
 from brstudio.config.settings import Settings
 from brstudio.errors import OfflineModeError, ProviderUnavailableError
@@ -260,3 +260,20 @@ def test_build_providers_online_builds_the_real_adapters(tmp_path: Path) -> None
 
 def _services_cache(tmp_path: Path) -> ResponseCache:
     return ResponseCache(tmp_path / "_cache")
+
+
+@pytest.mark.parametrize(
+    ("provider", "resends"),
+    [
+        (Provider.OPENAI, True),
+        (Provider.ANTHROPIC, True),
+        (Provider.ELEVENLABS, False),
+        (Provider.HIGGSFIELD, True),
+    ],
+)
+def test_provider_context_never_resends_an_unanswered_elevenlabs_request(
+    tmp_path: Path, provider: Provider, resends: bool
+) -> None:
+    sender = _context(tmp_path, offline=False).sender(provider)
+
+    assert sender.policy.resend_unanswered is resends

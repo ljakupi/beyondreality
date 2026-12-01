@@ -325,3 +325,16 @@ async def test_elevenlabs_generate_sfx_refuses_unusable_audio_without_caching_it
 
     assert harness.only_row().status is ProviderCallStatus.FAILED
     assert harness.cache_is_empty()
+
+
+@pytest.mark.parametrize(("kind", "read_s"), [("music", 600.0), ("sfx", 300.0)])
+async def test_sound_waits_longer_for_music_than_for_an_effect(
+    tmp_path: Path, fake_keyring: InMemoryKeyring, kind: str, read_s: float
+) -> None:
+    vendor = Vendor(_pcm(2.0) if kind == "music" else _wav(1.5))
+    request = _music() if kind == "music" else _sfx()
+
+    await _make(Harness(tmp_path, fake_keyring), kind, request, vendor.transport())
+
+    [sent] = vendor.requests
+    assert sent.extensions["timeout"]["read"] == read_s

@@ -137,6 +137,44 @@ async def test_retrying_sender_retries_a_timeout() -> None:
     assert (response.status_code, len(script.requests)) == (200, 2)
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.ReadTimeout("slow"),
+        httpx.ReadError("reset"),
+        httpx.RemoteProtocolError("dropped mid-answer"),
+        httpx.WriteTimeout("stuck sending"),
+    ],
+    ids=type,
+)
+async def test_retrying_sender_does_not_resend_an_unanswered_request_when_told_not_to(
+    failure: Exception,
+) -> None:
+    policy = RetryPolicy(resend_unanswered=False)
+    script = Script(failure, httpx.Response(200))
+
+    with pytest.raises(ProviderTimeoutError):
+        await _send(_sender(script, FakeClock(), policy))
+
+    assert len(script.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ConnectError("refused"), httpx.ConnectTimeout("slow"), httpx.PoolTimeout("busy")],
+    ids=type,
+)
+async def test_retrying_sender_still_retries_a_request_that_never_left_when_told_not_to_resend(
+    failure: Exception,
+) -> None:
+    policy = RetryPolicy(resend_unanswered=False)
+    script = Script(failure, httpx.Response(200))
+
+    response = await _send(_sender(script, FakeClock(), policy))
+
+    assert (response.status_code, len(script.requests)) == (200, 2)
+
+
 async def test_retrying_sender_maps_a_lasting_connection_failure_to_a_timeout_error() -> None:
     policy = RetryPolicy(max_attempts=2)
     script = Script(httpx.ConnectError("refused"), httpx.ConnectError("refused"))

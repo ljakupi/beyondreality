@@ -88,6 +88,7 @@ class ElevenLabsMusic:
             _pipeline_call(spec, call, request, seconds),
             pcm_reply(SAMPLE_RATE_HZ, seconds),
             self._config.music_terms,
+            timeout_s=self._config.music_timeout_s,
         )
 
 
