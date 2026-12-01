@@ -173,8 +173,8 @@ if the shot needs one, the sentence that rules things out.
   with a sentence that rules it out by name: "No aurora, no light beams, no lens flare, no
   text."
 - **One look for the whole film.** Before writing the first shot, choose a short style phrase
-  for the film, a camera body plus a film stock or grade ("Shot on Sony A7R V, Kodak Portra 400
-  colour, fine grain"), and put it in every keyframe prompt, word for word. Lenses and light
+  for the film, its film stock or colour grade and grain ("Kodak Portra 400 look, natural colour,
+  fine grain"), and put it in every keyframe prompt, word for word. Cameras, lenses and light
   change from shot to shot; the phrase doesn't.
 - **One design for a recurring subject.** When a subject appears in several shots (the same
   rings, ship, building or person), describe it with the same words every time: its colour,
@@ -224,9 +224,9 @@ length; don't reuse their subjects, places or wording.
 Narration: "In July 2020, Comet NEOWISE hung over the evening horizon for weeks."
 prompt: Comet NEOWISE low over a wheat field in northern France at the end of evening
 twilight, its curved white dust tail rising toward the upper right, as it appeared in July 2020.
-A lone oak stands in silhouette. Wide shot from a tripod, 24 mm lens at f/2, ISO 1600, 8-second
-exposure, pin-sharp stars, deep blue sky fading to a thin orange band at the horizon. Shot on Sony A7 IV, natural colour, fine grain. No aurora, no light beams, no lens
-flare, no text.
+A lone oak stands in silhouette. Wide shot from a tripod on a Sony A7 IV, 24 mm lens at f/2,
+ISO 1600, 8-second exposure, pin-sharp stars, deep blue sky fading to a thin orange band at the
+horizon. Natural colour, fine grain. No aurora, no light beams, no lens flare, no text.
 motion: The wheat sways gently in a light, steady breeze and the oak's leaves stir in the same
 wind. The comet, its tail and the stars stay perfectly still and keep their brightness.
 camera_move: push_in
@@ -237,10 +237,10 @@ negative_prompt: text, watermark, logo, aurora, light beams, lens flare
 Narration: "Ostia's warehouses held the grain that fed a million Romans."
 prompt: Inside a Roman grain warehouse at Ostia, like the ruins of the Horrea Epagathiana but
 intact and in use. Workers in undyed wool tunics carry clay amphorae past stacked sacks of
-wheat along a brick colonnade. Eye-level medium-wide shot, 35 mm lens at f/4, the far columns
-falling softly out of focus. Late-afternoon sun from a high window on frame right, warm on rough
-brick and worn stone. Shot on ARRI Alexa 35, Kodak 250D film look, fine grain. No text, no
-modern objects.
+wheat along a brick colonnade. Eye-level medium-wide shot on an ARRI Alexa 35, 35 mm lens at
+f/4, the far columns falling softly out of focus. Late-afternoon sun from a high window on frame
+right, warm on rough brick and worn stone. Kodak 250D film look, fine grain. No text, no modern
+objects.
 motion: Two workers carry an amphora between them from left to right at a steady walking pace,
 and fine dust drifts slowly in the window light. The brick columns, the sacks and the roof
 beams stay perfectly still.
