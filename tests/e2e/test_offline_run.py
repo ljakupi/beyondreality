@@ -3,6 +3,7 @@
 This grows with the pipeline: each stage an M3 issue adds to `br run` gets its checks here.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -49,7 +50,9 @@ def test_br_run_has_help() -> None:
     result = runner.invoke(app, ["run", "--help"])
 
     assert result.exit_code == 0, result.output
-    assert "--offline" in result.stdout
+    # Rich colours help where the environment forces colour (as on CI), which splits option
+    # names with escape codes. Drop them before matching.
+    assert "--offline" in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
 
 
 @pytest.mark.integration
