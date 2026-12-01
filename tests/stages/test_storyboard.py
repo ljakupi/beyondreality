@@ -409,17 +409,23 @@ def test_storyboard_scenes_prompt_v2_carries_the_same_shot_rules(
 @pytest.mark.parametrize(
     "rule",
     [
-        pytest.param("in 60 to 90 words", id="word-limit"),
+        pytest.param("60 to 90 words: the scene", id="word-limit"),
         pytest.param('"ruler-straight" produced a ruler', id="literal-not-figurative"),
         pytest.param("rings like Saturn's, seen from the ground on Earth", id="familiar-anchor"),
         pytest.param("Name the camera body, lens, focal length and aperture", id="camera-lens"),
         pytest.param('Leave out style labels such as "photorealistic"', id="no-style-labels"),
         pytest.param("Golden hour, blue-hour twilight and daylight", id="prefer-daylight"),
         pytest.param("write it as a real long exposure", id="astrophotography"),
-        pytest.param('"No aurora, no light beams, no lens flare, no text."', id="exclusions"),
-        pytest.param("put it in every keyframe prompt, word for word", id="one-look"),
+        pytest.param("leave both out of `prompt`, and out of its word count", id="prompt-alone"),
+        pytest.param("name it in the shot's `negative_prompt`", id="exclusions-in-negative"),
+        pytest.param(
+            'added to both the keyframe and the clip prompt as "Must not', id="exclusions-sent"
+        ),
+        pytest.param("Write `style` once, for the whole storyboard", id="one-look"),
         pytest.param("describe it with the same words every time", id="one-design"),
         pytest.param("rings, planets, moons, stars, mountains, rocks and buildings", id="rigid"),
+        pytest.param("no astronomical object visibly moves", id="sky-holds-still"),
+        pytest.param("clouds, water, plants and people move", id="nature-moves"),
         pytest.param("the foreground trees sway in the same wind", id="motion-matches-camera"),
         pytest.param("No morphing, no new objects", id="nothing-appears"),
         pytest.param("one slow, gentle move", id="gentle-camera"),
@@ -435,6 +441,33 @@ def test_storyboard_prompt_v2_examples_keep_the_word_limit(make_context: MakeCon
     prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
 
     assert [60 <= len(p.split()) <= 90 for p in prompts] == [True, True, True]
+
+
+def test_storyboard_scenes_prompt_v2_keeps_the_films_style(make_context: MakeContext) -> None:
+    text = " ".join(_scenes_prompt(make_context).split())
+
+    assert "Return the storyboard's `style` exactly as it is above" in text
+
+
+def test_storyboard_prompt_v2_examples_leave_style_and_exclusions_out_of_prompt(
+    make_context: MakeContext,
+) -> None:
+    text = _storyboard_prompt(make_context)
+    examples = zip(
+        _example_fields(text, "style"),
+        _example_fields(text, "prompt"),
+        re.findall(r"^negative_prompt: (.*)$", text, re.MULTILINE),
+        strict=True,
+    )
+
+    leaks = [
+        term
+        for style, prompt, negative in examples
+        for term in (style, *negative.split(", "))
+        if term.lower() in " ".join(prompt.split()).lower()
+    ]
+
+    assert leaks == []
 
 
 def test_storyboard_prompt_v2_examples_use_no_style_labels(make_context: MakeContext) -> None:
