@@ -72,7 +72,8 @@ class StageContext:
 
     `upstream` holds the earlier stages' artifacts, so a gate can check against them. On a
     retry, `feedback` is the failed gate's notes, `previous` what that attempt made and
-    `previous_media` the files it made, so a stage can keep the parts that passed.
+    `previous_media` the files it made, so a stage can keep the parts that passed. `offline` is
+    set when the providers are the fakes, whose media has no licence (ADR 0022).
     """
 
     production: ProductionBrief
@@ -86,6 +87,7 @@ class StageContext:
     feedback: tuple[str, ...] = ()
     previous: Artifact | None = None
     previous_media: tuple[NamedMedia, ...] = ()
+    offline: bool = False
 
     @property
     def log(self) -> FilteringBoundLogger:

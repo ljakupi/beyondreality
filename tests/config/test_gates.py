@@ -93,8 +93,8 @@ def test_load_gates_reads_the_storyboard_stage_from_the_shipped_file() -> None:
     ("value", "problem"),
     [
         pytest.param('"0.1"', "thresholds.duration_tolerance", id="string"),
-        pytest.param("-0.1", "thresholds.duration_tolerance", id="negative"),
         pytest.param(".nan", "finite numbers", id="not-a-number"),
+        pytest.param(".inf", "finite numbers", id="infinite"),
     ],
 )
 def test_load_gates_refuses_a_bad_threshold(tmp_path: Path, value: str, problem: str) -> None:
@@ -102,3 +102,9 @@ def test_load_gates_refuses_a_bad_threshold(tmp_path: Path, value: str, problem:
 
     with pytest.raises(GatesConfigError, match=problem):
         load_gates(_write(tmp_path, text))
+
+
+def test_load_gates_accepts_a_negative_threshold_such_as_a_loudness(tmp_path: Path) -> None:
+    text = GATES + "    thresholds:\n      min_lufs: -30\n"
+
+    assert load_gates(_write(tmp_path, text)).stage("script").threshold("min_lufs") == -30

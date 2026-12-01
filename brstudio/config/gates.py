@@ -17,8 +17,8 @@ from brstudio.errors import GatesConfigError, YamlFileError
 DEFAULT_GATES_PATH = Path(__file__).with_name("gates.yaml")
 
 StageName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
-# A gate limit: a finite, non-negative number such as a tolerance or a minimum score.
-Threshold = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+# A gate limit: a finite number, such as a tolerance, a minimum score or a loudness in LUFS.
+Threshold = Annotated[float, Field(allow_inf_nan=False)]
 
 
 class Autonomy(StrEnum):
