@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "FileRef": {
+      "additionalProperties": false,
+      "description": "A file in the production's library, with the hash it must still have.",
+      "properties": {
+        "path": {
+          "description": "The file, relative to the production's library folder.",
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$",
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "description": "The file's SHA-256 when it was recorded.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "LicenceTerms": {
+      "additionalProperties": false,
+      "description": "The provider terms a file was made under: what the runner records as its licence row.",
+      "properties": {
+        "provider": {
+          "description": "The provider that made the file, such as elevenlabs.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Provider",
+          "type": "string"
+        },
+        "terms_url": {
+          "description": "Where the terms are published.",
+          "pattern": "\\S",
+          "title": "Terms Url",
+          "type": "string"
+        },
+        "terms_version": {
+          "description": "The version (or date) of the terms.",
+          "pattern": "\\S",
+          "title": "Terms Version",
+          "type": "string"
+        },
+        "commercial_ok": {
+          "description": "Whether the terms allow commercial use.",
+          "title": "Commercial Ok",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provider",
+        "terms_url",
+        "terms_version",
+        "commercial_ok"
+      ],
+      "title": "LicenceTerms",
+      "type": "object"
+    },
+    "Loudness": {
+      "additionalProperties": false,
+      "description": "An audio file's loudness, as FFmpeg's EBU R128 measurement read it.",
+      "properties": {
+        "integrated_lufs": {
+          "description": "Integrated loudness, in LUFS.",
+          "maximum": 20,
+          "minimum": -70.0,
+          "title": "Integrated Lufs",
+          "type": "number"
+        },
+        "true_peak_dbtp": {
+          "description": "The highest true (oversampled) peak, in dBTP.",
+          "maximum": 20,
+          "minimum": -70.0,
+          "title": "True Peak Dbtp",
+          "type": "number"
+        }
+      },
+      "required": [
+        "integrated_lufs",
+        "true_peak_dbtp"
+      ],
+      "title": "Loudness",
+      "type": "object"
+    },
+    "MusicBed": {
+      "additionalProperties": false,
+      "description": "One music bed: its file, where it plays, how loud it is and the terms it came with.",
+      "properties": {
+        "id": {
+          "description": "A short id, unique in the artifact, such as bed.",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "audio": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The music audio file."
+        },
+        "at_s": {
+          "description": "Where the bed starts on the film's timeline, in seconds.",
+          "minimum": 0,
+          "title": "At S",
+          "type": "number"
+        },
+        "duration_s": {
+          "description": "The audio file's length, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "requested_s": {
+          "description": "The length asked of the music model.",
+          "exclusiveMinimum": 0,
+          "title": "Requested S",
+          "type": "number"
+        },
+        "prompt": {
+          "description": "What the music model was asked for.",
+          "pattern": "\\S",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "loudness": {
+          "$ref": "#/$defs/Loudness",
+          "description": "The file's loudness as measured."
+        },
+        "licence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LicenceTerms"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The terms it was made under; null only for a fake's media, never published."
+        }
+      },
+      "required": [
+        "id",
+        "audio",
+        "at_s",
+        "duration_s",
+        "requested_s",
+        "prompt",
+        "loudness",
+        "licence"
+      ],
+      "title": "MusicBed",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The music of a production: its beds in timeline order.",
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Version of this contract. Always \"1.0\".",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "beds": {
+      "description": "The beds in timeline order, without overlaps.",
+      "items": {
+        "$ref": "#/$defs/MusicBed"
+      },
+      "minItems": 1,
+      "title": "Beds",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "beds"
+  ],
+  "title": "Music",
+  "type": "object"
+}

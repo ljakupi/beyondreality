@@ -30,6 +30,7 @@ ARTIFACT_FOLDERS: Mapping[str, str] = MappingProxyType(
         "visuals": "video",
         "alignment": "audio",
         "narration": "audio",
+        "music": "audio",
         "sound_plan": "audio",
         "edit_plan": "edit",
         "qc_report": "renders",
