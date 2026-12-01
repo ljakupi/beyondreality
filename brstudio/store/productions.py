@@ -1,0 +1,99 @@
+"""Start a production: its idea and production rows, and its numbered library folder."""
+
+import re
+import shutil
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from brstudio.db.models import Idea, IdeaStatus, Pillar, Production
+from brstudio.db.productions import find_production
+from brstudio.errors import LibraryError
+from brstudio.library import (
+    check_slug,
+    create_production_folder,
+    folder_number,
+    numbered_folder_name,
+)
+from brstudio.logging import get_logger
+
+MAX_SLUG = 120  # productions.slug is VARCHAR(120)
+_NOT_ALNUM = re.compile(r"[^a-z0-9]+")
+
+
+def slugify(topic: str) -> str:
+    """A slug from a topic: ASCII letters and digits, lowercased, runs of anything else as `-`."""
+    ascii_text = unicodedata.normalize("NFKD", topic).encode("ascii", "ignore").decode("ascii")
+    slug = _NOT_ALNUM.sub("-", ascii_text.lower()).strip("-")
+    slug = slug[:MAX_SLUG].rstrip("-")
+    if not slug:
+        raise LibraryError(f"can't make a slug from {topic!r}; give one with --slug")
+    return slug
+
+
+def production_folder(library_root: Path, production: Production) -> Path:
+    """Where a production's files are: `library_root/NNNN-<slug>/`, from its row."""
+    if production.folder_number is None:
+        raise LibraryError(f"production {production.slug!r} has no library folder")
+    # The slug column has no CHECK, so a row's slug is checked before it becomes a path.
+    slug = check_slug(production.slug)
+    return library_root / numbered_folder_name(production.folder_number, slug)
+
+
+@dataclass(frozen=True, slots=True)
+class NewProduction:
+    """What `br new` asks for. `slug` defaults to one made from the title."""
+
+    title: str
+    target_minutes: float
+    pillar: Pillar = Pillar.SCIENCE
+    slug: str | None = None
+
+
+async def create_production(
+    session: AsyncSession, library_root: Path, new: NewProduction
+) -> Production:
+    """Create the idea, the production and its numbered folder, and commit.
+
+    The folder comes first, so the row stores the number it was given. If the rows can't be
+    committed, the folder is removed again. The number is above both the highest folder on
+    disk and the highest the database holds, so a deleted folder never frees a number.
+    """
+    slug = check_slug(new.slug) if new.slug is not None else slugify(new.title)
+    if await find_production(session, slug) is not None:
+        raise LibraryError(f"a production with slug {slug!r} already exists")
+    highest = await session.scalar(select(func.max(Production.folder_number)))
+    folder = create_production_folder(library_root, slug, at_least=(highest or 0) + 1)
+    try:
+        idea = Idea(title=new.title, pillar=new.pillar, status=IdeaStatus.IN_PRODUCTION)
+        session.add(idea)
+        await session.flush()
+        production = Production(
+            idea_id=idea.id,
+            slug=slug,
+            title=new.title,
+            target_minutes=new.target_minutes,
+            folder_number=folder_number(folder),
+        )
+        session.add(production)
+        await session.commit()
+    except BaseException as error:
+        await session.rollback()
+        shutil.rmtree(folder, ignore_errors=True)
+        if _violates(error, "uq_productions_slug"):  # another run took the slug after our check
+            raise LibraryError(f"a production with slug {slug!r} already exists") from error
+        raise
+    get_logger().info("production.created", production_id=production.id, folder=str(folder))
+    return production
+
+
+def _violates(error: BaseException, constraint: str) -> bool:
+    """Whether `error` is the database refusing a row because of `constraint`."""
+    if not isinstance(error, IntegrityError):
+        return False
+    diag = getattr(error.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == constraint

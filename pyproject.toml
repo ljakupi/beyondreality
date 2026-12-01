@@ -127,9 +127,9 @@ ignore_imports = ["brstudio.config.** -> brstudio.logging", "brstudio.config.** 
 unmatched_ignore_imports_alerting = "none"
 
 [[tool.importlinter.contracts]]
-name = "logging, errors and hashing import nothing from brstudio"
+name = "logging, errors, hashing and files import nothing from brstudio"
 type = "forbidden"
-source_modules = ["brstudio.logging", "brstudio.errors", "brstudio.hashing"]
+source_modules = ["brstudio.logging", "brstudio.errors", "brstudio.hashing", "brstudio.files"]
 forbidden_modules = ["brstudio.*"]
 
 [[tool.importlinter.contracts]]
@@ -140,10 +140,11 @@ forbidden_modules = ["brstudio.cli"]
 
 # Lower layers never import higher ones. Parenthesised layers are optional until the package exists.
 [[tool.importlinter.contracts]]
-name = "providers, media and editors never import stages or orchestrator"
+name = "providers, media and editors never import store, stages or orchestrator"
 type = "layers"
 layers = [
   "(brstudio.orchestrator)",
   "(brstudio.stages)",
+  "brstudio.store",
   "brstudio.providers : (brstudio.media) : (brstudio.editors)",
 ]

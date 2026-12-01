@@ -16,6 +16,7 @@ class Production(IdMixin, TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("budget_usd >= 0", name="budget_usd_non_negative"),
         CheckConstraint("target_minutes > 0", name="target_minutes_positive"),
+        CheckConstraint("folder_number > 0", name="folder_number_positive"),
     )
 
     # Nullable: a production can start from a topic given on the command line.
@@ -34,3 +35,6 @@ class Production(IdMixin, TimestampMixin, Base):
         server_default=ProductionState.CREATED.value,
     )
     budget_usd: Mapped[Decimal] = mapped_column(server_default=text("20"))
+    # NNNN of its library folder, `library/NNNN-<slug>/` (ADR 0012, ADR 0018). Null for
+    # productions with no folder, such as live smoke runs.
+    folder_number: Mapped[int | None] = mapped_column(unique=True)

@@ -6,7 +6,15 @@ from pathlib import Path
 import pytest
 
 from brstudio.errors import LibraryError
-from brstudio.library import create_numbered_folder, link_into
+from brstudio.library import (
+    PRODUCTION_SUBFOLDERS,
+    create_numbered_folder,
+    create_production_folder,
+    folder_number,
+    link_into,
+    numbered_folder_name,
+    safe_relative_path,
+)
 
 
 def test_create_numbered_folder_starts_at_0001(tmp_path: Path) -> None:
@@ -96,3 +104,65 @@ def test_link_into_reports_a_failed_copy_as_a_library_error(
 
     with pytest.raises(LibraryError, match="No space left"):
         link_into(blob, tmp_path / "out" / "clip.mp4")
+
+
+def test_create_numbered_folder_starts_at_least_at_the_number_given(tmp_path: Path) -> None:
+    (tmp_path / "0002-rings").mkdir()
+
+    folder = create_numbered_folder(tmp_path, "comets", at_least=9)
+
+    assert folder.name == "0009-comets"
+
+
+def test_create_numbered_folder_ignores_a_lower_at_least(tmp_path: Path) -> None:
+    (tmp_path / "0004-rings").mkdir()
+
+    folder = create_numbered_folder(tmp_path, "comets", at_least=2)
+
+    assert folder.name == "0005-comets"
+
+
+def test_create_production_folder_makes_every_subfolder(tmp_path: Path) -> None:
+    folder = create_production_folder(tmp_path, "rings")
+
+    assert folder.name == "0001-rings"
+    assert sorted(p.name for p in folder.iterdir()) == sorted(PRODUCTION_SUBFOLDERS)
+
+
+def test_folder_number_reads_the_number_from_the_name() -> None:
+    assert folder_number(Path("library") / "0042-rings") == 42
+
+
+def test_folder_number_refuses_an_unnumbered_folder() -> None:
+    with pytest.raises(LibraryError, match="numbered"):
+        folder_number(Path("rings"))
+
+
+@pytest.mark.parametrize(("number", "name"), [(1, "0001-rings"), (12345, "12345-rings")])
+def test_numbered_folder_name_pads_to_four_digits(number: int, name: str) -> None:
+    assert numbered_folder_name(number, "rings") == name
+
+
+@pytest.mark.parametrize("path", ["video/sh01.mp4", "script/script.v1.json", "a", "a_b/c-d.e"])
+def test_safe_relative_path_accepts_a_path_inside_the_folder(path: str) -> None:
+    assert str(safe_relative_path(path)) == path
+
+
+@pytest.mark.parametrize(
+    ("path", "problem"),
+    [
+        ("", "empty"),
+        ("/etc/passwd", "absolute"),
+        ("../secrets", r"\.\."),
+        ("video/../../up", r"\.\."),
+        ("video/..", r"\.\."),
+        ("./video/a.mp4", "segment"),
+        ("video//a.mp4", "segment"),
+        ("video/.hidden", "segment"),
+        ("video\\a.mp4", "segment"),
+        ("video/a b.mp4", "segment"),
+    ],
+)
+def test_safe_relative_path_rejects_traversal_and_odd_names(path: str, problem: str) -> None:
+    with pytest.raises(LibraryError, match=problem):
+        safe_relative_path(path)
