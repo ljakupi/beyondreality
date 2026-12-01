@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.pool import NullPool
 from typer.testing import CliRunner
@@ -70,18 +71,30 @@ def _run(
     return result.exit_code, result.stdout, result.stderr
 
 
-@pytest.fixture
-def chosen_voices(tmp_path: Path) -> str:
-    """The shipped brand bible with real-looking voice ids, as a live run needs, and its LUT."""
-    folder = tmp_path / "brand"
+def _brand_with_voices(folder: Path, primary: str, backup: str) -> str:
+    """The shipped brand bible with the given voice ids, whatever the shipped file holds, and
+    its LUT."""
     folder.mkdir()
     # The edit plan takes a LUT from inside the repository only; a link resolves there.
     (folder / "br_cinematic.cube").symlink_to(REPO / "brand" / "br_cinematic.cube")
-    text = (REPO / "brand" / "brand_bible.yaml").read_text()
-    text = text.replace("placeholder-primary", "Br4ndNarr4torV01ce00")
+    data = yaml.safe_load((REPO / "brand" / "brand_bible.yaml").read_text())
+    data["narrator"]["primary"]["voice_id"] = primary
+    data["narrator"]["backup"]["voice_id"] = backup
     bible = folder / "brand_bible.yaml"
-    bible.write_text(text.replace("placeholder-backup", "Br4ndNarr4torV01ce01"))
+    bible.write_text(yaml.safe_dump(data, sort_keys=False))
     return str(bible)
+
+
+@pytest.fixture
+def chosen_voices(tmp_path: Path) -> str:
+    """A brand bible with real-looking voice ids, as a live run needs."""
+    return _brand_with_voices(tmp_path / "brand", "Br4ndNarr4torV01ce00", "Br4ndNarr4torV01ce01")
+
+
+@pytest.fixture
+def placeholder_voices(tmp_path: Path) -> str:
+    """A brand bible whose voices are still placeholders, which a live run refuses."""
+    return _brand_with_voices(tmp_path / "brand", "placeholder-primary", "placeholder-backup")
 
 
 @pytest.fixture
@@ -398,12 +411,13 @@ def test_br_run_dry_run_keeps_no_production_and_spends_nothing(
 
 @pytest.mark.integration
 def test_br_run_dry_run_lists_the_placeholder_voices_a_live_run_would_stop_at(
-    fresh_database_migrated: URL, tmp_path: Path
+    fresh_database_migrated: URL, tmp_path: Path, placeholder_voices: str
 ) -> None:
     code, stdout, stderr = _run(
         fresh_database_migrated,
         tmp_path / "library",
         *("run", RINGS, "--minutes", "1.5", "--dry-run"),
+        brand=placeholder_voices,
     )
 
     assert code == 1

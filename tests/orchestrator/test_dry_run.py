@@ -32,14 +32,19 @@ STAGES = tuple(stage.name for stage in PIPELINE)
 VOICE_ID = "Br4ndNarr4torV01ce00"  # 20 characters, like a chosen ElevenLabs voice
 
 
-def _with_chosen_voices(bible: BrandBible) -> BrandBible:
-    """The shipped brand bible, with its placeholder voices swapped for real-looking ids."""
+def _with_voices(bible: BrandBible, primary: str, backup: str) -> BrandBible:
+    """The shipped brand bible with the given voice ids, whatever the shipped file holds."""
     narrator = bible.narrator
     voices = {
-        name: getattr(narrator, name).model_copy(update={"voice_id": VOICE_ID})
-        for name in ("primary", "backup")
+        "primary": narrator.primary.model_copy(update={"voice_id": primary}),
+        "backup": narrator.backup.model_copy(update={"voice_id": backup}),
     }
     return bible.model_copy(update={"narrator": narrator.model_copy(update=voices)})
+
+
+def _with_chosen_voices(bible: BrandBible) -> BrandBible:
+    """The shipped brand bible with real-looking voice ids, as a live run needs."""
+    return _with_voices(bible, VOICE_ID, VOICE_ID)
 
 
 def _config(library_root: Path, bible: BrandBible) -> PipelineConfig:
@@ -151,7 +156,9 @@ async def test_estimate_run_plans_only_the_stages_a_production_has_not_saved(
 async def test_estimate_run_lists_the_placeholder_voice_a_live_run_would_stop_at(
     engine: AsyncEngine, library_root: Path
 ) -> None:
-    estimate = await estimate_run(engine, _config(library_root, SHIPPED), RINGS)
+    placeholders = _with_voices(SHIPPED, "placeholder-primary", "placeholder-backup")
+
+    estimate = await estimate_run(engine, _config(library_root, placeholders), RINGS)
 
     assert any("placeholder-primary" in problem for problem in estimate.plan.problems())
     assert Capability.SPEECH not in {call.capability for call in estimate.plan.calls}
