@@ -26,3 +26,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0020](0020-stages-hand-media-to-the-runner-and-narration-holds-fitted-shots.md) | Stages hand media to the runner in `Made`; the narration artifact holds the fitted shots | Accepted |
 | [0021](0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md) | Provider concurrency lives in the registry; fan-outs send each request once | Accepted |
 | [0022](0022-music-gate-checks-the-beds-terms-and-lets-fakes-through-offline.md) | The music gate checks the bed's licence terms, and lets a fake's bed through only offline | Accepted |
+| [0023](0023-narration-writes-alignment-files-handed-to-the-runner.md) | Narration writes its alignments as files, handed to the runner as derived files | Accepted |
