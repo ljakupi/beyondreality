@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from brstudio.db.productions import find_production
 from brstudio.library import link_into
-from brstudio.logging import get_logger
+from brstudio.logging import get_logger, rehearsal
 from brstudio.orchestrator.run import PIPELINE, PipelineConfig, RunReport, run_production
 from brstudio.orchestrator.runner import SCRATCH_FOLDER, RunnableStage, RunSetup
 from brstudio.providers.cache import ResponseCache
@@ -79,11 +79,12 @@ async def estimate_run(
                     offline=True,
                     brand_dir=config.brand_dir,
                 )
-                report = await run_production(setup, new, stages)
+                with rehearsal():
+                    report = await run_production(setup, new, stages)
         finally:
             await transaction.rollback()
     production = report.production
-    get_logger().info(
+    get_logger().debug(  # the CLI prints the estimate itself
         "run.estimated",
         # A production the rehearsal created was rolled back, so its id means nothing.
         production_id=None if report.created else production.id,

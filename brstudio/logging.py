@@ -29,6 +29,8 @@ class LogFormat(StrEnum):
 
 
 STDLIB_HANDLER_NAME = "brstudio"
+# The context key a rehearsal (a dry run on the fakes) binds to every line it logs.
+REHEARSAL_KEY = "dry_run"
 
 
 def _renderers(as_json: bool, colors: bool) -> list[Processor]:
@@ -47,14 +49,33 @@ def _renderers(as_json: bool, colors: bool) -> list[Processor]:
     return [structlog.dev.ConsoleRenderer(colors=colors, exception_formatter=formatter)]
 
 
-def _shared_processors() -> list[Processor]:
-    """Context, level and UTC timestamp, added to structlog events and stdlib records alike."""
+def _shared_processors(level: int = logging.INFO) -> list[Processor]:
+    """Context, level and UTC timestamp, added to structlog events and stdlib records alike.
+
+    A rehearsal's lines below ERROR are shown only when debugging (`level` is DEBUG).
+    """
     return [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,
+        _quiet_rehearsals(level),
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.StackInfoRenderer(),
     ]
+
+
+def _quiet_rehearsals(level: int) -> Processor:
+    """Drop a rehearsal's lines below ERROR unless `level` lets debug lines through."""
+
+    def quiet(
+        logger: object, method_name: str, event_dict: structlog.typing.EventDict
+    ) -> structlog.typing.EventDict:
+        if level > logging.DEBUG and event_dict.get(REHEARSAL_KEY) is True:
+            name = str(event_dict.get("level", method_name)).upper()
+            if logging.getLevelNamesMapping().get(name, logging.ERROR) < logging.ERROR:
+                raise structlog.DropEvent
+        return event_dict
+
+    return quiet
 
 
 def _route_stdlib_logging(level: int, renderers: list[Processor], out: TextIO) -> None:
@@ -63,7 +84,7 @@ def _route_stdlib_logging(level: int, renderers: list[Processor], out: TextIO) -
     handler.set_name(STDLIB_HANDLER_NAME)
     handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
-            foreign_pre_chain=[structlog.stdlib.add_logger_name, *_shared_processors()],
+            foreign_pre_chain=[structlog.stdlib.add_logger_name, *_shared_processors(level)],
             processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, *renderers],
         )
     )
@@ -82,7 +103,7 @@ def configure_logging(level: LogLevel, fmt: LogFormat, stream: TextIO | None = N
     numeric_level = logging.getLevelNamesMapping()[level.value]
     renderers = _renderers(as_json, colors=is_tty)
     structlog.configure(
-        processors=[*_shared_processors(), *renderers],
+        processors=[*_shared_processors(numeric_level), *renderers],
         wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
         logger_factory=structlog.PrintLoggerFactory(file=out),
         cache_logger_on_first_use=False,
@@ -113,4 +134,12 @@ def log_context(
     given = {"production_id": production_id, "stage": stage, "attempt": attempt}
     bound = {key: value for key, value in given.items() if value is not None}
     with structlog.contextvars.bound_contextvars(**bound):
+        yield
+
+
+@contextmanager
+def rehearsal() -> Iterator[None]:
+    """Mark every line logged inside the block `dry_run=true`, and show only its errors unless
+    debugging (`-v`): a dry run's stages log like a real run's, which would read as real work."""
+    with structlog.contextvars.bound_contextvars(**{REHEARSAL_KEY: True}):
         yield

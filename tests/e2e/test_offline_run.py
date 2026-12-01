@@ -367,6 +367,7 @@ def test_br_run_dry_run_prints_planned_calls_and_an_estimate_without_network(
 
     assert code == 0, stderr
     assert "Estimate for what-if-earth-had-rings (new production" in stdout
+    assert "asset.registered" not in stderr  # the rehearsal's own logs show only with -v
     for provider in ("openai", "elevenlabs", "higgsfield"):
         assert re.search(rf"^  {provider} \S+: \d+ calls?, \$\d+\.\d{{4}}$", stdout, re.M)
     estimate = re.search(r"^Estimated cost: \$(\d+\.\d{4}) for (\d+) planned calls", stdout, re.M)

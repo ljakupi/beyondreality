@@ -10,6 +10,7 @@ from brstudio.logging import (
     configure_logging,
     get_logger,
     log_context,
+    rehearsal,
     resolve_log_options,
 )
 
@@ -203,3 +204,40 @@ def test_console_traceback_off_a_terminal_has_no_colour_codes() -> None:
 
     assert "request failed" in out.getvalue()
     assert "\x1b[" not in out.getvalue()
+
+
+def test_rehearsal_hides_info_and_warnings_unless_debugging() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=stream)
+
+    with rehearsal():
+        get_logger().info("production.created")
+        get_logger().warning("stage.gate_failed")
+        get_logger().error("stage.crashed")
+
+    [line] = _json_lines(stream)
+    assert (line["event"], line["dry_run"]) == ("stage.crashed", True)
+
+
+def test_rehearsal_lines_show_when_debugging_and_say_dry_run() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.DEBUG, LogFormat.JSON, stream=stream)
+
+    with rehearsal():
+        get_logger().info("production.created")
+
+    [line] = _json_lines(stream)
+    assert (line["event"], line["dry_run"]) == ("production.created", True)
+
+
+def test_logging_after_a_rehearsal_is_unchanged() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=stream)
+
+    with rehearsal():
+        pass
+    get_logger().info("run.started")
+
+    [line] = _json_lines(stream)
+    assert line["event"] == "run.started"
+    assert "dry_run" not in line

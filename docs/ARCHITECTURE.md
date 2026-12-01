@@ -903,7 +903,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     holds the answer). The rehearsal's rows are rolled back (one transaction, savepoint sessions) and its files
     go to a throwaway root under `library/.scratch/`; an existing production's folder is hard-linked in first, so
     saved stages are reused and cost nothing. It prints the stages to run, one line per provider and model, and
-    the total against the budget.
+    the total against the budget. Its logs carry `dry_run=true` and show below ERROR only with `-v`.
     - a request a real adapter would refuse (a placeholder voice, an over-long prompt) is listed instead of
       priced; the run exits 1 before spending anything
     - `--dry-run` stops after the estimate; a live run asks "Spend about $X?" unless `--yes` or the estimate is

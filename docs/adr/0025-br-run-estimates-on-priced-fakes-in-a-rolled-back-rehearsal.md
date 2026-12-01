@@ -47,6 +47,8 @@ Option 2.
   sessions, and rolls it back. Its library root is `library/.scratch/dry-run-*/`, which is removed afterwards. If
   the production exists, its folder is first hard-linked into that root, so saved stages are reused as they would
   be live. Library files are never changed in place, so the links are safe.
+- The rehearsal logs inside `logging.rehearsal()`: every line carries `dry_run=true`, and lines below ERROR
+  show only with `-v`, so its stages don't read as real work.
 - `br run --dry-run` prints the stages to run, one line per provider and model, and the total. It exits 1 with the
   problems on stderr if a live run would stop. A live run prints the same estimate first and stops before spending
   if there are problems. Otherwise it asks before spending, unless `--yes` is given or the estimate is $0.00. Its
