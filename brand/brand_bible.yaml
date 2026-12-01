@@ -6,11 +6,11 @@
 schema_version: "1.0"
 
 narrator:
-  # Placeholders until the ElevenLabs voices are chosen and their commercial-use terms
-  # checked (before video #1). `br brand check` warns while they are placeholders.
+  # ElevenLabs voices chosen on 2026-12-01 (#121). Confirm each voice's commercial-use terms
+  # (plan, and the Voice Library addendum for a shared voice) before video #1 is published.
   primary:
-    voice_id: placeholder-primary
-    name: Primary narrator (to be chosen)
+    voice_id: 8GmsjNWRZ3Rk8VmRpvBZ
+    name: Primary narrator
     settings:
       stability: 0.5
       similarity_boost: 0.75
@@ -18,8 +18,8 @@ narrator:
       use_speaker_boost: true
       speed: 1.0
   backup:
-    voice_id: placeholder-backup
-    name: Backup narrator (to be chosen)
+    voice_id: ClJgKDmNG7k80szipMzi
+    name: Backup narrator
     settings:
       stability: 0.5
       similarity_boost: 0.75
