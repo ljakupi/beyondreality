@@ -241,3 +241,24 @@ def test_logging_after_a_rehearsal_is_unchanged() -> None:
     [line] = _json_lines(stream)
     assert line["event"] == "run.started"
     assert "dry_run" not in line
+
+
+def test_rehearsal_hides_a_stdlib_warning_without_raising() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=stream)
+
+    with rehearsal():
+        logging.getLogger("sqlalchemy.pool").warning("pool overflow")
+
+    assert stream.getvalue() == ""
+
+
+def test_rehearsal_shows_a_stdlib_error_marked_dry_run() -> None:
+    stream = io.StringIO()
+    configure_logging(LogLevel.INFO, LogFormat.JSON, stream=stream)
+
+    with rehearsal():
+        logging.getLogger("sqlalchemy.pool").error("connection lost")
+
+    [line] = _json_lines(stream)
+    assert (line["event"], line["dry_run"]) == ("connection lost", True)
