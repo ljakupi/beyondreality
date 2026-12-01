@@ -1,6 +1,7 @@
 """Storyboard stage v0 (stage 6): the script as shots, gated on coverage, clip limits and length."""
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -359,21 +360,92 @@ def test_splice_keeps_a_scene_the_model_didnt_send_back() -> None:
 # --- prompts -------------------------------------------------------------------------
 
 
-def test_storyboard_prompt_v1_renders_as_its_fixture(make_context: MakeContext) -> None:
+def _storyboard_prompt(make_context: MakeContext) -> str:
     ctx = _ctx(make_context)
-
-    text = storyboard.render_prompt(ctx, storyboard.inputs(ctx, ctx.upstream))
-
-    assert text == (FIXTURES / "storyboard.v1.rings.txt").read_text(encoding="utf-8")
+    return storyboard.render_prompt(ctx, storyboard.inputs(ctx, ctx.upstream))
 
 
-def test_storyboard_scenes_prompt_v1_renders_as_its_fixture(make_context: MakeContext) -> None:
+def _scenes_prompt(make_context: MakeContext) -> str:
     previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
     feedback = ("Shot sh4 runs 2 s, shorter than the 3 s the video model can make.",)
     ctx = _ctx(make_context, attempt=2, feedback=feedback, previous=previous)
-
-    text = storyboard.render_scenes_prompt(
+    return storyboard.render_scenes_prompt(
         ctx, storyboard.inputs(ctx, ctx.upstream), previous, ("sc3",)
     )
 
-    assert text == (FIXTURES / "scenes.v1.rings.txt").read_text(encoding="utf-8")
+
+def _shot_rules(prompt: str) -> str:
+    """The shot-writing rules and examples, which both storyboard prompts carry."""
+    return prompt[prompt.index("## Writing the keyframe") : prompt.index("</examples>")]
+
+
+def _example_fields(prompt: str, field: str) -> list[str]:
+    """Each example's text for `field`, such as every example's prompt."""
+    examples = prompt[prompt.index("<examples>") : prompt.index("</examples>")]
+    pattern = rf"^{field}: (.*?)(?=^\w+: )"
+    return [m.group(1) for m in re.finditer(pattern, examples, re.MULTILINE | re.DOTALL)]
+
+
+def test_storyboard_prompt_v2_renders_as_its_fixture(make_context: MakeContext) -> None:
+    text = _storyboard_prompt(make_context)
+
+    assert text == (FIXTURES / "storyboard.v2.rings.txt").read_text(encoding="utf-8")
+
+
+def test_storyboard_scenes_prompt_v2_renders_as_its_fixture(make_context: MakeContext) -> None:
+    text = _scenes_prompt(make_context)
+
+    assert text == (FIXTURES / "scenes.v2.rings.txt").read_text(encoding="utf-8")
+
+
+def test_storyboard_scenes_prompt_v2_carries_the_same_shot_rules(
+    make_context: MakeContext,
+) -> None:
+    whole, scenes = _storyboard_prompt(make_context), _scenes_prompt(make_context)
+
+    assert _shot_rules(scenes) == _shot_rules(whole)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        pytest.param("in 60 to 90 words", id="word-limit"),
+        pytest.param('"ruler-straight" produced a ruler', id="literal-not-figurative"),
+        pytest.param("rings like Saturn's, seen from the ground on Earth", id="familiar-anchor"),
+        pytest.param("Name the camera body, lens, focal length and aperture", id="camera-lens"),
+        pytest.param('Leave out style labels such as "photorealistic"', id="no-style-labels"),
+        pytest.param("Golden hour, blue-hour twilight and daylight", id="prefer-daylight"),
+        pytest.param("write it as a real long exposure", id="astrophotography"),
+        pytest.param('"No aurora, no light beams, no lens flare, no text."', id="exclusions"),
+        pytest.param("put it in every keyframe prompt, word for word", id="one-look"),
+        pytest.param("describe it with the same words every time", id="one-design"),
+        pytest.param("rings, planets, moons, stars, mountains, rocks and buildings", id="rigid"),
+        pytest.param("the foreground trees sway in the same wind", id="motion-matches-camera"),
+        pytest.param("No morphing, no new objects", id="nothing-appears"),
+        pytest.param("one slow, gentle move", id="gentle-camera"),
+    ],
+)
+def test_storyboard_prompt_v2_teaches_the_shot_rule(make_context: MakeContext, rule: str) -> None:
+    text = " ".join(_storyboard_prompt(make_context).split())
+
+    assert rule in text
+
+
+def test_storyboard_prompt_v2_examples_keep_the_word_limit(make_context: MakeContext) -> None:
+    prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
+
+    assert [60 <= len(p.split()) <= 90 for p in prompts] == [True, True, True]
+
+
+def test_storyboard_prompt_v2_examples_use_no_style_labels(make_context: MakeContext) -> None:
+    prompts = " ".join(_example_fields(_storyboard_prompt(make_context), "prompt")).lower()
+
+    assert [w for w in ("photorealistic", "cinematic", "render", "cgi") if w in prompts] == []
+
+
+def test_storyboard_prompt_v2_examples_direct_motion_in_two_sentences(
+    make_context: MakeContext,
+) -> None:
+    motions = _example_fields(_storyboard_prompt(make_context), "motion")
+
+    assert [len(re.split(r"(?<=\.)\s+", m.strip())) for m in motions] == [2, 2, 2]
