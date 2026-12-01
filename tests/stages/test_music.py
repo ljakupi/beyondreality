@@ -176,6 +176,19 @@ async def test_music_gate_refuses_a_loudness_range_no_bed_could_pass(
         await music.gate(replace(ctx, gate=swapped), _music())
 
 
+def test_music_inputs_refuse_a_loudness_range_before_any_bed_is_made(
+    make_context: MakeContext,
+) -> None:
+    ctx = _context(make_context)
+    swapped = replace(
+        ctx,
+        gate=ctx.gate.model_copy(update={"thresholds": {"min_lufs": -8.0, "max_lufs": -30.0}}),
+    )
+
+    with pytest.raises(GatesConfigError, match="no bed could pass"):
+        music.inputs(swapped, swapped.upstream)
+
+
 # --- run ----------------------------------------------------------------------------------
 
 

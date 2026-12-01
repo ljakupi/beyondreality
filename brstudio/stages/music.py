@@ -82,7 +82,12 @@ def loudness_range(ctx: StageContext) -> LoudnessRange:
 
 def inputs(ctx: StageContext, upstream: Upstream) -> MusicInputs:
     """The narration's length and the music model's limits; StageInputError if one bed can't
-    cover the narration (chapter beds arrive with long-form, M8)."""
+    cover the narration (chapter beds arrive with long-form, M8).
+
+    The gate's loudness range is checked here too, so a range no bed could pass is refused
+    before a bed is paid for.
+    """
+    loudness_range(ctx)
     narration = upstream.require(Narration)
     limits = ctx.registry.get(MUSIC_MODEL_KEY).limits
     min_s = limits.min_clip_s or TAIL_S
