@@ -4,7 +4,6 @@ Higgsfield's adapter reads size and length to price and cache a download, but no
 rate, and stages don't reach into adapters. This is our own measurement of the file.
 """
 
-import asyncio
 import json
 import math
 from fractions import Fraction
@@ -12,9 +11,8 @@ from pathlib import Path
 
 from brstudio.contracts.asset import Resolution
 from brstudio.contracts.visuals import ClipSpec
-from brstudio.errors import MediaProbeError, MediaToolMissingError
-
-_STDERR_CHARS = 300
+from brstudio.errors import MediaProbeError
+from brstudio.media.tools import run_media_tool
 
 
 async def probe_clip(path: Path, ffprobe: str = "ffprobe") -> ClipSpec:
@@ -28,18 +26,7 @@ async def probe_clip(path: Path, ffprobe: str = "ffprobe") -> ClipSpec:
         *("-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate:format=duration"),
         *("-of", "json", str(path)),
     ]
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-        )
-    except FileNotFoundError as error:
-        raise MediaToolMissingError(
-            f"{ffprobe} not found; install FFmpeg (see docs/setup.md)"
-        ) from error
-    stdout, stderr = await process.communicate()
-    if process.returncode != 0:
-        tail = stderr.decode("utf-8", "replace")[-_STDERR_CHARS:].strip()
-        raise MediaProbeError(f"ffprobe couldn't read {path}: {tail}")
+    stdout, _ = await run_media_tool(args, str(path))
     try:
         return parse_clip_probe(stdout)
     except ValueError as error:

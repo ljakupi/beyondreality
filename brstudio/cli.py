@@ -418,6 +418,7 @@ async def _run_pipeline(
             config.brand,
             config.gates,
             config.registry,
+            offline=settings.offline,
         )
         return await run_production(setup, new)
 

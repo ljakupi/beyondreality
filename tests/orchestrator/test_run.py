@@ -44,7 +44,13 @@ async def _artifact_rows(
 
 
 def test_pipeline_runs_each_m3_stage_in_order() -> None:
-    assert [stage.name for stage in PIPELINE] == ["script", "storyboard", "narration", "visuals"]
+    assert [stage.name for stage in PIPELINE] == [
+        "script",
+        "storyboard",
+        "narration",
+        "visuals",
+        "music",
+    ]
 
 
 async def test_run_production_saves_the_script_with_its_artifact_row(
@@ -399,3 +405,27 @@ async def test_run_production_hands_a_retry_the_media_the_failed_attempt_made(
     await run_production(_gates(make_setup(fakes), 2), RINGS, stages=(stage,))
 
     assert [ctx.previous_media for ctx in seen] == [(), (named,)]
+
+
+@pytest.mark.parametrize("offline", [True, False])
+async def test_run_production_tells_each_stage_whether_its_providers_are_fakes(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders], offline: bool
+) -> None:
+    seen: list[StageContext] = []
+
+    async def run(ctx: StageContext, inputs: None) -> Script:
+        seen.append(ctx)
+        return load_sample(Script)
+
+    stage = StageSpec(
+        name="script",
+        output=Script,
+        inputs=lambda ctx, upstream: None,
+        run=run,
+        gate=script.gate,
+    )
+    setup = replace(make_setup(new_fakes()), offline=offline)
+
+    await run_production(setup, RINGS, stages=(stage,))
+
+    assert [ctx.offline for ctx in seen] == [offline]

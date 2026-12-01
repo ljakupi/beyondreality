@@ -60,7 +60,10 @@ class StageOutcome:
 
 @dataclass(frozen=True, slots=True)
 class RunSetup:
-    """What a run's stages work with: the database, the library, providers and config."""
+    """What a run's stages work with: the database, the library, providers and config.
+
+    `offline` says the providers are the fakes, so the media they make has no licence.
+    """
 
     sessions: async_sessionmaker[AsyncSession]
     library_root: Path
@@ -68,6 +71,7 @@ class RunSetup:
     brand: BrandBible
     gates: GatesConfig
     registry: ModelRegistry
+    offline: bool = False
 
 
 class StageRunner:
@@ -145,6 +149,7 @@ class StageRunner:
             gate=self._setup.gates.stage(stage.name),
             registry=self._setup.registry,
             upstream=upstream,
+            offline=self._setup.offline,
         )
 
     async def _saved(

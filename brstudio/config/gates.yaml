@@ -6,7 +6,8 @@
 #                 fallback. The retry loop arrives in M5 (#37); until then each stage runs once.
 #
 # Thresholds are added with the gate metric that uses them, each with a conservative default and
-# a comment saying what it measures.
+# a comment saying what it measures. They are finite and never negative, except a loudness level in
+# LUFS (a name ending in _lufs).
 stages:
   # Stage 3. Gate v0 checks the schema only; the critic rubric and length check arrive in M6 (#41).
   script:
@@ -55,3 +56,18 @@ stages:
       max_fps: 60
       # How far a clip's width/height may be from 16:9, as a fraction (0.01 = 1%).
       aspect_tolerance: 0.01
+
+  # Stage 9. Gate v0 is deterministic: the schema, the bed covering the whole narration, its
+  # integrated loudness (measured by FFmpeg in run) and its licence terms. Spot effects arrive with
+  # long-form (M8).
+  music:
+    autonomy: L3
+    # One retry regenerates the bed: longer when it came back short, or asked to sit softer or
+    # louder when its loudness was out of range (the runner retries once until M5, #37).
+    max_attempts: 2
+    thresholds:
+      # The integrated loudness range accepted for a bed before it's mixed, in LUFS. Below the low
+      # end it's close to silent; above the high end it's a crushed, over-limited master. The edit
+      # ducks the bed under the narration and the master is normalized to the brand bible's target.
+      min_lufs: -30
+      max_lufs: -8

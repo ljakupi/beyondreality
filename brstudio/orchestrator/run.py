@@ -8,7 +8,7 @@ from brstudio.db.models import Production
 from brstudio.logging import get_logger
 from brstudio.orchestrator.runner import RunnableStage, RunSetup, StageOutcome, StageRunner
 from brstudio.providers.ledger import CostLedger, LedgerSummary
-from brstudio.stages import narration, script, storyboard, visuals
+from brstudio.stages import music, narration, script, storyboard, visuals
 from brstudio.store.productions import NewProduction, find_or_create_production
 
 # The stages `br run` runs, in order. Each M3 issue (#24-#29) adds the next one.
@@ -17,6 +17,7 @@ PIPELINE: tuple[RunnableStage, ...] = (
     storyboard.STAGE,
     narration.STAGE,
     visuals.STAGE,
+    music.STAGE,
 )
 
 

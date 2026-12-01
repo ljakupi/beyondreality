@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "beds": [
+    {
+      "id": "bed",
+      "audio": {
+        "path": "audio/music-bed-c1c1c1c1.wav",
+        "sha256": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+      },
+      "at_s": 0,
+      "duration_s": 92.0,
+      "requested_s": 92.0,
+      "prompt": "Instrumental documentary underscore: slow ambient synth pads, soft strings, no drums",
+      "loudness": {
+        "integrated_lufs": -16.4,
+        "true_peak_dbtp": -1.8
+      },
+      "licence": null
+    },
+    {
+      "id": "outro",
+      "audio": {
+        "path": "audio/music-outro-c2c2c2c2.wav",
+        "sha256": "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2"
+      },
+      "at_s": 90.0,
+      "duration_s": 10.0,
+      "requested_s": 10.0,
+      "prompt": "Warm strings resolving to a single held chord",
+      "loudness": {
+        "integrated_lufs": -18.0,
+        "true_peak_dbtp": -3.0
+      },
+      "licence": null
+    }
+  ]
+}

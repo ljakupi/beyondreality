@@ -41,8 +41,9 @@ cli ──▶ orchestrator ──▶ stages ────────────
   stages or spends money goes through the orchestrator.
 - Any layer except `contracts` may import `config` and `logging`. `config` imports nothing above `logging` and `errors`.
 - `media` holds deterministic measurements our own code takes of files (`media/audio.py`: `peak_dbfs`;
-  `media/video.py`: `probe_clip`, FFprobe's size, frame rate and length; `media/image.py`: `image_suffix`). It sits in
-  the layer with `providers` and `editors`, and imports neither.
+  `media/video.py`: `probe_clip`, FFprobe's size, frame rate and length; `media/loudness.py`: `measure_loudness`,
+  FFmpeg's EBU R128 integrated loudness and true peak; `media/image.py`: `image_suffix`). `media/tools.py` runs
+  FFmpeg and FFprobe for them. It sits in the layer with `providers` and `editors`, and imports neither.
 - `doctor/base.py` (the check registry) imports nothing from `brstudio`, so any layer can contribute a check.
   The checks themselves may read `config`, `db` and `media`.
 - Nothing imports `cli`.
@@ -222,6 +223,11 @@ and in this section together.
   - `visuals.py`: `Visuals` 1.0 (stage 8) holds one entry per fitted shot, in screen order: the `keyframe` and
     `clip` (`FileRef`s), the `keyframe_seed`, the clip length asked for (`requested_s`), and the clip's `spec`
     (`resolution`, `fps`, `duration_s`) as FFprobe read it. Shot ids are unique.
+  - `music.py`: `Music` 1.0 (stage 9) holds the `beds` in timeline order, without overlaps. Each bed has its `audio`
+    (`FileRef`), `at_s`, `duration_s` (the file's), the length asked for (`requested_s`), the `prompt`, its
+    `loudness` (`integrated_lufs`, `true_peak_dbtp`, floored at -70) and its `licence`: the provider terms it was
+    made under (provider, URL, version, `commercial_ok`), null only for a fake's media. `SoundPlan` (cues without
+    files) stays for the SFX planning that arrives with long-form.
   - `asset.py`: `AssetRef` 1.0 records one media file. It holds `media` (a `MediaKind`: image, video or audio; it
     isn't called `kind`, because `kind` is the artifact's registry key), a library-relative `path`, `sha256`,
     `duration_s`, `resolution` {width, height}, `fps`, `provider` and `model`.
@@ -828,6 +834,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - the stage's `gates.yaml` entry
   - `upstream`: the earlier stages' artifacts, so a gate can check against them
   - the attempt number and, on a retry, the last gate's feedback and the `previous` attempt's artifact
+  - `offline`: whether the providers are the fakes, whose media has no licence (from settings, through `RunSetup`;
+    [ADR 0022](adr/0022-music-gate-checks-the-beds-terms-and-lets-fakes-through-offline.md))
 
   It holds no database session, so a stage can't write state.
 - **Gates in M3 are stubs or deterministic.**
@@ -942,6 +950,24 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - when every failure in a fan-out is a typed error (a budget pause, a provider failure, FFprobe missing), the
     first is raised alone, not inside the TaskGroup's `ExceptionGroup`, so `br run` reports it as
     `br: <message>`. A failure that isn't typed (a bug) raises the whole group, so it's never hidden.
+- **Music v0** (`stages/music.py`, `prompts/music/bed.v1.md`):
+  - one instrumental bed under the whole narration on `elevenlabs_music`, asked for the narration's length plus a
+    2 s tail for the fade, rounded up to a tenth within the model's `min_clip_s`/`max_clip_s` (3–300 s).
+    `inputs()` refuses a narration longer than the longest bed before any call (chapter beds arrive in M8)
+  - the prompt (`bed.v1`) asks for a documentary underscore under a narrator, without vocals, lead melody or
+    drums, at a `level`: steady, or softer or louder on a retry
+  - `run` measures the bed's loudness with FFmpeg (`measure_loudness`) and copies the media's licence terms into
+    the artifact; the file goes to the runner as `audio/music-bed-<sha8>.wav`
+  - **gate** (`find_problems`): the first bed starts at 0 s and the last ends no earlier than the narration;
+    integrated loudness within `min_lufs`–`max_lufs` (-30 to -8 LUFS, before ducking and the master's
+    normalization); terms present with `commercial_ok`. Those terms are what the runner records as the bed's
+    `licences` row. Missing terms pass only `offline` (a fake's bed), and a licence problem **escalates**, since
+    a new take from the same provider brings the same terms
+    ([ADR 0022](adr/0022-music-gate-checks-the-beds-terms-and-lets-fakes-through-offline.md)). Scores:
+    `coverage_ratio`, `integrated_lufs`, `true_peak_dbtp`, `licensed`.
+  - **retry** (L3, `max_attempts: 2`): a short bed is asked for again longer, by what it lacked plus the tail; a bed
+    out of range is asked to sit softer or louder (a new prompt, so the cache doesn't answer with the same file).
+    Otherwise the take repeats its level.
 - **The packaged samples form one coherent production** (the script's four lines, a storyboard covering them in
   13 s). The offline run passes every gate; narration on its retry, since the fake voice reads the 27 words in
   10.8 s at speed 1.0 and in 13.0 s at the corrected 0.831 (the fake honours `speed`), which exercises the retry

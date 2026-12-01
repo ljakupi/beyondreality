@@ -67,6 +67,7 @@ INVALID_BECAUSE: dict[str, tuple[str, ...]] = {
         "verdict: Extra inputs are not permitted",
     ),
     "packaging.invalid.json": ("chapter 'Our sky, changed' at 10.0 s must start after 15.0 s",),
+    "music.invalid.json": ("bed 'outro' starts at 90 s, before 'bed' ends at 92 s",),
     "qc_report.invalid.json": ("shots are flagged but every check passed",),
     "script.invalid.json": ("duplicate line id 'ch1-l1'",),
     "sound_plan.invalid.json": ("music cue 'm2' starts at 40.0 s, before 'm1' ends at 45.0 s",),

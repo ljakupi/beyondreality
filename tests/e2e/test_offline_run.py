@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from brstudio.cli import app
 from brstudio.contracts.base import Artifact
+from brstudio.contracts.music import Music
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Storyboard
@@ -33,6 +34,7 @@ ARTIFACTS: tuple[tuple[str, str, type[Artifact]], ...] = (
     ("storyboard", "storyboard/storyboard.v1.json", Storyboard),
     ("narration", "audio/narration.v1.json", Narration),
     ("visuals", "video/visuals.v1.json", Visuals),
+    ("music", "audio/music.v1.json", Music),
 )
 
 
@@ -111,7 +113,7 @@ def test_br_run_offline_registers_each_narration_track_as_an_asset(
     rows = _query(
         fresh_database_migrated,
         "SELECT path, sha256, kind::text, provider FROM assets "
-        "WHERE path LIKE 'audio/%' ORDER BY id",
+        "WHERE path LIKE 'audio/narration-%' ORDER BY id",
     )
     assert rows == [(path, sha, "audio", None) for path, sha in tracks]
     assert all(sha256_file(folder / path) == sha for path, sha in tracks)
@@ -147,6 +149,34 @@ def test_br_run_offline_registers_each_shots_keyframe_and_clip_as_assets(
     assert all(sha256_file(folder / path) == sha for path, sha, _ in expected)
     fitted = {shot.id: shot.duration_s for shot in narration.shots}
     assert all(shot.spec.duration_s >= fitted[shot.id] for shot in visuals.shots)
+
+
+@pytest.mark.integration
+def test_br_run_offline_registers_a_music_bed_covering_the_narration(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+
+    code, _, stderr = _run(
+        fresh_database_migrated, library, "run", RINGS, "--minutes", "1.5", "--offline"
+    )
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    music = Music.model_validate_json((folder / "audio/music.v1.json").read_bytes())
+    narration = Narration.model_validate_json((folder / "audio/narration.v1.json").read_bytes())
+    (bed,) = music.beds
+    assert bed.at_s == 0
+    assert bed.end_s >= narration.duration_s
+    assert -30 <= bed.loudness.integrated_lufs <= -8
+    assert bed.licence is None  # a fake's media: no licence row, never publishable
+    rows = _query(
+        fresh_database_migrated,
+        "SELECT path, sha256, kind::text, provider, licence_id FROM assets "
+        "WHERE path LIKE 'audio/music-%'",
+    )
+    assert rows == [(bed.audio.path, bed.audio.sha256, "audio", None, None)]
+    assert sha256_file(folder / bed.audio.path) == bed.audio.sha256
 
 
 @pytest.mark.integration
