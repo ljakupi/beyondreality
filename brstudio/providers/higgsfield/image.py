@@ -1,9 +1,11 @@
 """HiggsfieldImage: keyframe stills from a prompt, as an async Higgsfield request.
 
-Docs read 2026-12-01 are listed in `wire.py`, `costs.py` and `common.py` (terms). The size asked
-for becomes Soul's aspect ratio and resolution, so it must be one of the shapes Soul makes; the
-still that comes back may differ in pixels, and the result reports what FFprobe read. The
-prompt, size, seed and key are checked before the pipeline reserves budget. The still is
+Docs read 2026-12-01 are listed in `wire.py`, `bodies.py`, `costs.py` and `common.py` (terms).
+The registry entry's `request_format` picks the body (`bodies.py`). The size asked for becomes
+the model's aspect ratio and resolution, so it must be a shape the model makes; the still that
+comes back may differ in pixels (a 2k still is larger than 1920x1080), and the result reports
+what FFprobe read. The prompt, size, seed and key are checked before the pipeline reserves
+budget. The still is
 downloaded, stored and probed *inside* the job's last poll, before the pipeline caches the
 response, so a cached response always names stored media.
 """
@@ -16,6 +18,7 @@ from brstudio.config.settings import Settings
 from brstudio.providers.base import GeneratedMedia, ImageRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.calls import CallOutcome, CallSpec
+from brstudio.providers.higgsfield.bodies import image_format, image_request
 from brstudio.providers.higgsfield.client import (
     HiggsfieldClient,
     cached_media_path,
@@ -29,7 +32,7 @@ from brstudio.providers.higgsfield.common import (
     require_prompt,
 )
 from brstudio.providers.higgsfield.costs import image_usd
-from brstudio.providers.higgsfield.wire import Body, CachedImage, image_body
+from brstudio.providers.higgsfield.wire import Body, CachedImage
 from brstudio.providers.offline import require_online
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.probe import FFprobe, MediaProbe
@@ -112,14 +115,20 @@ def estimate_cost(config: HiggsfieldConfig, request: ImageRequest) -> CallSpec:
 def _plan(config: HiggsfieldConfig, request: ImageRequest) -> tuple[Body, CallSpec]:
     """The body to submit and the pipeline's call for it, once the prompt is known to fit."""
     spec = config.model(request.model_key, PriceUnit.IMAGE)
+    fmt = image_format(request.model_key, spec)
     require_prompt(request.model_key, spec, request.prompt)
-    body = image_body(
-        prompt=request.prompt, width=request.width, height=request.height, seed=request.seed
+    body, params = image_request(
+        fmt,
+        endpoint=spec.model_id,
+        prompt=request.prompt,
+        width=request.width,
+        height=request.height,
+        seed=request.seed,
     )
     call = CallSpec(
         provider=PROVIDER,
         model=spec.model_id,
-        params={"endpoint": spec.model_id, "body": body},
+        params=params,
         estimate_usd=image_usd(spec),
         production_id=request.production_id,
     )

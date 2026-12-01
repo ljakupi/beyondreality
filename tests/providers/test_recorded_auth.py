@@ -1,6 +1,7 @@
 """The doctor's auth checks, replayed offline against the real answers `make smoke-live` recorded.
 
-Recorded 2026-12-01 with working keys; the ElevenLabs key had no User permission.
+Recorded 2026-12-01 with working keys; the ElevenLabs key had no User permission. The Higgsfield
+probe runs on the image model it was recorded with, which models.yaml may no longer name.
 """
 
 import httpx
@@ -12,9 +13,11 @@ from brstudio.doctor.base import CheckResult, Status
 from brstudio.providers.auth_checks import auth_checks
 from tests.fakes.clock import FakeClock
 from tests.fakes.keyring import InMemoryKeyring
-from tests.providers.cassettes import live_cassette_vcr
+from tests.providers.cassettes import CASSETTES, live_cassette_vcr
+from tests.providers.higgsfield.recorded import recorded_registry
 
 REPLAY = live_cassette_vcr("auth", serializer="yaml")
+RECORDING = CASSETTES / "auth" / "live" / "doctor.yaml"
 KEYS = {
     SecretName.OPENAI: "sk-test-not-a-real-key",
     SecretName.ANTHROPIC: "sk-ant-test-not-a-real-key",
@@ -30,7 +33,8 @@ async def _replayed(keyring: InMemoryKeyring) -> dict[str, CheckResult]:
     settings = Settings(offline=False, _env_file=None)
     with REPLAY.use_cassette("doctor.yaml"):
         async with httpx.AsyncClient() as http:
-            checks = auth_checks(settings, secrets, http, load_models(), FakeClock())
+            registry = recorded_registry(load_models(), RECORDING)
+            checks = auth_checks(settings, secrets, http, registry, FakeClock())
             return {check.name: await check.run() for check in checks}
 
 
@@ -59,4 +63,4 @@ async def test_recorded_elevenlabs_answers_read_as_every_permission_held(
 async def test_recorded_higgsfield_answer_reads_the_quote(fake_keyring: InMemoryKeyring) -> None:
     detail = (await _replayed(fake_keyring))["higgsfield auth"].detail
 
-    assert detail == "key works; a 720p still quotes $0.004"
+    assert detail == "key works; a 1280x720 still quotes $0.004"

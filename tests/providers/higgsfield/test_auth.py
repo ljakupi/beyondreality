@@ -22,7 +22,7 @@ async def _probe(answer: httpx.Response, key: Secret = KEY) -> tuple[Router, Sta
 async def test_higgsfield_probe_passes_with_the_quote() -> None:
     _, status, detail = await _probe(httpx.Response(200, json={"usd": "0.004"}))
 
-    assert (status, detail) == (Status.OK, "key works; a 720p still quotes $0.004")
+    assert (status, detail) == (Status.OK, "key works; a 1280x720 still quotes $0.004")
 
 
 async def test_higgsfield_probe_sends_the_key_id_and_secret() -> None:

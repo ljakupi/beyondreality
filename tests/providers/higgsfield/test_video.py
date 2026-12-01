@@ -197,6 +197,7 @@ async def test_higgsfield_video_budget_blocks_before_any_http_call(
         ({"prompt": "x" * 2501}, UnusableInputError, "takes at most 2500"),
         ({"model_key": "video_without_a_second_price"}, UnusableModelError, "video_second"),
         ({"model_key": "higgsfield_image"}, UnusableModelError, "no price for video_second"),
+        ({"model_key": "video_without_a_format"}, UnusableModelError, "request_format None"),
     ],
 )
 async def test_higgsfield_video_refuses_a_bad_request_before_reserving(

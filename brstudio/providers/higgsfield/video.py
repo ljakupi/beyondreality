@@ -1,10 +1,12 @@
 """HiggsfieldVideo: a clip that animates a keyframe, as an async Higgsfield request.
 
-Docs read 2026-12-01 are listed in `wire.py`, `costs.py` and `common.py` (terms). The model
-makes whole seconds, so the length asked for is rounded up, checked against the model's
+Docs read 2026-12-01 are listed in `wire.py`, `bodies.py`, `costs.py` and `common.py` (terms).
+The registry entry's `request_format` picks the body (`bodies.py`). The model makes whole
+seconds, so the length asked for is rounded up, checked against the model's
 `min_clip_s`/`max_clip_s` and priced per second, all before the pipeline reserves budget; the
-edit trims the clip to the cut. Clips come without sound. The endpoint takes no seed, so a
-request's `seed` is not sent and doesn't change the request hash.
+edit trims the clip to the cut. Clips are asked for without sound where the endpoint has the
+switch, and the edit uses only a clip's picture anyway. No endpoint takes a seed, so a request's
+`seed` is not sent and doesn't change the request hash.
 
 The keyframe is uploaded inside `submit()`, after the reservation, and the request hash covers
 its SHA-256 rather than the throwaway upload URL. A resumed job never uploads again. The clip
@@ -23,6 +25,12 @@ from brstudio.hashing import sha256_hex
 from brstudio.providers.base import GeneratedMedia, VideoRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.calls import CallOutcome, CallSpec
+from brstudio.providers.higgsfield.bodies import (
+    VideoFormat,
+    video_body,
+    video_format,
+    video_params,
+)
 from brstudio.providers.higgsfield.client import (
     HiggsfieldClient,
     cached_media_path,
@@ -41,8 +49,6 @@ from brstudio.providers.higgsfield.wire import (
     KEYFRAME_ROLE,
     CachedVideo,
     image_content_type,
-    video_body,
-    video_params,
     whole_seconds,
 )
 from brstudio.providers.offline import require_online
@@ -76,6 +82,7 @@ class _VideoJob:
     client: HiggsfieldClient
     auth: Secret
     endpoint: str
+    fmt: VideoFormat
     prompt: str
     seconds: int
     keyframe: Keyframe
@@ -84,7 +91,9 @@ class _VideoJob:
         image_url = await self.client.upload(
             self.auth, self.keyframe.data, self.keyframe.content_type
         )
-        body = video_body(prompt=self.prompt, image_url=image_url, duration_s=self.seconds)
+        body = video_body(
+            self.fmt, prompt=self.prompt, image_url=image_url, duration_s=self.seconds
+        )
         return await self.client.submit(self.auth, self.endpoint, body)
 
     async def poll(self, job_id: str) -> CallOutcome | None:
@@ -139,6 +148,7 @@ class HiggsfieldVideo:
             self._client,
             auth,
             planned.call.model,
+            planned.fmt,
             request.prompt,
             planned.seconds,
             planned.keyframe,
@@ -160,8 +170,9 @@ class HiggsfieldVideo:
 
 @dataclass(frozen=True, slots=True)
 class _Planned:
-    """A clip as it will be asked for: its whole seconds, its keyframe and the pipeline's call."""
+    """A clip as it will be asked for: its body format, whole seconds, keyframe and the call."""
 
+    fmt: VideoFormat
     seconds: int
     keyframe: Keyframe
     call: CallSpec
@@ -177,6 +188,7 @@ def estimate_cost(config: HiggsfieldConfig, request: VideoRequest) -> CallSpec:
 def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
     """The clip's length, keyframe and call, once the inputs are known to fit the model."""
     spec = config.model(request.model_key, PriceUnit.VIDEO_SECOND)
+    fmt = video_format(request.model_key, spec)
     require_prompt(request.model_key, spec, request.prompt)
     seconds = whole_seconds(request.duration_s)
     require_clip_length(request.model_key, spec, seconds)
@@ -186,9 +198,9 @@ def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
     call = CallSpec(
         provider=PROVIDER,
         model=spec.model_id,
-        params=video_params(endpoint=spec.model_id, prompt=request.prompt, duration_s=seconds),
+        params=video_params(fmt, endpoint=spec.model_id, prompt=request.prompt, duration_s=seconds),
         estimate_usd=video_usd(spec, seconds),
         production_id=request.production_id,
         inputs={KEYFRAME_ROLE: keyframe.sha256},
     )
-    return _Planned(seconds, keyframe, call)
+    return _Planned(fmt, seconds, keyframe, call)

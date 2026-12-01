@@ -29,6 +29,8 @@ KEY_ID = "hf-test-id"
 KEY_SECRET = "hf-test-secret-not-real"
 TEST_KEY = f"{KEY_ID}:{KEY_SECRET}"
 VCR = cassette_vcr("higgsfield", serializer="yaml")
+# The test registry's models: the earlier choices (ADR 0016), which the tests keep working so a
+# switch back is a models.yaml edit. The shipped models are tested in test_shipped_models.py.
 IMAGE_ENDPOINT = "higgsfield-ai/soul/v2/standard"
 VIDEO_ENDPOINT = "kling-video/v3.0/std/image-to-video"
 REQUEST_ID = "d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff"  # from Higgsfield's docs examples
@@ -54,6 +56,7 @@ REGISTRY = ModelRegistry.model_validate_json(
                 "higgsfield_image": {
                     "provider": "higgsfield",
                     "model_id": IMAGE_ENDPOINT,
+                    "request_format": "soul",
                     "billing": "metered",
                     "prices": {"image": "0.0032"},
                     "priced_at": "2026-12-01",
@@ -62,6 +65,7 @@ REGISTRY = ModelRegistry.model_validate_json(
                 "higgsfield_video": {
                     "provider": "higgsfield",
                     "model_id": VIDEO_ENDPOINT,
+                    "request_format": "kling_sound",
                     "billing": "metered",
                     "prices": {"video_second": "0.112"},
                     "limits": {"min_clip_s": 3, "max_clip_s": 15, "max_chars": 2500},
@@ -71,8 +75,25 @@ REGISTRY = ModelRegistry.model_validate_json(
                 "video_without_a_second_price": {
                     "provider": "higgsfield",
                     "model_id": VIDEO_ENDPOINT,
+                    "request_format": "kling_sound",
                     "billing": "metered",
                     "prices": {"image": "0.01"},
+                    "priced_at": "2026-12-01",
+                    "source": _SOURCE,
+                },
+                "image_without_a_format": {
+                    "provider": "higgsfield",
+                    "model_id": IMAGE_ENDPOINT,
+                    "billing": "metered",
+                    "prices": {"image": "0.0032"},
+                    "priced_at": "2026-12-01",
+                    "source": _SOURCE,
+                },
+                "video_without_a_format": {
+                    "provider": "higgsfield",
+                    "model_id": VIDEO_ENDPOINT,
+                    "billing": "metered",
+                    "prices": {"video_second": "0.112"},
                     "priced_at": "2026-12-01",
                     "source": _SOURCE,
                 },

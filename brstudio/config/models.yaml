@@ -4,6 +4,9 @@
 #   <registry_key>:              # snake_case, what the code asks for, e.g. motion_video
 #     provider: higgsfield       # openai | anthropic | elevenlabs | higgsfield
 #     model_id: "<vendor id>"    # exactly what the vendor's API expects
+#     request_format: soul       # optional: the body the adapter builds, for a vendor whose models
+#                                #   each take their own (Higgsfield stills: soul | kling_image;
+#                                #   clips: kling_sound | kling_resolution; ADR 0027)
 #     billing: metered           # metered | subscription (a monthly plan; recorded as notional cost)
 #     prices:                    # USD per unit: input_mtok, cached_input_mtok, cache_write_mtok,
 #       video_second: 0.042      #   output_mtok, video_second, audio_second, image, kchar, request,
@@ -132,6 +135,7 @@ models:
   higgsfield_image:
     provider: higgsfield
     model_id: "higgsfield-ai/soul/v2/standard"
+    request_format: soul
     billing: metered
     prices:
       image: 0.006
@@ -145,6 +149,7 @@ models:
   higgsfield_video:
     provider: higgsfield
     model_id: "kling-video/v3.0/std/image-to-video"
+    request_format: kling_sound
     billing: metered
     prices:
       video_second: 0.0714
