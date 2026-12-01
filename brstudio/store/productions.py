@@ -54,6 +54,11 @@ class NewProduction:
     slug: str | None = None
 
 
+def production_slug(new: NewProduction) -> str:
+    """The slug `new` names: its own, checked, or one made from the title."""
+    return check_slug(new.slug) if new.slug is not None else slugify(new.title)
+
+
 async def create_production(
     session: AsyncSession, library_root: Path, new: NewProduction
 ) -> Production:
@@ -63,7 +68,7 @@ async def create_production(
     committed, the folder is removed again. The number is above both the highest folder on
     disk and the highest the database holds, so a deleted folder never frees a number.
     """
-    slug = check_slug(new.slug) if new.slug is not None else slugify(new.title)
+    slug = production_slug(new)
     if await find_production(session, slug) is not None:
         raise LibraryError(f"a production with slug {slug!r} already exists")
     highest = await session.scalar(select(func.max(Production.folder_number)))
@@ -99,7 +104,7 @@ async def find_or_create_production(
     `br run` calls this, so running the same topic again picks up its production (ADR 0019).
     A slug that already belongs to another topic, length or pillar is refused, not reused.
     """
-    slug = check_slug(new.slug) if new.slug is not None else slugify(new.title)
+    slug = production_slug(new)
     existing = await find_production(session, slug)
     if existing is None:
         return await create_production(session, library_root, new), True

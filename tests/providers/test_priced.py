@@ -8,7 +8,6 @@ import pytest
 from brstudio.config.models import load_models
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.script import Script
-from brstudio.errors import UnusableInputError
 from brstudio.providers.base import (
     AlignRequest,
     AlignResult,
@@ -227,13 +226,23 @@ async def test_priced_provider_plans_a_cached_request_at_zero(world: World) -> N
     ]
 
 
-async def test_priced_provider_refuses_what_the_real_adapter_would(world: World) -> None:
+async def test_priced_provider_notes_what_the_real_adapter_would_refuse(world: World) -> None:
     too_short = SoundRequest("elevenlabs_music", "A sting.", 1.0, PRODUCTION)
 
-    with pytest.raises(UnusableInputError):
-        await world.providers.music.compose(too_short)
+    await world.providers.music.compose(too_short)
 
-    assert (world.plan.calls, world.media.requests) == ([], [])
+    [refusal] = world.plan.refusals
+    assert (refusal.capability, world.plan.calls) == (Capability.MUSIC, [])
+    assert "elevenlabs_music" in refusal.problem
+
+
+async def test_priced_provider_still_answers_a_request_it_could_not_price(world: World) -> None:
+    placeholder = SpeechRequest("elevenlabs_tts", ALIGN_TEXT, "placeholder-primary")
+
+    media = await world.providers.speech.synthesize(placeholder)
+
+    assert (media.path, world.media.requests) == (world.files.audio, [placeholder])
+    assert "placeholder" in world.plan.problems()[0]
 
 
 def _seed_cache(cache: ResponseCache, spec: CallSpec) -> None:

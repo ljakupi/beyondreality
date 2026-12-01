@@ -65,3 +65,13 @@ def test_call_plan_lines_group_by_provider_and_model_in_first_seen_order(
 
 def test_an_empty_call_plan_costs_nothing() -> None:
     assert (CallPlan().total_usd, CallPlan().lines()) == (Decimal(0), ())
+
+
+def test_call_plan_problems_lists_each_refusal_reason_once() -> None:
+    plan = CallPlan()
+    plan.refuse(Capability.SPEECH, "voice 'placeholder-primary' is a placeholder")
+    plan.refuse(Capability.MUSIC, "too short")
+    plan.refuse(Capability.SPEECH, "voice 'placeholder-primary' is a placeholder")
+
+    assert plan.problems() == ("voice 'placeholder-primary' is a placeholder", "too short")
+    assert plan.total_usd == Decimal(0)

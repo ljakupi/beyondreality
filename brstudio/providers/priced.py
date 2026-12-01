@@ -2,14 +2,22 @@
 
 `priced_providers` wraps a set of providers (the fakes, in a dry run). Every request is first
 priced with the real adapter's `estimate_cost` (`Estimators`) and added to a `CallPlan`, then
-handed to the wrapped provider for its answer. Pricing a request the real adapter would refuse
-(a prompt too long for the model, say) raises the same error the live run would.
+handed to the wrapped provider for its answer. A request the real adapter would refuse (a
+placeholder voice, a prompt too long for the model) isn't priced: the plan notes the reason, so
+the dry run can list every problem a live run would stop at, and the fake still answers it.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from pydantic import BaseModel
 
+from brstudio.errors import (
+    UnknownModelError,
+    UnsupportedSchemaError,
+    UnusableInputError,
+    UnusableModelError,
+)
 from brstudio.providers.base import (
     Aligner,
     AlignRequest,
@@ -33,7 +41,11 @@ from brstudio.providers.base import (
     VideoRequest,
 )
 from brstudio.providers.cache import ResponseCache
+from brstudio.providers.calls import CallSpec
 from brstudio.providers.estimates import CallPlan, Capability, Estimators
+
+# What a real adapter raises for a request it refuses before sending anything.
+REFUSALS = (UnusableInputError, UnusableModelError, UnsupportedSchemaError, UnknownModelError)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +55,15 @@ class Pricing:
     plan: CallPlan
     estimators: Estimators
     cache: ResponseCache
+
+    def price(self, capability: Capability, estimate: Callable[[], CallSpec]) -> None:
+        """Plan the call `estimate` describes, or note why the real adapter would refuse it."""
+        try:
+            spec = estimate()
+        except REFUSALS as error:
+            self.plan.refuse(capability, str(error))
+            return
+        self.plan.add(capability, spec, self.cache)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,16 +75,14 @@ class PricedText:
 
     async def generate(self, request: TextRequest) -> TextResult:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.text(request)
-        self.pricing.plan.add(Capability.TEXT, spec, self.pricing.cache)
+        self.pricing.price(Capability.TEXT, lambda: self.pricing.estimators.text(request))
         return await self.inner.generate(request)
 
     async def generate_structured[T: BaseModel](
         self, request: TextRequest, schema: type[T]
     ) -> StructuredResult[T]:
         """Plan the structured call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.text(request, schema)
-        self.pricing.plan.add(Capability.TEXT, spec, self.pricing.cache)
+        self.pricing.price(Capability.TEXT, lambda: self.pricing.estimators.text(request, schema))
         return await self.inner.generate_structured(request, schema)
 
 
@@ -78,8 +97,9 @@ class PricedCritic:
         self, request: CriticRequest, schema: type[T]
     ) -> StructuredResult[T]:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.critic(request, schema)
-        self.pricing.plan.add(Capability.CRITIC, spec, self.pricing.cache)
+        self.pricing.price(
+            Capability.CRITIC, lambda: self.pricing.estimators.critic(request, schema)
+        )
         return await self.inner.critique(request, schema)
 
 
@@ -92,8 +112,7 @@ class PricedSpeech:
 
     async def synthesize(self, request: SpeechRequest) -> GeneratedMedia:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.speech(request)
-        self.pricing.plan.add(Capability.SPEECH, spec, self.pricing.cache)
+        self.pricing.price(Capability.SPEECH, lambda: self.pricing.estimators.speech(request))
         return await self.inner.synthesize(request)
 
 
@@ -106,8 +125,7 @@ class PricedAligner:
 
     async def align(self, request: AlignRequest) -> AlignResult:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.aligner(request)
-        self.pricing.plan.add(Capability.ALIGNER, spec, self.pricing.cache)
+        self.pricing.price(Capability.ALIGNER, lambda: self.pricing.estimators.aligner(request))
         return await self.inner.align(request)
 
 
@@ -120,8 +138,7 @@ class PricedMusic:
 
     async def compose(self, request: SoundRequest) -> GeneratedMedia:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.music(request)
-        self.pricing.plan.add(Capability.MUSIC, spec, self.pricing.cache)
+        self.pricing.price(Capability.MUSIC, lambda: self.pricing.estimators.music(request))
         return await self.inner.compose(request)
 
 
@@ -134,8 +151,7 @@ class PricedSfx:
 
     async def generate(self, request: SoundRequest) -> GeneratedMedia:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.sfx(request)
-        self.pricing.plan.add(Capability.SFX, spec, self.pricing.cache)
+        self.pricing.price(Capability.SFX, lambda: self.pricing.estimators.sfx(request))
         return await self.inner.generate(request)
 
 
@@ -148,8 +164,7 @@ class PricedImage:
 
     async def generate(self, request: ImageRequest) -> GeneratedMedia:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.image(request)
-        self.pricing.plan.add(Capability.IMAGE, spec, self.pricing.cache)
+        self.pricing.price(Capability.IMAGE, lambda: self.pricing.estimators.image(request))
         return await self.inner.generate(request)
 
 
@@ -162,8 +177,7 @@ class PricedVideo:
 
     async def generate(self, request: VideoRequest) -> GeneratedMedia:
         """Plan the call, then answer with the wrapped provider."""
-        spec = self.pricing.estimators.video(request)
-        self.pricing.plan.add(Capability.VIDEO, spec, self.pricing.cache)
+        self.pricing.price(Capability.VIDEO, lambda: self.pricing.estimators.video(request))
         return await self.inner.generate(request)
 
 

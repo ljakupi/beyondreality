@@ -80,11 +80,29 @@ class PlanLine:
     cost_usd: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class Refusal:
+    """A request the real adapter would refuse before sending it, so a live run would stop."""
+
+    capability: Capability
+    problem: str
+
+
 @dataclass(slots=True)
 class CallPlan:
-    """The calls a dry run planned, in the order they were asked for."""
+    """The calls a dry run planned, in the order they were asked for, and the requests the
+    real adapters would refuse (which aren't priced)."""
 
     calls: list[PlannedCall] = field(default_factory=list)
+    refusals: list[Refusal] = field(default_factory=list)
+
+    def refuse(self, capability: Capability, problem: str) -> None:
+        """Note a request the real adapter would refuse, with its reason."""
+        self.refusals.append(Refusal(capability, problem))
+
+    def problems(self) -> tuple[str, ...]:
+        """Each distinct refusal reason once, in the order first met."""
+        return tuple(dict.fromkeys(refusal.problem for refusal in self.refusals))
 
     def add(self, capability: Capability, spec: CallSpec, cache: ResponseCache) -> PlannedCall:
         """Plan `spec`'s call, at $0 if `cache` already holds its answer."""
