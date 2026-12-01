@@ -51,13 +51,13 @@ def test_plan_graph_lasts_the_plans_whole_frames() -> None:
 
 def test_plan_graph_centres_a_crossfade_on_the_cut() -> None:
     plan = _plan(RINGS)
-    cut = plan.tracks.v1[2].at_s  # sh2 crossfades into sh3 (0.5 s: 8 frames each side)
+    cut = plan.tracks.v1[2].at_s  # sh2 crossfades into sh3 (0.5 s: 7 whole frames each side)
 
     xfade = next(line for line in _lines(RINGS) if line.startswith("[j1][v2]xfade"))
 
     offset = float(xfade.split("offset=")[1].split("[")[0])
-    assert offset == pytest.approx(round(cut * 30) / 30 - 8 / 30, abs=1e-6)
-    assert "duration=0.533333" in xfade
+    assert offset == pytest.approx(round(cut * 30) / 30 - 7 / 30, abs=1e-6)
+    assert "duration=0.466667" in xfade
 
 
 def test_plan_graph_extends_both_clips_of_a_crossfade_into_their_handles() -> None:
@@ -66,13 +66,13 @@ def test_plan_graph_extends_both_clips_of_a_crossfade_into_their_handles() -> No
     sh2, sh3 = plan.tracks.v1[1], plan.tracks.v1[2]
     sh2_frames = round(sh3.at_s * 30) - round(sh2.at_s * 30)
 
-    # sh2 is cut into from sh1 (no lead) and crossfades out (8 frames of tail).
+    # sh2 is cut into from sh1 (no lead) and crossfades out (7 frames of tail).
     assert (
-        f"trim=start_frame={round(sh2.in_s * 30)}:end_frame={round(sh2.in_s * 30) + sh2_frames + 8}"
+        f"trim=start_frame={round(sh2.in_s * 30)}:end_frame={round(sh2.in_s * 30) + sh2_frames + 7}"
         in lines[1]
     )
-    # sh3 starts 8 frames before its in_s.
-    assert f"trim=start_frame={round(sh3.in_s * 30) - 8}:" in lines[2]
+    # sh3 starts 7 frames before its in_s.
+    assert f"trim=start_frame={round(sh3.in_s * 30) - 7}:" in lines[2]
 
 
 def test_plan_graph_joins_a_straight_cut_with_concat() -> None:
@@ -82,7 +82,7 @@ def test_plan_graph_joins_a_straight_cut_with_concat() -> None:
 def test_plan_graph_fades_the_last_clip_out_over_the_whole_final_dip() -> None:
     last = _lines(RINGS)[3]
 
-    assert last.endswith("fade=type=out:start_frame=50:nb_frames=30[v3]")
+    assert last.endswith("fade=type=out:start_frame=49:nb_frames=30[v3]")
 
 
 def test_plan_graph_splits_an_inner_dip_to_black_across_the_cut() -> None:
@@ -133,3 +133,23 @@ def test_plan_graph_makes_silence_for_a_plan_without_sound() -> None:
 
     assert "anullsrc=r=48000:cl=stereo[silence]" in lines
     assert lines[-1].startswith("[silence]amix=inputs=1")
+
+
+def test_plan_graph_keeps_a_crossfade_within_the_handles_the_plan_promises() -> None:
+    # A 0.5 s crossfade on a cut at 2 s promises 0.25 s (7.5 frames) of source on each side.
+    first, second = RINGS["tracks"]["v1"][0], RINGS["tracks"]["v1"][1]
+    crossfade = {"type": "crossfade", "duration_s": 0.5}
+    v1 = [
+        {**first, "in_s": 0.0, "out_s": 2.0, "at_s": 0.0, "transition_out": crossfade},
+        {**second, "in_s": 0.25, "out_s": 1.25, "at_s": 2.0, "transition_out": None},
+    ]
+    data = with_value(RINGS, "tracks", {**RINGS["tracks"], "v1": v1, "a1_narration": []})
+    data = with_value(
+        with_value(data, "tracks.a2_music", []), "chapters", [{"at_s": 0, "title": "I"}]
+    )
+
+    lines = _lines(data)
+
+    assert "trim=start_frame=0:end_frame=67," in lines[0]  # 60 frames and 7 of handle, not 8
+    assert "trim=start_frame=1:end_frame=38," in lines[1]  # in_s at frame 8, less 7 of lead
+    assert "xfade=transition=fade:duration=0.466667:offset=1.766667" in lines[2]

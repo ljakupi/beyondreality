@@ -20,7 +20,9 @@ class RenderSpec(ContractModel):
 
     resolution: Resolution = Field(description="The frame size.")
     fps: float = Field(gt=0, le=240, allow_inf_nan=False, description="Frames per second.")
-    duration_s: Seconds = Field(description="The file's length, in seconds.")
+    duration_s: Seconds = Field(description="The file's length (its longest track), in seconds.")
+    video_duration_s: Seconds = Field(description="The picture track's length, in seconds.")
+    audio_duration_s: Seconds = Field(description="The sound track's length, in seconds.")
     video_codec: NonBlank = Field(description="The picture's codec, such as h264.")
     audio_codec: NonBlank = Field(description="The sound's codec, such as aac.")
     sample_rate_hz: int = Field(ge=8000, le=192000, description="The sound's sample rate.")

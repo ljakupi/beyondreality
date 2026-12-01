@@ -22,12 +22,13 @@ SAMPLE: dict[str, Any] = json.loads(sample_path("render").read_text())
 
 
 def _render(**spec: object) -> Render:
+    """The sample render, every length the plan's, with `spec` fields changed."""
+    lengths = ("duration_s", "video_duration_s", "audio_duration_s")
+    changes = {**dict.fromkeys(lengths, PLAN.duration_s), **spec}
     data = SAMPLE
-    for key, value in spec.items():
+    for key, value in changes.items():
         data = with_value(data, f"spec.{key}", value)
-    return Render.model_validate_json(
-        json.dumps(with_value(data, "spec.duration_s", spec.get("duration_s", PLAN.duration_s)))
-    )
+    return Render.model_validate_json(json.dumps(data))
 
 
 def _ctx(make_context: MakeContext, **kwargs: Any) -> StageContext:
@@ -55,8 +56,8 @@ async def test_gate_passes_a_render_that_matches_the_plan(make_context: MakeCont
     [
         ({"resolution": {"width": 1280, "height": 720}}, "is 1280x720, but the plan's frame is"),
         ({"fps": 25.0}, "runs at 25 fps, but the plan's rate is 30 fps"),
-        ({"duration_s": PLAN.duration_s + 0.5}, "+0.500 s from the plan's"),
-        ({"duration_s": PLAN.duration_s - 0.2}, "-0.200 s from the plan's"),
+        ({"video_duration_s": PLAN.duration_s + 0.5}, "+0.500 s from the plan's"),
+        ({"audio_duration_s": PLAN.duration_s - 0.2}, "-0.200 s from the plan's"),
     ],
 )
 async def test_gate_fails_a_render_that_doesnt_match_the_plan(
@@ -71,7 +72,9 @@ async def test_gate_fails_a_render_that_doesnt_match_the_plan(
 
 
 async def test_gate_allows_the_configured_duration_drift(make_context: MakeContext) -> None:
-    verdict = await assembly.gate(_ctx(make_context), _render(duration_s=PLAN.duration_s + 0.09))
+    verdict = await assembly.gate(
+        _ctx(make_context), _render(video_duration_s=PLAN.duration_s + 0.09)
+    )
 
     assert verdict.passed
 
@@ -125,3 +128,29 @@ async def test_run_renders_the_master_into_scratch_and_measures_it(
     assert not (tmp_path / "prod" / "renders").exists()  # the runner moves it, not the stage
     assert render.spec.duration_s == pytest.approx(5.0, abs=0.1)
     assert (await assembly.gate(ctx, render)).passed
+
+
+@pytest.mark.parametrize(
+    ("track", "label"), [("video_duration_s", "picture"), ("audio_duration_s", "sound")]
+)
+async def test_gate_fails_a_track_shorter_than_the_plan_even_if_the_file_isnt(
+    make_context: MakeContext, track: str, label: str
+) -> None:
+    verdict = await assembly.gate(_ctx(make_context), _render(**{track: PLAN.duration_s - 0.5}))
+
+    assert not verdict.passed
+    assert any(f"The master's {label} lasts" in note for note in verdict.feedback)
+
+
+@pytest.mark.integration
+async def test_run_names_gate_11s_feedback_when_its_retry_cant_render(
+    make_context: MakeContext, tmp_path: Path
+) -> None:
+    feedback = ("The master's picture lasts 9.000 s.",)
+    ctx = replace(
+        _ctx(make_context, attempt=2, feedback=feedback, previous=_render()),
+        scratch=tmp_path / "scratch",
+    )  # the plan's media isn't in the production folder, so libx264 can't render it either
+
+    with pytest.raises(RenderError, match=r"the retry after gate 11 failed: The master's picture"):
+        await assembly.run(ctx, assembly.inputs(ctx, ctx.upstream))

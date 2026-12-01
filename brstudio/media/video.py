@@ -59,7 +59,7 @@ def parse_clip_probe(out: bytes) -> ClipSpec:
 
 
 async def probe_render(path: Path, ffprobe: str = "ffprobe") -> RenderSpec:
-    """A rendered file's picture (size, frame rate, codec), sound (codec, rate) and length.
+    """A rendered file's picture (size, frame rate, codec), sound (codec, rate) and lengths.
 
     Raises MediaToolMissingError without FFprobe, MediaProbeError for a file it can't read or
     one without both a picture and a sound stream.
@@ -69,7 +69,8 @@ async def probe_render(path: Path, ffprobe: str = "ffprobe") -> RenderSpec:
         *("-v", "error"),
         *(
             "-show_entries",
-            "stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate"
+            "stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,sample_rate,"
+            "duration"
             ":format=duration",
         ),
         *("-of", "json", str(path)),
@@ -99,10 +100,16 @@ def parse_render_probe(out: bytes) -> RenderSpec:
     sample_rate = _positive(sound.get("sample_rate"))
     if sample_rate is None:
         raise ValueError("no sample rate in it")
+    # The container lasts as long as its longest track, so each track's own length is read too.
+    video_s, audio_s = _positive(picture.get("duration")), _positive(sound.get("duration"))
+    if video_s is None or audio_s is None:
+        raise ValueError(f"no {'picture' if video_s is None else 'sound'} length in it")
     return RenderSpec(
         resolution=clip.resolution,
         fps=clip.fps,
         duration_s=clip.duration_s,
+        video_duration_s=video_s,
+        audio_duration_s=audio_s,
         video_codec=str(picture.get("codec_name") or "unknown"),
         audio_codec=str(sound.get("codec_name") or "unknown"),
         sample_rate_hz=int(sample_rate),

@@ -250,7 +250,8 @@ and in this section together.
     - `failed` lists the failed checks. `passed` is true only when none failed and the disclosure is set.
 - `render.py`: `Render` 1.0 (stage 11, #29) records one rendered export.
   - It holds the `export` name, the `editor` and `encoder` that made it, the `file` (path and SHA-256) and its
-    `spec` as FFprobe read it: resolution, fps, length, video and audio codec, sample rate.
+    `spec` as FFprobe read it: resolution, fps, the file's length and each track's (the file lasts as long as its
+    longest track), video and audio codec, sample rate.
   - The file must sit directly in `renders/`. Codec and container are the editor's choice, so they're recorded here
     rather than in the plan.
 - `edit_plan.py`: `EditPlan` 1.0 (stage 10, #12) is the timeline every editor renders.
@@ -1020,7 +1021,9 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     artifact (`renders/render.v<N>.json`). The file goes to the runner in `Made.moves`, so nothing reaches
     `renders/` before the gate passes.
   - **gate 11** (L2, `max_attempts: 2`) re-checks the schema, then compares the measurement with the plan: the same
-    frame size, the frame rate within `max_fps_drift` (0.01) and the length within `max_duration_drift_s` (0.1 s).
+    frame size, the frame rate within `max_fps_drift` (0.01), and the picture's and the sound's lengths each within
+    `max_duration_drift_s` (0.1 s). Each track is checked on its own: the sound is always cut to the plan, so the
+    file's length would hide a short picture.
     A retry renders with the encoder after the one that failed. With none left, `RenderError` stops the run.
   - Integrated loudness (#50) and caption drift (#49) join gate 11 later.
   - `br run` prints the master's path after the stage list.
@@ -1093,6 +1096,8 @@ class EditorAdapter(Protocol):
   - Each clip is conformed to the master: frame rate, letterboxed size, square pixels, yuv420p and FFmpeg's default
     timebase, which `xfade` after a `concat` needs.
   - Crossfades extend both clips into their handles and start `xfade` half the crossfade before the cut (ADR 0009).
+    The half is rounded down to whole frames, so a 0.5 s crossfade at 30 fps is 7 frames each side, within the
+    0.25 s handle the plan promises.
     Straight cuts use `concat`. A dip to black fades each clip half the dip within its own frames, and the final dip
     fades the last clip over its whole length.
   - Narration and music are resampled to 48 kHz stereo, trimmed, delayed to their place by the sample and mixed at

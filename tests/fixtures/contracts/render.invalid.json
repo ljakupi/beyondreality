@@ -14,6 +14,8 @@
     },
     "fps": 30.0,
     "duration_s": 88.4,
+    "video_duration_s": 88.4,
+    "audio_duration_s": 88.4,
     "video_codec": "h264",
     "audio_codec": "aac",
     "sample_rate_hz": 48000

@@ -10,6 +10,7 @@ gets one retry with its feedback, if the stage's `max_attempts` allows it; full 
 fallbacks and `stage_runs` arrive in M5 (#35-#37).
 """
 
+import asyncio
 import shutil
 import tempfile
 from collections.abc import Iterator, Sequence
@@ -26,6 +27,7 @@ from brstudio.contracts.base import Artifact
 from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import ArtifactRecord, Production, ProviderName
 from brstudio.errors import StageGateError
+from brstudio.logging import get_logger
 from brstudio.providers.base import Providers
 from brstudio.stages.base import Attempt, NamedMedia, ProductionBrief, StageContext, Upstream
 from brstudio.store.artifacts import ArtifactStore
@@ -188,7 +190,7 @@ class StageRunner:
         try:
             yield folder
         finally:
-            shutil.rmtree(folder, ignore_errors=True)
+            shutil.rmtree(folder, onexc=_log_cleanup_failure)
 
     async def _save(
         self, production: Production, attempt: Attempt, scratch: Path
@@ -200,7 +202,8 @@ class StageRunner:
         for derived in attempt.files:
             place_derived(folder, derived.name, derived.data)
         for moved in attempt.moves:
-            place_scratch(folder, scratch, moved.name, moved.sha256)
+            # Hashing a render reads the whole file: off the event loop.
+            await asyncio.to_thread(place_scratch, folder, scratch, moved.name, moved.sha256)
         async with self._setup.sessions() as session:
             assets = AssetStore(session, self._setup.library_root)
             for named in attempt.media:
@@ -216,6 +219,11 @@ class StageRunner:
             return None
         spec = self._setup.registry.get(named.model_key)
         return MadeBy(ProviderName(spec.provider), spec.model_id, prompt=named.prompt)
+
+
+def _log_cleanup_failure(function: object, path: str, error: BaseException) -> None:
+    """Warn that part of a scratch folder couldn't be removed; it's safe to delete by hand."""
+    get_logger().warning("scratch.cleanup_failed", path=path, error=str(error))
 
 
 def _outcome(

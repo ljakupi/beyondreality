@@ -14,7 +14,6 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from brstudio.contracts.base import FileRef
 from brstudio.contracts.edit_plan import Aspect, EditPlan, Export
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.render import RENDERS_FOLDER, Render, RenderSpec
@@ -75,12 +74,15 @@ def find_problems(spec: RenderSpec, plan: EditPlan, allowed: Drifts) -> tuple[st
             f"The master runs at {spec.fps:g} fps, but the plan's rate is "
             f"{plan.production.fps:g} fps (allowed drift {allowed.fps:g})."
         )
-    drift = spec.duration_s - plan.duration_s
-    if abs(drift) > allowed.duration_s:
-        problems.append(
-            f"The master lasts {spec.duration_s:.3f} s, {drift:+.3f} s from the plan's "
-            f"{plan.duration_s:.3f} s (allowed drift {allowed.duration_s:g} s)."
-        )
+    # Each track on its own: the file lasts as long as its longest, and the sound is always cut
+    # to the plan, so the file's length alone would hide a short picture.
+    for label, length in (("picture", spec.video_duration_s), ("sound", spec.audio_duration_s)):
+        drift = length - plan.duration_s
+        if abs(drift) > allowed.duration_s:
+            problems.append(
+                f"The master's {label} lasts {length:.3f} s, {drift:+.3f} s from the plan's "
+                f"{plan.duration_s:.3f} s (allowed drift {allowed.duration_s:g} s)."
+            )
     return tuple(problems)
 
 
@@ -91,7 +93,10 @@ def _scores(spec: RenderSpec, plan: EditPlan) -> dict[str, float]:
             (spec.resolution.width, spec.resolution.height) == (want.width, want.height)
         ),
         "fps_drift": round(abs(spec.fps - plan.production.fps), 4),
-        "duration_drift_s": round(abs(spec.duration_s - plan.duration_s), 4),
+        "duration_drift_s": round(
+            max(abs(t - plan.duration_s) for t in (spec.video_duration_s, spec.audio_duration_s)),
+            4,
+        ),
     }
 
 
@@ -123,9 +128,16 @@ async def run(ctx: StageContext, inputs: AssemblyInputs) -> Made[Render]:
     build = adapter.build(inputs.plan, ctx.scratch / "work")
     for note in build.skipped:
         ctx.log.info("assembly.skipped", what=note)
-    rendered = await adapter.render(build, inputs.export)
+    try:
+        rendered = await adapter.render(build, inputs.export)
+    except RenderError as error:
+        if not ctx.feedback:
+            raise
+        notes = " ".join(ctx.feedback)
+        raise RenderError(f"{error} (this was the retry after gate 11 failed: {notes})") from error
     sha256 = await asyncio.to_thread(sha256_file, rendered.path)
-    name = f"{RENDERS_FOLDER}/{inputs.export.name}-{sha256[:8]}.mp4"
+    moved = ScratchFile(f"{RENDERS_FOLDER}/{inputs.export.name}-{sha256[:8]}.mp4", sha256)
+    name = moved.name
     target = _place(rendered.path, ctx.scratch / name)
     spec = await probe_render(target)
     ctx.log.info(
@@ -139,10 +151,10 @@ async def run(ctx: StageContext, inputs: AssemblyInputs) -> Made[Render]:
         export=inputs.export.name,
         editor=adapter.name,
         encoder=rendered.encoder,
-        file=FileRef(path=name, sha256=sha256),
+        file=moved.ref,
         spec=spec,
     )
-    return Made(render, moves=(ScratchFile(name, sha256),))
+    return Made(render, moves=(moved,))
 
 
 def encoders(ctx: StageContext) -> tuple[str, ...]:

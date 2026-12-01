@@ -69,10 +69,23 @@ async def test_probe_clip_says_when_ffprobe_is_missing(tmp_path: Path) -> None:
         await probe_clip(tmp_path / "x.mp4", ffprobe="no-such-ffprobe-here")
 
 
-def _render_json(*, video: bool = True, audio: bool = True, sample_rate: str = "48000") -> bytes:
+def _render_json(
+    *,
+    video: bool = True,
+    audio: bool = True,
+    sample_rate: str = "48000",
+    video_duration: str = "4.9",
+) -> bytes:
     streams: list[dict[str, object]] = []
     if audio:
-        streams.append({"codec_type": "audio", "codec_name": "aac", "sample_rate": sample_rate})
+        streams.append(
+            {
+                "codec_type": "audio",
+                "codec_name": "aac",
+                "sample_rate": sample_rate,
+                "duration": "5.0",
+            }
+        )
     if video:
         streams.append(
             {
@@ -82,6 +95,7 @@ def _render_json(*, video: bool = True, audio: bool = True, sample_rate: str = "
                 "height": 1080,
                 "avg_frame_rate": "30/1",
                 "r_frame_rate": "30/1",
+                "duration": video_duration,
             }
         )
     return json.dumps({"streams": streams, "format": {"duration": "5.0"}}).encode()
@@ -95,9 +109,16 @@ def test_parse_render_probe_reads_picture_sound_and_length() -> None:
     assert spec.duration_s == pytest.approx(5.0)
 
 
+def test_parse_render_probe_reads_each_tracks_own_length() -> None:
+    spec = parse_render_probe(_render_json(video_duration="4.2"))
+
+    assert (spec.video_duration_s, spec.audio_duration_s) == (4.2, 5.0)
+
+
 @pytest.mark.parametrize(
     ("data", "problem"),
     [
+        (_render_json(video_duration="N/A"), "no picture length"),
         (_render_json(video=False), "no picture"),
         (_render_json(audio=False), "no sound"),
         (_render_json(sample_rate="N/A"), "sample rate"),

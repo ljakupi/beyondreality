@@ -9,13 +9,15 @@ never accumulates and the film is exactly as many frames as the plan is long.
   crossfades, `concat` for a straight cut.
 - A crossfade is centred on the cut (ADR 0009): each clip runs half its length into the handle
   beyond the cut, and the fade starts half its length before the cut, so the film keeps its
-  length. A dip to black fades each clip within its own frames, half the dip on each side of the
+  length. The half is whole frames rounded down, so it never needs more source than the plan
+  promises. A dip to black fades each clip within its own frames, half the dip on each side of the
   cut; the dip that ends the film fades the last clip out over its whole length.
 - Sound: every narration and music clip is resampled to 48 kHz stereo, trimmed, delayed to its
   place by sample and mixed at unity. Until ducking arrives (#50), music plays at a constant
   `duck_db` below its level. The mix is padded or cut to the film's exact length.
 """
 
+import math
 from dataclasses import dataclass
 
 from brstudio.contracts.edit_plan import EditPlan, Transition, TransitionType, VideoClip
@@ -24,6 +26,8 @@ from brstudio.editors.ffmpeg.graph import Filter, FilterGraph, filter_
 SAMPLE_RATE = 48_000
 VIDEO_OUT = "vout"
 AUDIO_OUT = "aout"
+# Absorbs float noise when a time is a whole number of frames (0.2 * 30 = 6.000000000000001).
+_FRAME_EPSILON = 1e-6
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,10 +134,11 @@ def _is(transition: Transition | None, kind: TransitionType) -> bool:
 
 
 def _half(transition: Transition | None, fps: float) -> int:
-    """Half a transition in whole frames (at least one): its share on each side of the cut."""
+    """Half a transition in whole frames, rounded down (at least one): its share on each side of
+    the cut. Rounding down keeps a crossfade within the handles the plan promises (ADR 0009)."""
     if transition is None:
         return 0
-    return max(1, round(transition.duration_s * fps / 2))
+    return max(1, math.floor(transition.duration_s * fps / 2 + _FRAME_EPSILON))
 
 
 def _frame(seconds: float, fps: float) -> int:

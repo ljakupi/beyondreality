@@ -41,9 +41,21 @@
           "type": "number"
         },
         "duration_s": {
-          "description": "The file's length, in seconds.",
+          "description": "The file's length (its longest track), in seconds.",
           "exclusiveMinimum": 0,
           "title": "Duration S",
+          "type": "number"
+        },
+        "video_duration_s": {
+          "description": "The picture track's length, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Video Duration S",
+          "type": "number"
+        },
+        "audio_duration_s": {
+          "description": "The sound track's length, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "Audio Duration S",
           "type": "number"
         },
         "video_codec": {
@@ -70,6 +82,8 @@
         "resolution",
         "fps",
         "duration_s",
+        "video_duration_s",
+        "audio_duration_s",
         "video_codec",
         "audio_codec",
         "sample_rate_hz"
