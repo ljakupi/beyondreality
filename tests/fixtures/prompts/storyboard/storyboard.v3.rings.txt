@@ -212,7 +212,7 @@ camera with a 50 mm lens: a cylindrical commercial space station module with whi
 blankets and two dark-blue solar arrays fills the upper foreground, 400 km above the Pacific. A
 spacesuited astronaut works at its hatch, tiny against it. Below, scattered cumulus and blue
 ocean curve away to Earth's limb, where a thin arc of sunrise rim-lights the module from frame
-left, starless black sky. Cinematic, hyper-detailed, epic scale, photorealistic.
+left against a starless black sky. Cinematic, hyper-detailed, epic scale, photorealistic.
 motion: The clouds far below drift slowly from left to right as the station passes over them,
 and the astronaut moves one hand slowly along a rail. The module and its solar arrays stay
 perfectly rigid, with no flexing, spinning or blinking lights.
