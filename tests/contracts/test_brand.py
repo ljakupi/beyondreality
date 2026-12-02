@@ -17,7 +17,7 @@ VOICE_SETTINGS = {
 }
 
 VALID: dict[str, Any] = {
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "narrator": {
         "primary": {"voice_id": "21m00Tcm4TlvDq8ikWAM", "name": "Main", "settings": VOICE_SETTINGS},
         "backup": {"voice_id": "placeholder-backup", "name": "Backup", "settings": VOICE_SETTINGS},
@@ -72,6 +72,20 @@ def test_brand_bible_accepts_a_complete_bible() -> None:
     assert bible.look.title_styles["chapter"].font == "title"
 
 
+def test_brand_bible_leaves_the_film_style_open_by_default() -> None:
+    bible = _validate(VALID)
+
+    assert bible.look.style is None
+
+
+def test_brand_bible_carries_the_channel_style() -> None:
+    style = "Cinematic grade, rich contrast, fine 65 mm film grain"
+
+    bible = _validate(_with("look.style", style))
+
+    assert bible.look.style == style
+
+
 def test_brand_bible_pillars_match_the_database_enum() -> None:
     assert [p.value for p in Pillar] == [p.value for p in DbPillar]
 
@@ -107,6 +121,8 @@ def test_brand_bible_reports_placeholder_voices() -> None:
         ("banned.words", ["shocking", "Shocking"], "duplicate"),
         ("banned.claims", ["  "], "claims"),
         ("ai_disclosure", "", "ai_disclosure"),
+        ("look.style", "   ", "style"),
+        ("schema_version", "1.0", "schema_version"),
         ("schema_version", "2.0", "schema_version"),
     ],
 )

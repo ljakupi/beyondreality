@@ -3,7 +3,7 @@
 # (schema: schemas/brand_bible.v1.json). Check it with: uv run br brand check
 # Paths are relative to this folder.
 
-schema_version: "1.0"
+schema_version: "1.1"
 
 narrator:
   # ElevenLabs voices chosen on 2026-12-01 (#121). Confirm each voice's commercial-use terms
@@ -29,6 +29,9 @@ narrator:
 
 look:
   lut: br_cinematic.cube # identity placeholder until the real grade is chosen
+  # The channel's grade, added to every keyframe prompt so every video shares one look (#136,
+  # ADR 0030). Chosen from the 2026-12-02 keyframe test (look C, with the teal toned down).
+  style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
   palette:
     background: "#0B0E14"
     text: "#F2F2F2"
