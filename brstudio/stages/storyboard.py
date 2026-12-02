@@ -138,9 +138,9 @@ def _long_prompts(board: Storyboard, max_words: int | None) -> list[Problem]:
     return [
         Problem(
             scenes[shot.id],
-            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer: the "
-            "scene, the camera and lens, and the light. The film's style and the exclusions are "
-            "added for you.",
+            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer, "
+            "counting the cinema-still lead-in: the hero subject, the layers and the light. The "
+            "film's style and the exclusions are added for you.",
         )
         for shot in board.shots
         if (words := len(shot.prompt.split())) > max_words

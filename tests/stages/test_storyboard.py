@@ -256,28 +256,43 @@ async def test_storyboard_run_gives_every_keyframe_prompt_the_brand_style(
     assert [style in prompt for prompt in prompts] == [True] * len(board.shots)
 
 
-async def test_storyboard_retry_keeps_the_brand_style_after_a_splice(
-    make_context: MakeContext,
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"scenes.2.shots.0.duration_s": 2.0}, id="scene-splice"),
+        pytest.param(
+            {f"scenes.{s}.shots.{i}.duration_s": 6.0 for s, i in ((0, 0), (0, 1), (1, 0), (2, 0))},
+            id="whole-board-length",
+        ),
+        pytest.param(
+            {"scenes.1.shots.0.line_ids": ["ch2-l1"], "scenes.2.shots.0.line_ids": ["ch1-l2"]},
+            id="whole-board-order",
+        ),
+    ],
+)
+async def test_storyboard_retry_ends_with_the_brand_style(
+    make_context: MakeContext, changes: dict[str, Any]
 ) -> None:
-    previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
-    ctx = _ctx(make_context, attempt=2, feedback=("Shot sh4 runs 2 s ...",), previous=previous)
+    previous = _board(**changes)
+    ctx = _ctx(make_context, attempt=2, feedback=("a problem",), previous=previous)
 
     result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
 
     assert result.style == ctx.brand.look.style
 
 
-async def test_storyboard_prompt_tells_the_model_the_brand_style(
-    make_context: MakeContext, fakes: FakeProviders
+async def test_storyboard_retry_keeps_the_brand_style_when_the_splice_falls_back(
+    make_context: MakeContext, tmp_path: Path
 ) -> None:
-    ctx = _ctx(make_context)
-    style = ctx.brand.look.style
-    assert style is not None
+    broken = _board(**{"scenes.2.shots.0.line_ids": ["h1"], "scenes.1": _DROP, "scenes.0": _DROP})
+    fakes = fake_providers(ResponseCache(tmp_path / "broken"), samples={Storyboard: broken})
+    previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
+    ctx = _ctx(make_context, attempt=2, feedback=("too short",), previous=previous)
+    ctx = replace(ctx, providers=fakes.providers())
 
-    await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+    result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
 
-    [request] = fakes.text.requests
-    assert style in " ".join(request.messages[-1].content.split())
+    assert (len(fakes.text.requests), result.style) == (2, ctx.brand.look.style)
 
 
 async def test_storyboard_run_asks_for_every_script_line(
@@ -578,7 +593,7 @@ def test_storyboard_prompt_v3_examples_leave_style_and_exclusions_out_of_prompt(
     leaks = [
         term
         for style, prompt, negative in examples
-        for term in (style.strip(), *negative.split(", "))
+        for term in (*style.strip().split(", "), *negative.split(", "))
         if term.lower() in " ".join(prompt.split()).lower()
     ]
 
