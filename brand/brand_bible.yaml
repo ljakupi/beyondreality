@@ -95,11 +95,13 @@ looks:
     style: >-
       Hand-painted digital oils, visible loose brushstrokes, atmospheric perspective and epic
       scale, dusky blues, ochres and glowing gold, canvas texture
-    lead_in: "Digital matte painting for an epic science documentary:"
-    references: []
+    lead_in: "Digital matte painting for an epic science documentary, in the style of @image_1:"
+    # The user's pick from the first style frames (#140, 2026-12-04). Seedream kept the frame's
+    # painting best in the reference test (style-frames try-7aa9c7c6, against Kling edit's b7ab8004).
+    references: [looks/painterly-matte/style.jpg]
     motion: animated
-    image_model: higgsfield_image
-    video_model: higgsfield_video
+    image_model: higgsfield_image_references_seedream
+    video_model: higgsfield_video # until the shoot-out picks one
   # Look C: 1970s space-age concept art, airbrushed and saturated, for future and space topics.
   retro-scifi:
     style: >-
