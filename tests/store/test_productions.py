@@ -17,6 +17,7 @@ from brstudio.store.productions import (
 )
 
 RINGS = "What if Earth had rings"
+REALISM = "cinematic-realism"
 
 
 @pytest.mark.parametrize(
@@ -167,7 +168,7 @@ async def test_find_or_create_production_creates_one_for_a_new_topic(
     db_session: AsyncSession, tmp_path: Path
 ) -> None:
     production, created = await find_or_create_production(
-        db_session, tmp_path, NewProduction(RINGS, 1.5)
+        db_session, tmp_path, NewProduction(RINGS, 1.5), default_look=REALISM
     )
 
     assert (production.slug, production.folder_number, created) == (
@@ -184,10 +185,61 @@ async def test_find_or_create_production_reuses_the_production_of_the_same_topic
     first = await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5))
 
     again, created = await find_or_create_production(
-        db_session, tmp_path, NewProduction(RINGS, 1.5)
+        db_session, tmp_path, NewProduction(RINGS, 1.5), default_look=REALISM
     )
 
     assert (again.id, created) == (first.id, False)
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_records_the_look_asked_for(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production, _ = await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5, look="luminous-flat"), default_look=REALISM
+    )
+
+    assert production.look == "luminous-flat"
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_records_the_default_look_without_one(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production, _ = await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5), default_look=REALISM
+    )
+
+    assert production.look == REALISM
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_keeps_the_productions_look_on_a_rerun(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5, look="luminous-flat"), default_look=REALISM
+    )
+
+    again, _ = await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5), default_look=REALISM
+    )
+
+    assert again.look == "luminous-flat"
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_gives_a_production_without_a_look_one(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    first = await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5))  # `br new`
+
+    again, _ = await find_or_create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5), default_look=REALISM
+    )
+    await db_session.refresh(first)
+
+    assert (again.look, first.look) == (REALISM, REALISM)
 
 
 @pytest.mark.integration
@@ -203,12 +255,17 @@ async def test_find_or_create_production_reuses_the_production_of_the_same_topic
         pytest.param(
             NewProduction(RINGS, 1.5, Pillar.HISTORY), "science, not history", id="other-pillar"
         ),
+        pytest.param(
+            NewProduction(RINGS, 1.5, look="luminous-flat"),
+            "made in the cinematic-realism look, not luminous-flat",
+            id="other-look",
+        ),
     ],
 )
 async def test_find_or_create_production_refuses_a_slug_taken_by_another_request(
     db_session: AsyncSession, tmp_path: Path, new: NewProduction, problem: str
 ) -> None:
-    await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5))
+    await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5, look=REALISM))
 
     with pytest.raises(LibraryError, match=problem):
-        await find_or_create_production(db_session, tmp_path, new)
+        await find_or_create_production(db_session, tmp_path, new, default_look=REALISM)

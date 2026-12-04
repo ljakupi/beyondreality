@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "narrator": {
     "primary": {
       "voice_id": "21m00Tcm4TlvDq8ikWAM",
@@ -18,6 +18,17 @@
     "fonts": {"title": {"family": "Inter"}},
     "title_styles": {}
   },
+  "looks": {
+    "cinematic-realism": {
+      "style": "Cinematic grade",
+      "lead_in": "Film still:",
+      "references": [],
+      "motion": "restrained",
+      "image_model": "higgsfield_image",
+      "video_model": "higgsfield_video"
+    }
+  },
+  "default_look": "cinematic-realism",
   "pacing": {
     "words_per_minute": 150,
     "shot_seconds": {"min": 3.0, "max": 8.0},

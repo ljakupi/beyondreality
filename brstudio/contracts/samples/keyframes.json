@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "look": "cinematic-realism",
+  "shots": [
+    {
+      "id": "sh1",
+      "keyframe": {
+        "path": "images/kf-sh1-a1a1a1a1.png",
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      },
+      "seed": null
+    },
+    {
+      "id": "sh2",
+      "keyframe": {
+        "path": "images/kf-sh2-a2a2a2a2.png",
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+      },
+      "seed": 2
+    }
+  ]
+}

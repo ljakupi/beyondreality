@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "look": "Cinematic Realism",
+  "shots": [
+    {
+      "id": "sh1",
+      "keyframe": {"path": "../outside.png", "sha256": "not-a-hash"},
+      "seed": -1
+    },
+    {
+      "id": "sh1",
+      "keyframe": {
+        "path": "images/kf-sh1-a1a1a1a1.png",
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      },
+      "seed": null
+    }
+  ]
+}

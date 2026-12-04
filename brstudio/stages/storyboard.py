@@ -5,6 +5,11 @@ that fit the video model's clip limits, and the shots add up to the narration's 
 a tolerance from `gates.yaml`. A retry regenerates only the scenes with problems, and splices
 them back in; a problem of the whole storyboard (its length, or lines out of order)
 regenerates all of it.
+
+The production's look (#139) picks the prompt's motion rules (restrained or animated), fixes the
+film's style, and sets the clip limits through its video model. Its lead-in opens every
+keyframe prompt in code, so the storyboard writes what follows it and the word limit doesn't
+count it.
 """
 
 import re
@@ -14,22 +19,22 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from brstudio.contracts.base import validation_problems
+from brstudio.contracts.brand import FilmLook
 from brstudio.contracts.gate import GateResult
 from brstudio.contracts.script import Script
 from brstudio.contracts.storyboard import Scene, Storyboard
-from brstudio.errors import StageOutputError
+from brstudio.errors import StageInputError, StageOutputError
 from brstudio.providers.base import Message, TextRequest
 from brstudio.stages.base import StageContext, StageSpec, Upstream, schema_gate
 from brstudio.stages.prompts import load_prompt
 
 NAME = "storyboard"
-PROMPT = "storyboard/storyboard.v3"
-SCENES_PROMPT = "storyboard/scenes.v3"
-# Registry keys from models.yaml (red line 8). Visuals v0 (#26) makes every shot an
-# image-to-video clip on one model, so every shot must fit its limits; the cost router (#45)
-# will route each tier to its own model.
+PROMPT = "storyboard/storyboard.v4"
+SCENES_PROMPT = "storyboard/scenes.v4"
+# The registry key from models.yaml (red line 8). Visuals v0 (#26) makes every shot an
+# image-to-video clip on the look's video model, so every shot must fit its limits; the cost
+# router (#45) will route each tier to its own model.
 MODEL_KEY = "openai_text"
-VIDEO_MODEL_KEY = "higgsfield_video"
 # Room for a long storyboard as JSON plus the model's reasoning; the reservation counts it all.
 MAX_OUTPUT_TOKENS = 16_000
 DURATION_TOLERANCE = "duration_tolerance"
@@ -62,12 +67,12 @@ class StoryboardInputs:
     shot_max_s: float
     tolerance: float
     max_prompt_words: int | None = None  # the keyframe prompt's word limit; None checks none
-    look: str | None = None  # the channel's grade from the brand bible; None lets the model choose
+    look: FilmLook | None = None  # the production's look; None is only for the pure checks
 
 
 def clip_limits(ctx: StageContext) -> ClipLimits:
-    """The video model's clip limits, from models.yaml."""
-    limits = ctx.registry.get(VIDEO_MODEL_KEY).limits
+    """The look's video model's clip limits, from models.yaml."""
+    limits = ctx.registry.get(ctx.look.video_model).limits
     return ClipLimits(limits.min_clip_s, limits.max_clip_s)
 
 
@@ -103,20 +108,21 @@ def inputs(ctx: StageContext, upstream: Upstream) -> StoryboardInputs:
         shot_max_s=shot_max_s,
         tolerance=tolerance,
         max_prompt_words=int(ctx.gate.threshold(MAX_PROMPT_WORDS)),
-        look=ctx.brand.look.style,
+        look=ctx.look,
     )
 
 
 # --- the checks ------------------------------------------------------------------------
 
 
-def find_problems(
+def find_problems(  # noqa: PLR0913  (the board, its script, two limits and two prompt rules)
     board: Storyboard,
     script: Script,
     limits: ClipLimits,
     tolerance: float,
     *,
     max_prompt_words: int | None = None,
+    lead_in: str | None = None,
 ) -> tuple[Problem, ...]:
     """Everything wrong with `board` as a picture of `script`, each with the scene to fix."""
     return (
@@ -126,25 +132,48 @@ def find_problems(
         *_clip_lengths(board, limits),
         *_total_length(board, script, tolerance),
         *_long_prompts(board, max_prompt_words),
+        *_repeated_lead_ins(board, lead_in),
     )
 
 
 def _long_prompts(board: Storyboard, max_words: int | None) -> list[Problem]:
-    """Shots whose keyframe prompt runs past the word limit (the style and the exclusions are
-    added later, so they don't count)."""
+    """Shots whose keyframe prompt runs past the word limit (the look's lead-in, the style and
+    the exclusions are added later, so they don't count)."""
     if max_words is None:
         return []
     scenes = _scene_of_shots(board)
     return [
         Problem(
             scenes[shot.id],
-            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer, "
-            "counting the cinema-still lead-in: the hero subject, the layers and the light. The "
-            "film's style and the exclusions are added for you.",
+            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer: the "
+            "hero subject, the layers and the light. The look's lead-in, the film's style and "
+            "the exclusions are added for you and don't count.",
         )
         for shot in board.shots
         if (words := len(shot.prompt.split())) > max_words
     ]
+
+
+def _repeated_lead_ins(board: Storyboard, lead_in: str | None) -> list[Problem]:
+    """Shots whose prompt opens with the look's lead-in, which code adds in front of it."""
+    if lead_in is None:
+        return []
+    opening = _words(lead_in)
+    scenes = _scene_of_shots(board)
+    return [
+        Problem(
+            scenes[shot.id],
+            f'Shot {shot.id}\'s prompt repeats the lead-in "{lead_in.strip()}", which is added '
+            "in front of every prompt for you: start with the hero subject.",
+        )
+        for shot in board.shots
+        if _words(shot.prompt)[: len(opening)] == opening
+    ]
+
+
+def _words(text: str) -> list[str]:
+    """`text`'s words, lowercased and without the punctuation around them."""
+    return [word.strip(".,:;!?\"'").casefold() for word in text.split()]
 
 
 def _scene_of_shots(board: Storyboard) -> dict[str, str]:
@@ -280,7 +309,9 @@ async def gate(ctx: StageContext, artifact: Storyboard) -> GateResult:
     script = ctx.upstream.require(Script)
     limits, tolerance = _gate_settings(ctx)
     words = int(ctx.gate.threshold(MAX_PROMPT_WORDS))
-    problems = find_problems(artifact, script, limits, tolerance, max_prompt_words=words)
+    problems = find_problems(
+        artifact, script, limits, tolerance, max_prompt_words=words, lead_in=ctx.look.lead_in
+    )
     return GateResult(
         schema_version="1.0",
         passed=not problems,
@@ -305,7 +336,7 @@ async def run(ctx: StageContext, inputs: StoryboardInputs) -> Storyboard:
             ctx.log.warning("storyboard.splice_failed", error=str(error))
             failing = ()
             board = await _ask(ctx, render_prompt(ctx, inputs))
-    board = with_look(board, inputs.look)
+    board = with_look(board, _look(inputs).style)
     ctx.log.info(
         "storyboard.written",
         scenes=len(board.scenes),
@@ -316,12 +347,18 @@ async def run(ctx: StageContext, inputs: StoryboardInputs) -> Storyboard:
     return board
 
 
-def with_look(board: Storyboard, look: str | None) -> Storyboard:
-    """`board` with the channel's look as its film's style, so every video shares one grade
-    whatever the model wrote (#136). Without a channel look, the model's own style stays."""
-    if look is None or board.style == look:
+def with_look(board: Storyboard, style: str) -> Storyboard:
+    """`board` with the look's style as its film's style, whatever the model wrote (#136)."""
+    if board.style == style:
         return board
-    return board.model_copy(update={"style": look})
+    return board.model_copy(update={"style": style})
+
+
+def _look(inputs: StoryboardInputs) -> FilmLook:
+    """The production's look, which the stage always gives (only pure checks go without)."""
+    if inputs.look is None:
+        raise StageInputError("the storyboard needs the production's look")
+    return inputs.look
 
 
 def _failing_scenes(previous: Storyboard, inputs: StoryboardInputs) -> tuple[str, ...]:
@@ -332,6 +369,7 @@ def _failing_scenes(previous: Storyboard, inputs: StoryboardInputs) -> tuple[str
         inputs.limits,
         inputs.tolerance,
         max_prompt_words=inputs.max_prompt_words,
+        lead_in=inputs.look.lead_in if inputs.look is not None else None,
     )
     if not problems or any(p.scene_id is None for p in problems):
         return ()
@@ -403,7 +441,7 @@ def render_prompt(ctx: StageContext, inputs: StoryboardInputs) -> str:
     """The prompt for a whole storyboard, with the last gate's feedback on a retry."""
     return load_prompt(PROMPT).render(
         **_shared(inputs),
-        look_style=inputs.look,
+        look_style=_look(inputs).style,
         feedback=ctx.feedback if ctx.attempt > 1 else (),
     )
 
@@ -421,9 +459,13 @@ def render_scenes_prompt(
 
 
 def _shared(inputs: StoryboardInputs) -> dict[str, object]:
-    """The values both prompts take: the script's lines and the lengths to keep to."""
+    """The values both prompts take: the script's lines, the lengths to keep to, and the look's
+    lead-in and motion rules."""
     script = inputs.script
+    look = _look(inputs)
     return {
+        "lead_in": look.lead_in.strip(),
+        "motion": look.motion.value,
         "chapters": (
             (None, "Hook", script.hook),
             *((c.id, c.title, c.lines) for c in script.chapters),

@@ -1,25 +1,30 @@
 import asyncio
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from brstudio.config.models import Provider, ProviderLimits
 from brstudio.contracts.asset import Resolution
+from brstudio.contracts.base import FileRef
+from brstudio.contracts.keyframes import Keyframes, ShotKeyframe
 from brstudio.contracts.narration import Narration, ShotTiming
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Storyboard
 from brstudio.contracts.visuals import Visuals
 from brstudio.errors import BudgetPausedError, StageInputError
-from brstudio.hashing import sha256_file
-from brstudio.providers.base import GeneratedMedia, ImageGenerator, ImageRequest, VideoRequest
+from brstudio.hashing import sha256_file, sha256_hex
+from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoGenerator, VideoRequest
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import visuals
 from brstudio.stages.base import Made, StageContext, Upstream
-from tests.stages.conftest import MakeContext
+from brstudio.stages.shot_prompts import clip_prompt
+from tests.stages.conftest import FLAT, FLAT_LOOK, RINGS, MakeContext
 
 NARRATION = load_sample(Narration)
 STYLE = "Kodak Portra 400 look, natural colour, fine grain"
+LEAD_IN = "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
 
 
 def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
@@ -36,8 +41,15 @@ def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
     )
 
 
+def _still(shot: Shot) -> FileRef:
+    """The saved still of `shot`, named by its prompt, so equal shots share one still."""
+    digest = sha256_hex(shot.prompt.encode())
+    return FileRef(path=f"images/kf-{digest[:8]}.png", sha256=digest)
+
+
 def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
-    """A storyboard of `shots` and a narration fitting each to `fitted_s` on screen."""
+    """A storyboard of `shots`, a saved still for each, and a narration fitting each shot to
+    `fitted_s` on screen."""
     board = Storyboard(
         schema_version="2.0",
         style=STYLE,
@@ -49,7 +61,12 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     )
     # model_copy skips validation: the gate only reads the fitted shots.
     narration = NARRATION.model_copy(update={"shots": timings})
-    return Upstream().adding(board).adding(narration)
+    stills = Keyframes(
+        schema_version="1.0",
+        look="cinematic-realism",
+        shots=tuple(ShotKeyframe(id=s.id, keyframe=_still(s), seed=None) for s in shots),
+    )
+    return Upstream().adding(board).adding(stills).adding(narration)
 
 
 THREE = (_shot("sh1", "Rings at dawn."), _shot("sh2", "Rings at noon."), _shot("sh3", "Dusk."))
@@ -74,30 +91,33 @@ def _with_spec(artifact: Visuals, shot: int, **spec: object) -> Visuals:
 # --- run ----------------------------------------------------------------------------------
 
 
-async def test_visuals_run_makes_a_keyframe_and_a_clip_for_every_shot(
+async def test_visuals_run_makes_a_clip_for_every_shot_from_its_saved_still(
     make_context: MakeContext,
 ) -> None:
     made = await _run(_context(make_context, _setup(*THREE)))
 
     artifact = Visuals.model_validate_json(made.artifact.model_dump_json())
     assert [s.id for s in artifact.shots] == ["sh1", "sh2", "sh3"]
-    names = [m.name for m in made.media]
-    for entry in artifact.shots:
-        assert entry.keyframe.path == f"images/kf-{entry.id}-{entry.keyframe.sha256[:8]}.png"
+    for entry, shot in zip(artifact.shots, THREE, strict=True):
+        assert (entry.keyframe, entry.keyframe_seed) == (_still(shot), None)
         assert entry.clip.path == f"video/{entry.id}-{entry.clip.sha256[:8]}.mp4"
-        assert {entry.keyframe.path, entry.clip.path} <= set(names)
+    assert [m.name for m in made.media] == [entry.clip.path for entry in artifact.shots]
 
 
-async def test_visuals_run_hands_over_files_that_match_the_artifacts_hashes(
+async def test_visuals_run_makes_no_image_calls_on_a_first_attempt(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    await _run(_context(make_context, _setup(*THREE)))
+
+    assert (len(fakes.image.requests), len(fakes.video.requests)) == (0, 3)
+
+
+async def test_visuals_run_hands_over_clips_that_match_the_artifacts_hashes(
     make_context: MakeContext,
 ) -> None:
     made = await _run(_context(make_context, _setup(*THREE)))
 
-    refs = {
-        ref.path: ref.sha256
-        for entry in made.artifact.shots
-        for ref in (entry.keyframe, entry.clip)
-    }
+    refs = {entry.clip.path: entry.clip.sha256 for entry in made.artifact.shots}
     assert {named.name: sha256_file(named.media.path) for named in made.media} == refs
 
 
@@ -111,27 +131,32 @@ async def test_visuals_run_records_each_clips_spec_as_ffprobe_reads_it(
     assert spec.duration_s == pytest.approx(3.0, abs=0.01)  # 2.2 s + 0.5 s handle, rounded up
 
 
-async def test_visuals_run_asks_for_a_1080p_keyframe_and_a_clip_from_it(
+async def test_visuals_run_asks_the_looks_video_model_for_a_clip_from_the_saved_still(
     make_context: MakeContext, fakes: FakeProviders
 ) -> None:
-    await _run(_context(make_context, _setup(_shot("sh1"))))
+    shot = _shot("sh1")
+    await _run(_context(make_context, _setup(shot)))
 
-    (still,) = fakes.image.requests
     (clip,) = fakes.video.requests
-    assert (still.model_key, still.width, still.height, still.seed) == (
-        "higgsfield_image",
-        1920,
-        1080,
-        None,
-    )
-    assert still.prompt == f"Rings over a city. Atmosphere: dusk. {STYLE}."
     assert clip.model_key == "higgsfield_video"
     assert clip.prompt == (
         "Leaves sway in a light breeze; the ring stays rigid and still. Camera: slow push in."
     )
-    assert clip.duration_s == 3.0
-    assert clip.keyframe is not None
-    assert still.production_id == clip.production_id == 7
+    assert (clip.duration_s, clip.keyframe, clip.production_id) == (
+        3.0,
+        RINGS.folder / _still(shot).path,
+        7,
+    )
+
+
+async def test_visuals_run_makes_every_clip_on_the_looks_video_model(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    await _run(_context(make_context, _setup(*THREE), look=FLAT))
+
+    assert {r.model_key for r in fakes.video.requests} == {"higgsfield_video_seedance"}
+    # Seedance makes 4 to 30 s, so a 2.2 s shot asks the shortest clip it makes.
+    assert {r.duration_s for r in fakes.video.requests} == {4.0}
 
 
 async def test_visuals_run_sends_two_identical_shots_as_one_request_each(
@@ -139,16 +164,10 @@ async def test_visuals_run_sends_two_identical_shots_as_one_request_each(
 ) -> None:
     made = await _run(_context(make_context, _setup(_shot("sh1"), _shot("sh2"))))
 
-    assert len(fakes.image.requests) == 1
     assert len(fakes.video.requests) == 1
     first, second = made.artifact.shots
     assert first.clip.sha256 == second.clip.sha256
-    assert [m.name for m in made.media] == [
-        first.keyframe.path,
-        first.clip.path,
-        second.keyframe.path,
-        second.clip.path,
-    ]
+    assert [m.name for m in made.media] == [first.clip.path, second.clip.path]
 
 
 async def test_visuals_run_twice_makes_identical_requests(
@@ -205,17 +224,17 @@ async def test_visuals_run_never_exceeds_the_providers_concurrency_limit(
     await _run(replace(ctx, providers=providers, registry=registry))
 
     assert counter.peak == limit
-    assert len(fakes.image.requests) == len(fakes.video.requests) == 6
+    assert len(fakes.video.requests) == 6
 
 
 class _PausesOn:
-    """A fake image provider whose budget pauses on one prompt."""
+    """A fake video provider whose budget pauses on one still."""
 
-    def __init__(self, inner: ImageGenerator, prompt: str) -> None:
-        self._inner, self._prompt = inner, prompt
+    def __init__(self, inner: VideoGenerator, still: FileRef) -> None:
+        self._inner, self._still = inner, still
 
-    async def generate(self, request: ImageRequest) -> GeneratedMedia:
-        if request.prompt.startswith(self._prompt):
+    async def generate(self, request: VideoRequest) -> GeneratedMedia:
+        if request.keyframe == RINGS.folder / self._still.path:
             raise BudgetPausedError(
                 "spending paused at 90% of the budget",
                 production_id=7,
@@ -230,7 +249,8 @@ async def test_visuals_run_raises_a_budget_pause_as_itself(
     make_context: MakeContext, fakes: FakeProviders
 ) -> None:
     ctx = _context(make_context, _setup(*THREE))
-    paused = replace(ctx, providers=replace(ctx.providers, image=_PausesOn(fakes.image, "Dusk")))
+    pauses = _PausesOn(fakes.video, _still(THREE[2]))
+    paused = replace(ctx, providers=replace(ctx.providers, video=pauses))
 
     with pytest.raises(BudgetPausedError, match="paused at 90%"):
         await _run(paused)
@@ -341,15 +361,80 @@ async def test_visuals_retry_redoes_only_the_shot_that_failed_its_spec(
     made = await _run(ctx)
 
     assert [(r.prompt, r.seed) for r in fakes.image.requests] == [
-        (f"Rings at noon. Atmosphere: dusk. {STYLE}.", 2)
+        (f"{LEAD_IN} Rings at noon. Atmosphere: dusk. {STYLE}.", 2)
     ]
     assert len(fakes.video.requests) == 1
     kept = (made.artifact.shots[0], made.artifact.shots[2])
     assert kept == (first.artifact.shots[0], first.artifact.shots[2])
-    assert made.artifact.shots[1].keyframe_seed == 2
+    retaken = made.artifact.shots[1]
+    assert retaken.keyframe_seed == 2
+    assert retaken.keyframe.path == f"images/kf-sh2-{retaken.keyframe.sha256[:8]}.png"
     assert (await visuals.gate(ctx, made.artifact)).passed
-    names = {m.name for m in made.media}
-    assert {first.artifact.shots[0].clip.path, first.artifact.shots[2].clip.path} <= names
+    assert [m.name for m in made.media] == [
+        first.artifact.shots[0].clip.path,
+        retaken.keyframe.path,
+        retaken.clip.path,
+        first.artifact.shots[2].clip.path,
+    ]
+
+
+async def test_visuals_retry_takes_a_still_unlike_one_a_keyframes_retry_saved(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    board_and_narration = _setup(*THREE)
+    saved = board_and_narration.require(Keyframes)
+    retaken = tuple(entry.model_copy(update={"seed": 2}) for entry in saved.shots)
+    upstream = board_and_narration.adding(saved.model_copy(update={"shots": retaken}))
+    first = await _run(_context(make_context, upstream))
+    ctx = replace(
+        _context(
+            make_context,
+            upstream,
+            attempt=2,
+            feedback=("fps",),
+            previous=_with_spec(first.artifact, 1, fps=12.0),
+        ),
+        previous_media=first.media,
+    )
+
+    made = await _run(ctx)
+
+    assert [r.seed for r in fakes.image.requests] == [4]
+    assert made.artifact.shots[1].keyframe_seed == 4
+
+
+async def test_visuals_retry_asks_the_looks_image_model_and_references_for_a_new_still(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    upstream = _setup(*THREE)
+    first = await _run(_context(make_context, upstream, look=FLAT))
+    ctx = replace(
+        _context(
+            make_context,
+            upstream,
+            attempt=2,
+            feedback=("fps",),
+            previous=_with_spec(first.artifact, 1, fps=12.0),
+            look=FLAT,
+        ),
+        previous_media=first.media,
+    )
+
+    await _run(ctx)
+
+    (still,) = fakes.image.requests
+    assert (still.model_key, still.references) == (
+        "higgsfield_image_references",
+        (brand_dir / "looks" / FLAT / "style.png",),
+    )
+    assert still.prompt.startswith(FLAT_LOOK.lead_in)
+
+
+@pytest.mark.parametrize(("saved", "attempt", "seed"), [(None, 2, 2), (2, 2, 4), (0, 2, 2)])
+def test_retake_seed_never_repeats_the_saved_stills(
+    saved: int | None, attempt: int, seed: int
+) -> None:
+    assert visuals.retake_seed(saved, attempt) == seed
 
 
 async def test_visuals_retry_redoes_a_kept_shot_whose_files_it_wasnt_given(
@@ -422,7 +507,7 @@ def test_clip_length_covers_the_shot_and_its_handle_within_the_models_limits(
 def test_clip_prompt_directs_the_motion_and_the_camera_not_the_still() -> None:
     shot = _shot("sh1", prompt="A palm-lined beach at dusk under a thin silver ring.")
 
-    prompt = visuals.clip_prompt(shot)
+    prompt = clip_prompt(shot)
 
     assert prompt == (
         "Leaves sway in a light breeze; the ring stays rigid and still. Camera: slow push in."
@@ -432,17 +517,4 @@ def test_clip_prompt_directs_the_motion_and_the_camera_not_the_still() -> None:
 def test_clip_prompt_ends_with_what_must_not_appear() -> None:
     shot = _shot("sh1").model_copy(update={"negative_prompt": "aurora, light beams, text"})
 
-    assert visuals.clip_prompt(shot).endswith("Must not appear: aurora, light beams, text.")
-
-
-def test_keyframe_prompt_adds_the_atmosphere_the_films_style_and_the_exclusions() -> None:
-    shot = _shot("sh1", prompt="A beach at dusk.").model_copy(
-        update={"negative_prompt": "aurora, text"}
-    )
-
-    prompt = visuals.keyframe_prompt(shot, STYLE)
-
-    assert prompt == (
-        "A beach at dusk. Atmosphere: dusk. Kodak Portra 400 look, natural colour, fine grain. "
-        "Must not appear: aurora, text."
-    )
+    assert clip_prompt(shot).endswith("Must not appear: aurora, light beams, text.")

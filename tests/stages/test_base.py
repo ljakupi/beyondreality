@@ -10,7 +10,7 @@ from brstudio.contracts.storyboard import Storyboard
 from brstudio.errors import StageInputError
 from brstudio.hashing import sha256_hex
 from brstudio.stages.base import DerivedFile, StageContext, StageSpec, Upstream, schema_gate
-from tests.stages.conftest import MakeContext
+from tests.stages.conftest import FLAT, FLAT_LOOK, MakeContext
 
 
 def test_upstream_require_returns_an_artifact_an_earlier_stage_made() -> None:
@@ -85,3 +85,26 @@ def test_derived_file_refers_to_itself_by_name_and_hash() -> None:
     derived = DerivedFile("audio/align-hook.json", b"{}")
 
     assert derived.ref == FileRef(path="audio/align-hook.json", sha256=sha256_hex(b"{}"))
+
+
+def test_stage_context_look_is_the_bibles_default_for_a_production_without_one(
+    make_context: MakeContext,
+) -> None:
+    ctx = make_context()
+
+    assert (ctx.look_name, ctx.look) == ("cinematic-realism", ctx.brand.looks["cinematic-realism"])
+
+
+def test_stage_context_look_is_the_productions_own(make_context: MakeContext) -> None:
+    ctx = make_context(look=FLAT)
+
+    assert (ctx.look_name, ctx.look) == (FLAT, FLAT_LOOK)
+
+
+def test_stage_context_look_refuses_a_look_the_bible_lacks_naming_the_known_ones(
+    make_context: MakeContext,
+) -> None:
+    ctx = make_context(look="gone-look")
+
+    with pytest.raises(StageInputError, match="cinematic-realism, test-flat"):
+        _ = ctx.look

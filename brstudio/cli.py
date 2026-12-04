@@ -18,7 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from brstudio import __version__
 from brstudio.brand.bible import DEFAULT_PATH as DEFAULT_BRAND_BIBLE
-from brstudio.brand.bible import load_brand_bible, missing_files, placeholder_warnings
+from brstudio.brand.bible import (
+    load_brand_bible,
+    look_model_problems,
+    missing_files,
+    placeholder_warnings,
+    reference_warnings,
+)
 from brstudio.config.gates import load_gates
 from brstudio.config.models import load_models
 from brstudio.config.secrets import Secret, SecretName, SecretStore
@@ -38,6 +44,7 @@ from brstudio.errors import (
     BrandBibleError,
     BrStudioError,
     LibraryError,
+    ModelRegistryError,
     SecretStoreError,
     SettingsError,
 )
@@ -49,7 +56,7 @@ from brstudio.logging import (
     resolve_log_options,
 )
 from brstudio.orchestrator.dry_run import RunEstimate, estimate_run
-from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production
+from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production, stages_through
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.call_ledger import PostgresCallLedger
 from brstudio.providers.factory import Services, build_providers
@@ -420,7 +427,7 @@ async def _run_pipeline(
             offline=settings.offline,
             brand_dir=config.brand_dir,
         )
-        return await run_production(setup, new)
+        return await run_production(setup, new, config.stages)
 
 
 def _estimate_lines(estimate: RunEstimate) -> list[str]:
@@ -518,6 +525,17 @@ def _confirm_spend(estimate: RunEstimate, *, yes: bool) -> None:
         raise typer.Exit(code=1)
 
 
+def _known_stage(value: str | None) -> str | None:
+    """Typer callback: --stop-after names one of the pipeline's stages."""
+    if value is None:
+        return None
+    try:
+        stages_through(value)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
+    return value
+
+
 @app.command("run")
 # Each parameter is a command-line option (those of `br new`, plus the run's own flags).
 def run(  # noqa: PLR0913, PLR0917
@@ -551,6 +569,23 @@ def run(  # noqa: PLR0913, PLR0917
     brand: Annotated[
         Path, typer.Option("--brand", dir_okay=False, help="The brand bible.")
     ] = DEFAULT_BRAND_BIBLE,
+    look: Annotated[
+        str | None,
+        typer.Option(
+            "--look",
+            help="The brand-bible look to make the film in. A new production gets the default "
+            "look without it; an existing one keeps its own.",
+        ),
+    ] = None,
+    stop_after: Annotated[
+        str | None,
+        typer.Option(
+            "--stop-after",
+            callback=_known_stage,
+            help="Stop once this stage is saved, e.g. keyframes to review the stills before any "
+            "clip is paid for. A rerun without it carries on from there.",
+        ),
+    ] = None,
 ) -> None:
     """Run the pipeline for a topic and print what it cost. Rerunning reuses saved stages.
 
@@ -561,11 +596,19 @@ def run(  # noqa: PLR0913, PLR0917
         bible = load_brand_bible(brand)
     except BrandBibleError as error:
         raise _problems_found(str(error), error.problems) from error
-    new = NewProduction(topic, minutes, pillar, slug)
+    if look is not None and look not in bible.looks:
+        known = ", ".join(sorted(bible.looks))
+        raise _problems_found(f"{brand} has no look {look!r}", [f"known looks: {known}"])
+    new = NewProduction(topic, minutes, pillar, slug, look)
     url = str(settings.database_url)
     try:
         config = PipelineConfig(
-            settings.library_root, bible, load_gates(), load_models(), brand.parent
+            settings.library_root,
+            bible,
+            load_gates(),
+            load_models(),
+            brand.parent,
+            stages_through(stop_after),
         )
         estimate = None
         if dry_run or not settings.offline:
@@ -580,6 +623,8 @@ def run(  # noqa: PLR0913, PLR0917
         raise _database_failed(str(error)) from error
     for line in _run_lines(report, settings.library_root, estimate):
         typer.echo(line)
+    if stop_after is not None:
+        typer.echo(f"Stopped after {stop_after}. Run it again without --stop-after to carry on.")
 
 
 # --- br doctor ----------------------------------------------------------------------
@@ -711,6 +756,13 @@ def brand_check(
     missing = missing_files(bible, path.parent)
     if missing:
         raise _problems_found(f"{path} refers to files that don't exist", missing)
-    for warning in placeholder_warnings(bible):
+    try:
+        registry = load_models()
+    except ModelRegistryError as error:
+        raise _problems_found(str(error), error.problems) from error
+    unfit = look_model_problems(bible, registry)
+    if unfit:
+        raise _problems_found(f"{path} names looks its models can't make", unfit)
+    for warning in [*placeholder_warnings(bible), *reference_warnings(bible)]:
         typer.echo(f"warning: {warning}", err=True)
     typer.echo(f"{path} is a valid brand bible (schema {schema_version_of(BrandBible)}).")

@@ -85,6 +85,7 @@ def test_models_match_migrations(migrated_database: URL) -> None:
         ("ideas", "ck_ideas_idea_status"),
         ("productions", "ck_productions_production_format"),
         ("productions", "ck_productions_production_state"),
+        ("productions", "ck_productions_look_name"),
         ("provider_calls", "ck_provider_calls_provider_name"),
         ("provider_calls", "ck_provider_calls_provider_call_status"),
         ("provider_calls", "ck_provider_calls_cost_source"),
@@ -132,3 +133,30 @@ def test_downgrade_from_ledger_carries_spending_back_to_productions(
             engine.dispose()
 
         assert spent == Decimal("1.2501")
+
+
+def test_backfill_gives_productions_with_a_folder_the_realism_look(
+    fresh_database: ThrowawayDatabase,
+) -> None:
+    with fresh_database() as url:
+        config = alembic_config(url)
+        command.upgrade(config, "f4428378d395")  # the look column, before its backfill
+        engine = create_engine(url, poolclass=NullPool)
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "INSERT INTO productions (slug, title, target_minutes, folder_number) "
+                        "VALUES ('rings', 'Rings', 0.5, 1), ('smoke', 'Smoke', 0.5, NULL)"
+                    )
+                )
+
+            command.upgrade(config, "head")
+
+            with engine.connect() as connection:
+                rows = connection.execute(text("SELECT slug, look FROM productions")).all()
+                looks = {str(slug): look for slug, look in rows}
+        finally:
+            engine.dispose()
+
+        assert looks == {"rings": "cinematic-realism", "smoke": None}

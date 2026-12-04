@@ -1,5 +1,6 @@
 """`estimate_run`: the pipeline rehearsed on priced fakes, with nothing kept."""
 
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
@@ -16,12 +17,13 @@ from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import ArtifactRecord, Asset, Production
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.dry_run import estimate_run
-from brstudio.orchestrator.run import PIPELINE, PipelineConfig, run_production
+from brstudio.orchestrator.run import PIPELINE, PipelineConfig, run_production, stages_through
 from brstudio.providers.estimates import Capability
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import script
 from brstudio.store.productions import NewProduction
 from tests.orchestrator.conftest import REPO, MakeSetup
+from tests.stages.conftest import FLAT, FLAT_LOOK, REFERENCE_IMAGE
 
 pytestmark = pytest.mark.integration
 
@@ -119,6 +121,50 @@ async def test_estimate_run_plans_keyframes_and_clips_on_the_shipped_visual_mode
         Capability.VIDEO: config.registry.get("higgsfield_video").model_id,
     }
     assert estimate.plan.problems() == ()
+
+
+async def test_estimate_run_prices_the_looks_image_and_video_models(
+    engine: AsyncEngine, library_root: Path, tmp_path: Path
+) -> None:
+    brand_dir = tmp_path / "brand"
+    (brand_dir / "looks" / FLAT).mkdir(parents=True)
+    shutil.copy(REFERENCE_IMAGE, brand_dir / "looks" / FLAT / "style.png")
+    bible = SHIPPED.model_copy(update={"looks": {**SHIPPED.looks, FLAT: FLAT_LOOK}})
+    config = replace(_config(library_root, bible), brand_dir=brand_dir)
+    # The fake storyboard's shots run 3 s; Seedance starts at 4 s. Only its price matters here.
+    seedance = config.registry.get("higgsfield_video_seedance")
+    limits = seedance.limits.model_copy(update={"min_clip_s": 3.0})
+    entries = {
+        **config.registry.models,
+        "higgsfield_video_seedance": seedance.model_copy(update={"limits": limits}),
+    }
+    config = replace(config, registry=config.registry.model_copy(update={"models": entries}))
+
+    estimate = await estimate_run(
+        engine, config, replace(RINGS, target_minutes=0.5, look=FLAT), stages_through("visuals")
+    )
+
+    models = {
+        call.capability: call.model
+        for call in estimate.plan.calls
+        if call.capability in {Capability.IMAGE, Capability.VIDEO}
+    }
+    assert models == {
+        Capability.IMAGE: config.registry.get("higgsfield_image_references").model_id,
+        Capability.VIDEO: config.registry.get("higgsfield_video_seedance").model_id,
+    }
+
+
+async def test_estimate_run_stopped_after_keyframes_plans_no_clips(
+    engine: AsyncEngine, config: PipelineConfig
+) -> None:
+    estimate = await estimate_run(
+        engine, replace(config, stages=stages_through("keyframes")), RINGS
+    )
+
+    capabilities = {call.capability for call in estimate.plan.calls}
+    assert (Capability.IMAGE in capabilities, Capability.VIDEO in capabilities) == (True, False)
+    assert estimate.stages_to_run == ("script", "storyboard", "keyframes")
 
 
 async def test_estimate_run_keeps_no_rows_and_no_files(

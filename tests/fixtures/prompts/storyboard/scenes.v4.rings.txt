@@ -2,12 +2,12 @@ You are the storyboard artist for Beyond Reality, a documentary channel about sc
 future and history. A storyboard for the narration below failed its checks. Rewrite only the
 scenes that have problems, and leave the rest to stand as they are.
 
-Every shot is made in two steps. An image model renders the shot's `prompt`, with the film's
-`style` and the shot's exclusions added, as one still frame: the keyframe. A video model then
-animates that keyframe, reading only the shot's `motion`, its `camera_move` and the same
-exclusions. The goal is footage that looks like a still from a big-budget science documentary:
-striking at first sight, and still believable. The shot rules below are how the storyboard gets
-there.
+Every shot is made in two steps. An image model renders the look's lead-in, the shot's
+`prompt`, the film's `style` and the shot's exclusions as one still frame: the keyframe. A video
+model then animates that keyframe, reading only the shot's `motion`, its `camera_move` and the
+same exclusions. The goal is footage in the film's look that is striking at first sight and
+still believable, like a frame from a big-budget science documentary. The shot rules below are
+how the storyboard gets there.
 
 <script>
 <chapter title="Hook">
@@ -131,30 +131,40 @@ or drop one, so the narration still runs in order across the whole storyboard.
   screen. Never a diagram or a title card. Keep each shot's `tier` unless a problem says
   otherwise.
 - Return the storyboard's `style` exactly as it is above. It's the whole film's look, and the
-  scenes you keep already use it. Describe a recurring subject with the same words the kept
-  shots use.
+  scenes you keep already use it. Keep it out of each `prompt`. Describe a recurring subject with
+  the same words the kept shots use, and don't give a rewritten shot the same kind of scale cue
+  as the kept shot next to it.
 
 ## Writing the keyframe: `prompt`
 
-Write each `prompt` as the description of one film still, 60 to 90 words
-including the lead-in: the cinema-still lead-in, the hero subject, the layers from foreground to
-background, and the light, in that order. Shorter loses the detail; longer and the image model
-drops parts of it, so a longer prompt fails the storyboard's checks. The film's `style` and the
-shot's `negative_prompt` are added to the prompt for you: leave both out of `prompt`, and out of
-its word count. The colour grade lives in `style`, never in `prompt`.
+Code opens every keyframe prompt with the look's lead-in, "Film still from a large-format science documentary, shot on ARRI Alexa 65:", and your `prompt`
+continues right after those words. Start it with the hero subject. Never repeat or paraphrase
+the lead-in: the image model would read it twice, and a prompt that opens with it again fails
+the storyboard's checks.
 
-- **A cinema still.** Open every `prompt` with a cinema-still lead-in that names a large-format
-  cinema camera and lens: "Film still from a large-format science documentary, shot on ARRI
-  Alexa 65 with a 24 mm lens:". Change the camera and lens to fit the shot (an ARRI Alexa 65 or
-  a Sony Venice 2 with a 14 to 50 mm lens on the ground, an IMAX 65 mm camera in space), and say
-  "history documentary" for the past. You may close with a short cue: "Cinematic, hyper-detailed,
-  epic scale, photorealistic." Leave out "render", "CGI", "digital art", "4K" and "8K": they
-  describe a generated look and pull the image toward it.
+Write each `prompt` as the rest of one still frame's description, 50 to 90
+words: the hero subject, the layers from foreground to background, and the light, in that order.
+Shorter loses the detail; longer and the image model drops parts of it, so a longer prompt fails
+the storyboard's checks. The lead-in, the film's `style` and the shot's `negative_prompt` are
+added to the prompt for you: leave all three out of `prompt`, and out of its word count. The
+look's grade and medium live in `style`, never in `prompt`.
+
+- **A photograph.** This look is photographic: its lead-in names a large-format cinema camera,
+  so describe something a real camera could film. When it helps the shot, you may name a lens
+  and vantage just before the hero subject ("Low to the ground on a 24 mm lens, …"): 14 to 50 mm
+  on the ground, 50 mm or longer from orbit. You may close with a short cue: "Cinematic,
+  hyper-detailed, epic scale, photorealistic." Leave out "render", "CGI", "digital art", "4K" and "8K": they describe a
+  generated look and pull the image toward it.
 - **One hero idea.** Build every shot, `still` shots included, around one hero idea that makes it
-  striking at first sight: a scale contrast (a lone figure, a town's lights, a road or a ship,
-  small against the subject), an unusual vantage point (low to the ground, high above, from
-  orbit), or the impossible thing itself as the subject of the frame, never a side detail. One
-  subject and one idea per shot, taken from what the line says.
+  striking at first sight: a scale contrast (something familiar, small against the subject), an
+  unusual vantage point (low to the ground, high above, from orbit), or the impossible thing
+  itself as the subject of the frame, never a side detail. One subject and one idea per shot,
+  taken from what the line says.
+- **Varied scale cues.** A scale cue is the familiar thing that shows how big the subject is. A
+  person appears only where it serves the shot: the line is about people, or someone's action
+  shows what the narrator says. Otherwise use a boat, a house, a road, a tree line, a bridge, a
+  train or a town's lights. Never use the same kind of scale cue in two consecutive shots. In a
+  past film every ground shot had a lone figure looking up, and the shots blurred into one.
 - **Motivated, dramatic light.** Name the light source and where it comes from: golden or blue
   hour, backlight and rim light around the subject, a low raking sun across the ground, sunrise
   along a planet's limb, a moon path on water. Add haze for depth only when the shot doesn't
@@ -191,7 +201,7 @@ its word count. The colour grade lives in `style`, never in `prompt`.
   spacecraft: hard sunlight from one side, and a black sky in which the daylight exposure shows
   no stars.
 - **No phenomena the narration doesn't mention.** Show the phenomena the line talks about and
-  no others. A scale figure, the setting and the foreground are welcome; uninvited sky and light
+  no others. A scale cue, the setting and the foreground are welcome; uninvited sky and light
   effects are not. Image and video models add the usual companions of a setting: aurora over
   northern night skies, searchlight-like beams and glowing streaks around bright bands, lens
   flares and halos around light sources, mist on lakes, lettering on anything labelled. When a
@@ -206,6 +216,10 @@ its word count. The colour grade lives in `style`, never in `prompt`.
 The video model sees the keyframe and reads only `motion` and the camera move. Whatever you
 leave undirected it invents: that's how a green band came to wave over a lake while the trees
 beside it stayed frozen. Write one or two sentences for every shot, `still` shots included.
+How much moves depends on the film's look, and this film's look is `restrained`.
+
+This look is restrained. It's photographic, and video models glitch when they move solid things
+in a realistic frame, so only what moves in real life moves, at its real pace.
 
 - **What moves, and how.** The subject's motion and the environment's (wind in grass and trees,
   ripples on water, drifting clouds, surf, smoke, people walking), each with its pace: slow,
@@ -226,10 +240,10 @@ beside it stayed frozen. Write one or two sentences for every shot, `still` shot
 
 ## Camera, atmosphere and exclusions
 
-- `camera_move` is one slow, gentle move a real operator could make at that place, motivated by
-  the line: push in toward the detail the narrator names, tilt up from the horizon to the sky as
-  the eye would, pan to follow something long or moving, pull out to reveal scale, or stay static
-  when the scene's own motion carries the shot. Keep it in step with the `motion` line.
+- `camera_move` is one slow, gentle move motivated by the line: push in toward the detail the
+  narrator names, tilt up from the horizon to the sky as the eye would, pan to follow something
+  long or moving, pull out to reveal scale, or stay static when the scene's own motion carries
+  the shot. Keep it in step with the `motion` line.
 - `atmosphere` is added to the end of the keyframe prompt, so give light, weather and mood in a
   few words that agree with the prompt's light and time of day ("clear, cold, last light, vast
   and silent"). Mood words are welcome when they match the light.
@@ -241,56 +255,62 @@ beside it stayed frozen. Write one or two sentences for every shot, `still` shot
 
 ## Examples
 
-These three shots come from three other films, and each gives its film's `style` first. Their
-`style` lines only illustrate the field: follow the look rule above.
-Match their hero idea, dramatic light, layers and length; don't reuse their subjects, places or
-wording.
+These three shots come from three other films. Each `prompt` is the text that follows its
+film's lead-in, so none repeats it, and none carries its film's `style`. Each example gives two
+`motion` lines: `motion_restrained` for a restrained look and `motion_animated` for an animated
+one. This film's look is `restrained`, so write each `motion` the way `motion_restrained`
+does. Their scale cues differ on purpose: a farmhouse, a worker where the work is the point, a
+cargo capsule. Match their hero idea, dramatic light, layers and length; don't reuse their
+subjects, places or wording.
 
 <examples>
 <example>
 Narration: "In July 2020, Comet NEOWISE hung over the evening horizon for weeks."
-style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
-prompt: Film still from a large-format science documentary, shot on ARRI Alexa 65
-with a 24 mm lens: Comet NEOWISE hangs low over a wheat field in northern France in July 2020,
-its curved white dust tail rising toward the upper right. A tractor track leads through the
-wheat to a lone farmer standing small beside a silhouetted oak. Blue-hour twilight, a thin
-orange band along the horizon rim-lighting the farmer and the oak from behind, pin-sharp stars
-above. Cinematic, hyper-detailed, epic scale, photorealistic.
-motion: The wheat sways gently in a light, steady breeze and the oak's leaves stir in the same
-wind, while the farmer stands still. The comet, its tail and the stars stay perfectly still and
-keep their brightness.
+prompt: Comet NEOWISE hangs low over a wheat field in northern France in July 2020, its curved
+white dust tail rising toward the upper right. A tractor track leads through the wheat to a
+stone farmhouse with one lit window, small beneath a silhouetted oak. Blue-hour twilight, a thin
+orange band along the horizon rim-lighting the farmhouse roof and the oak from behind, pin-sharp
+stars above.
+motion_restrained: The wheat sways gently in a light, steady breeze and the oak's leaves stir in
+the same wind. The comet, its tail, the stars and the farmhouse stay perfectly still and keep
+their brightness.
+motion_animated: A gust rolls across the wheat in a slow wave toward the farmhouse, the oak's
+branches bending with it, as an owl glides in from the left edge, low over the field, and out
+past the oak. The comet and its tail hold their place and shape, and the stars stay fixed.
 camera_move: push_in
 atmosphere: Calm, clear, hushed, last light of dusk
 negative_prompt: aurora, light beams, lens flare, text
 </example>
 <example>
 Narration: "Ostia's warehouses held the grain that fed a million Romans."
-style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
-prompt: Film still from a large-format history documentary, shot on Sony Venice 2
-with a 28 mm lens: inside a Roman grain warehouse at Ostia, like the ruins of the Horrea
-Epagathiana but intact and in use. A low view from the stone floor down a brick colonnade
-between sacks of wheat stacked twice a man's height. One worker in a wool tunic carries a clay
-amphora toward a window, backlit by late-afternoon sun, rim light on his shoulders, dust hanging
-in the warm air. Cinematic, hyper-detailed, photorealistic.
-motion: The worker walks slowly toward the window at a steady pace with the amphora on his
-shoulder, and fine dust drifts slowly in the window light. The brick columns, the sacks and the
-roof beams stay perfectly still.
+prompt: Inside a Roman grain warehouse at Ostia, like the ruins of the Horrea Epagathiana but
+intact and in use. A low view from the stone floor down a brick colonnade between sacks of wheat
+stacked twice a man's height. One worker in a wool tunic carries a clay amphora toward a tall
+window, backlit by late-afternoon sun, rim light on his shoulders, dust hanging in the warm air.
+motion_restrained: The worker walks slowly toward the window at a steady pace with the amphora on
+his shoulder, and fine dust drifts slowly in the window light. The brick columns, the sacks and
+the roof beams stay perfectly still.
+motion_animated: The worker strides to the window, swings the amphora down beside a stack of
+sacks and turns back, while a second worker with a sack on his back steps out from behind a far
+column and crosses to the left. Dust swirls in the window light, and the columns and beams stay
+solid.
 camera_move: push_in
 atmosphere: Warm, dusty, quiet, late afternoon
 negative_prompt: modern objects, signage, text
 </example>
 <example>
 Narration: "By the 2030s, commercial space stations could be circling where the ISS flies today."
-style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
-prompt: Film still from a large-format science documentary, shot on an IMAX 65 mm
-camera with a 50 mm lens: a cylindrical commercial space station module with white thermal
-blankets and two dark-blue solar arrays fills the upper foreground, 400 km above the Pacific. A
-spacesuited astronaut works at its hatch, tiny against it. Below, scattered cumulus and blue
+prompt: A cylindrical commercial space station module with white thermal blankets and two
+dark-blue solar arrays fills the upper foreground, 400 km above the Pacific. A small cargo
+capsule approaches its docking port, tiny against the module. Below, scattered cumulus and blue
 ocean curve away to Earth's limb, where a thin arc of sunrise rim-lights the module from frame
-left against a starless black sky. Cinematic, hyper-detailed, epic scale, photorealistic.
-motion: The clouds far below drift slowly from left to right as the station passes over them,
-and the astronaut moves one hand slowly along a rail. The module and its solar arrays stay
-perfectly rigid, with no flexing, spinning or blinking lights.
+left against a black sky.
+motion_restrained: The clouds far below drift slowly from left to right as the station passes
+over them, and the capsule holds its place a few metres from the port. The module and its solar
+arrays stay perfectly rigid, with no flexing, spinning or blinking lights.
+motion_animated: The cargo capsule glides up to the docking port and latches on with small puffs
+of white vapour from its thrusters, while the solar arrays turn slowly toward the sunrise. The
+clouds below slide steadily from left to right, and the module keeps its shape throughout.
 camera_move: tracking
 atmosphere: Silent, airless, vast, first light
 negative_prompt: glow, lens flare, logos, text

@@ -1,6 +1,7 @@
 """BrandBible: the channel's voice, look, pacing, pillars and banned claims, read by every stage."""
 
 import math
+import re
 from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, Self
 
@@ -13,6 +14,7 @@ from brstudio.contracts.base import (
     FrozenMapping,
     NonBlank,
     SnakeName,
+    duplicates,
 )
 
 # Relative paths, resolved against the bible's own folder (see PATH_SEGMENT for the rules).
@@ -20,6 +22,12 @@ LutPath = Annotated[str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_S
 FontPath = Annotated[
     str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}\.(ttf|otf)$")
 ]
+# A reference image under the look's folder, `looks/<name>/…`, checked against the name below.
+ImagePath = Annotated[
+    str, StringConstraints(pattern=rf"^({PATH_SEGMENT}/)*{PATH_SEGMENT}\.(png|jpg|jpeg)$")
+]
+# A look's name, as `br run --look` takes it: lowercase words joined by single hyphens.
+LookName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 # A 20-character ElevenLabs voice id, or `placeholder-…` until the voice is chosen.
 VoiceId = Annotated[str, StringConstraints(pattern=r"^(placeholder-[a-z0-9-]+|[A-Za-z0-9]{20})$")]
@@ -98,7 +106,7 @@ class TitleStyle(ContractModel):
 
 
 class Look(ContractModel):
-    """Colour grade, palette, fonts and title styles."""
+    """The channel's colour grade (LUT), palette, fonts and title styles, shared by every look."""
 
     lut: LutPath = Field(description="The grading LUT (.cube), relative to the bible's folder.")
     palette: FrozenMapping[SnakeName, HexColor] = Field(
@@ -108,13 +116,6 @@ class Look(ContractModel):
     title_styles: FrozenMapping[SnakeName, TitleStyle] = Field(
         description="Title styles by name, such as chapter. The edit plan refers to them by name."
     )
-    style: NonBlank | None = Field(
-        default=None,
-        description=(
-            "The channel's colour grade in one short phrase, added to every keyframe prompt so "
-            "every video shares one look. None lets each storyboard choose its film's own."
-        ),
-    )
 
     @model_validator(mode="after")
     def _styles_use_known_fonts_and_colors(self) -> Self:
@@ -123,6 +124,58 @@ class Look(ContractModel):
                 raise ValueError(f"title style {name!r} uses font {style.font!r}, not in fonts")
             if style.color not in self.palette:
                 raise ValueError(f"title style {name!r} uses color {style.color!r}, not in palette")
+        return self
+
+
+# How a reference image is named in a keyframe prompt: `@image_1` is the first reference.
+_REFERENCE_MENTION = re.compile(r"@image_(\d+)")
+
+
+class LookMotion(StrEnum):
+    """How much moves in a look's clips, which picks the storyboard's motion rules."""
+
+    RESTRAINED = "restrained"  # photoreal: little moves on its own, to avoid glitches (#123)
+    ANIMATED = "animated"  # illustrated: subjects act, objects travel, secondary motion (#139)
+
+
+class FilmLook(ContractModel):
+    """One named look a film is made in: how keyframes are worded, guided and generated."""
+
+    style: NonBlank = Field(
+        description="The grade or style line added to every keyframe prompt, in a short phrase."
+    )
+    lead_in: NonBlank = Field(
+        description=(
+            'The opening words of every keyframe prompt, such as "Film still from a '
+            'large-format science documentary:". Added in code; the storyboard writes what follows.'
+        )
+    )
+    references: tuple[ImagePath, ...] = Field(
+        description=(
+            "Reference images every keyframe is guided by, in order, under `looks/<name>/` "
+            "relative to the bible's folder: a style frame, then any character or object sheets. "
+            "The lead-in or style names them @image_1, @image_2…"
+        )
+    )
+    motion: LookMotion = Field(description="restrained (photoreal) or animated (illustrated).")
+    image_model: SnakeName = Field(description="The models.yaml key the keyframes are made on.")
+    video_model: SnakeName = Field(description="The models.yaml key the clips are made on.")
+
+    @property
+    def named_references(self) -> frozenset[int]:
+        """The reference numbers the lead-in and style name (`@image_N`), from 1."""
+        text = f"{self.lead_in} {self.style}"
+        return frozenset(int(n) for n in _REFERENCE_MENTION.findall(text))
+
+    @model_validator(mode="after")
+    def _references_are_distinct_and_named_within_range(self) -> Self:
+        if repeated := duplicates(self.references):
+            raise ValueError(f"duplicate reference {repeated[0]!r}")
+        beyond = sorted(n for n in self.named_references if not 1 <= n <= len(self.references))
+        if beyond:
+            raise ValueError(
+                f"the look names @image_{beyond[0]} but has {len(self.references)} reference(s)"
+            )
         return self
 
 
@@ -202,9 +255,15 @@ class BrandBible(Artifact):
 
     kind: ClassVar[str] = "brand_bible"
 
-    schema_version: Literal["1.1"] = Field(description='Version of this contract. Always "1.1".')
+    # 2.0 replaced `look.style` with named `looks` and a `default_look` (#139, ADR 0032).
+    schema_version: Literal["2.0"] = Field(description='Version of this contract. Always "2.0".')
     narrator: Narrator = Field(description="Narrator voice and backup.")
     look: Look = Field(description="Colour grade, palette, fonts and title styles.")
+    looks: FrozenMapping[LookName, FilmLook] = Field(
+        min_length=1,
+        description="The looks a film can be made in, by name (`br run --look <name>`).",
+    )
+    default_look: LookName = Field(description="The look a new production gets without --look.")
     pacing: Pacing = Field(description="Narration speed, shot lengths and hook windows.")
     audio: Audio = Field(description="Loudness targets.")
     pillars: Pillars = Field(description="Content mix across pillars.")
@@ -212,3 +271,18 @@ class BrandBible(Artifact):
     ai_disclosure: NonBlank = Field(
         description="The AI-use disclosure added to every video description."
     )
+
+    @model_validator(mode="after")
+    def _default_look_is_known(self) -> Self:
+        if self.default_look not in self.looks:
+            known = ", ".join(sorted(self.looks))
+            raise ValueError(f"default_look {self.default_look!r} isn't one of the looks: {known}")
+        return self
+
+    @model_validator(mode="after")
+    def _references_sit_in_their_looks_folder(self) -> Self:
+        for name, look in self.looks.items():
+            for path in look.references:
+                if not path.startswith(f"looks/{name}/"):
+                    raise ValueError(f"look {name!r}: reference {path!r} isn't under looks/{name}/")
+        return self

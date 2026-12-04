@@ -45,6 +45,12 @@ INVALID_BECAUSE: dict[str, tuple[str, ...]] = {
     "alignment.invalid.json": ("starts at 0.6 s, before word 1 ends at 0.7 s",),
     "asset_ref.invalid.json": ("a video needs an fps",),
     "visuals.invalid.json": ("duplicate shot id 'sh1'",),
+    "keyframes.invalid.json": (
+        "look: String should match pattern",
+        "shots.0.keyframe.path: String should match pattern",
+        "shots.0.keyframe.sha256: String should match pattern",
+        "shots.0.seed: Input should be greater than or equal to 0",
+    ),
     "narration.invalid.json": ("a gap of 0.5 s between track 'hook' (ends 1 s) and track 'ch1'",),
     "brand_bible.invalid.json": (
         "narrator: the backup voice must differ from the primary voice",

@@ -8,9 +8,13 @@ import pytest
 from brstudio.brand.bible import (
     DEFAULT_PATH,
     load_brand_bible,
+    look_model_problems,
     missing_files,
     placeholder_warnings,
+    reference_warnings,
 )
+from brstudio.config.models import load_models
+from brstudio.contracts.brand import BrandBible, LookMotion
 from brstudio.contracts.samples import sample_path
 from brstudio.errors import BrandBibleError
 
@@ -37,11 +41,17 @@ def test_load_brand_bible_reads_the_committed_file() -> None:
     assert bible.look.lut == "br_cinematic.cube"
 
 
-def test_load_brand_bible_reads_the_channel_style_from_the_committed_file() -> None:
+def test_load_brand_bible_reads_the_default_realism_look_from_the_committed_file() -> None:
     bible = load_brand_bible(COMMITTED)
+    realism = bible.looks[bible.default_look]
 
-    assert bible.look.style is not None
-    assert bible.look.style.startswith("Cinematic grade")
+    assert (bible.default_look, realism.motion, realism.references) == (
+        "cinematic-realism",
+        LookMotion.RESTRAINED,
+        (),
+    )
+    assert realism.style.startswith("Cinematic grade")
+    assert realism.lead_in.startswith("Film still from a large-format science documentary")
 
 
 def test_load_brand_bible_accepts_yaml_lists_as_arrays(tmp_path: Path) -> None:
@@ -115,7 +125,7 @@ def test_load_brand_bible_rejects_values_json_cannot_hold(tmp_path: Path, value:
 
 
 def test_load_brand_bible_rejects_an_unquoted_version(tmp_path: Path) -> None:
-    text = VALID_JSON.read_text().replace('"schema_version": "1.1"', '"schema_version": 1.1')
+    text = VALID_JSON.read_text().replace('"schema_version": "2.0"', '"schema_version": 2.0')
     path = _write(tmp_path, text)
 
     with pytest.raises(BrandBibleError) as caught:
@@ -129,12 +139,14 @@ def test_load_brand_bible_rejects_an_empty_file(tmp_path: Path) -> None:
         load_brand_bible(_write(tmp_path, ""))
 
 
-def test_missing_files_lists_the_lut_and_font_files(tmp_path: Path) -> None:
+def test_missing_files_lists_the_lut_font_and_reference_files(tmp_path: Path) -> None:
     bible = load_brand_bible(_valid_yaml(tmp_path))
 
     assert missing_files(bible, tmp_path) == [
         f"look.lut: {tmp_path / 'br_cinematic.cube'} not found",
         f"look.fonts.body.file: {tmp_path / 'fonts' / 'Inter.ttf'} not found",
+        "looks.luminous-flat.references[0]: "
+        f"{tmp_path / 'looks' / 'luminous-flat' / 'style.png'} not found",
     ]
 
 
@@ -143,6 +155,8 @@ def test_missing_files_is_empty_when_every_file_exists(tmp_path: Path) -> None:
     (tmp_path / "br_cinematic.cube").write_text("LUT_3D_SIZE 2\n")
     (tmp_path / "fonts").mkdir()
     (tmp_path / "fonts" / "Inter.ttf").write_bytes(b"")
+    (tmp_path / "looks" / "luminous-flat").mkdir(parents=True)
+    (tmp_path / "looks" / "luminous-flat" / "style.png").write_bytes(b"")
 
     assert missing_files(bible, tmp_path) == []
 
@@ -158,6 +172,82 @@ def test_placeholder_warnings_name_each_placeholder_voice(tmp_path: Path) -> Non
         "the narrator backup voice is a placeholder (placeholder-backup). Choose the ElevenLabs "
         "voice and check its commercial terms before video #1."
     ]
+
+
+def _with_look(tmp_path: Path, **fields: object) -> BrandBible:
+    """The sample bible with its luminous-flat look's fields replaced."""
+    data = json.loads(VALID_JSON.read_text())
+    data["looks"]["luminous-flat"].update(fields)
+    return load_brand_bible(_write(tmp_path, json.dumps(data)))
+
+
+def test_look_model_problems_is_empty_for_the_sample_and_the_shipped_models(
+    tmp_path: Path,
+) -> None:
+    assert look_model_problems(load_brand_bible(_valid_yaml(tmp_path)), load_models()) == []
+
+
+def test_look_model_problems_is_empty_for_the_committed_bible() -> None:
+    assert look_model_problems(load_brand_bible(COMMITTED), load_models()) == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        (
+            {"image_model": "no_such_model"},
+            "looks.luminous-flat.image_model: 'no_such_model' isn't in models.yaml",
+        ),
+        (
+            {"video_model": "no_such_model"},
+            "looks.luminous-flat.video_model: 'no_such_model' isn't in models.yaml",
+        ),
+        (
+            {"image_model": "higgsfield_video"},
+            "looks.luminous-flat.image_model: 'higgsfield_video' doesn't make images",
+        ),
+        (
+            {"video_model": "higgsfield_image"},
+            "looks.luminous-flat.video_model: 'higgsfield_image' doesn't make video",
+        ),
+        (
+            {"image_model": "higgsfield_image"},
+            "looks.luminous-flat.references: 'higgsfield_image' takes no reference images; "
+            "use a reference-image model or drop the references",
+        ),
+        (
+            {"references": [], "style": "Flat vector shapes"},
+            "looks.luminous-flat.references: 'higgsfield_image_references' needs at least one "
+            "reference image",
+        ),
+        (
+            {"references": [f"looks/luminous-flat/{n}.png" for n in range(11)]},
+            "looks.luminous-flat.references: 'higgsfield_image_references' takes at most 10 "
+            "reference images, not 11",
+        ),
+    ],
+)
+def test_look_model_problems_names_each_problem(
+    tmp_path: Path, fields: dict[str, object], problem: str
+) -> None:
+    bible = _with_look(tmp_path, **fields)
+
+    assert look_model_problems(bible, load_models()) == [problem]
+
+
+def test_reference_warnings_name_references_no_prompt_words_mention(tmp_path: Path) -> None:
+    bible = _with_look(
+        tmp_path, references=["looks/luminous-flat/style.png", "looks/luminous-flat/probe.png"]
+    )
+
+    assert reference_warnings(bible) == [
+        "look luminous-flat: reference 2 (looks/luminous-flat/probe.png) isn't named in its "
+        "lead-in or style (@image_2), so the image model may not follow it"
+    ]
+
+
+def test_reference_warnings_is_empty_when_every_reference_is_named(tmp_path: Path) -> None:
+    assert reference_warnings(load_brand_bible(_valid_yaml(tmp_path))) == []
 
 
 @pytest.mark.integration

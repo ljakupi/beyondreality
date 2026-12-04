@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from brstudio.contracts.brand import BrandBible, Pillar
+from brstudio.contracts.brand import BrandBible, LookMotion, Pillar
 from brstudio.db.models.enums import Pillar as DbPillar
 
 VOICE_SETTINGS = {
@@ -16,8 +16,25 @@ VOICE_SETTINGS = {
     "speed": 1.0,
 }
 
+REALISM: dict[str, Any] = {
+    "style": "Cinematic grade, rich contrast, fine 65 mm film grain",
+    "lead_in": "Film still from a large-format science documentary:",
+    "references": [],
+    "motion": "restrained",
+    "image_model": "higgsfield_image",
+    "video_model": "higgsfield_video",
+}
+FLAT: dict[str, Any] = {
+    "style": "Flat vector shapes, soft gradients, in the style of @image_1",
+    "lead_in": "Flat vector illustration, like @image_1:",
+    "references": ["looks/luminous-flat/style.png", "looks/luminous-flat/probe.jpg"],
+    "motion": "animated",
+    "image_model": "higgsfield_image_references",
+    "video_model": "higgsfield_video_seedance",
+}
+
 VALID: dict[str, Any] = {
-    "schema_version": "1.1",
+    "schema_version": "2.0",
     "narrator": {
         "primary": {"voice_id": "21m00Tcm4TlvDq8ikWAM", "name": "Main", "settings": VOICE_SETTINGS},
         "backup": {"voice_id": "placeholder-backup", "name": "Backup", "settings": VOICE_SETTINGS},
@@ -42,6 +59,8 @@ VALID: dict[str, Any] = {
         "hook_window_s": 15.0,
         "shorts_hook_window_s": 2.0,
     },
+    "looks": {"cinematic-realism": REALISM, "luminous-flat": FLAT},
+    "default_look": "cinematic-realism",
     "audio": {"loudness_lufs": -14.0},
     "pillars": {"mix": {"science": 0.40, "future": 0.35, "history": 0.25}},
     "banned": {"words": ["shocking"], "claims": ["Scientists are baffled"]},
@@ -72,18 +91,30 @@ def test_brand_bible_accepts_a_complete_bible() -> None:
     assert bible.look.title_styles["chapter"].font == "title"
 
 
-def test_brand_bible_leaves_the_film_style_open_by_default() -> None:
+def test_brand_bible_names_its_looks_and_the_default() -> None:
     bible = _validate(VALID)
 
-    assert bible.look.style is None
+    assert (sorted(bible.looks), bible.default_look) == (
+        ["cinematic-realism", "luminous-flat"],
+        "cinematic-realism",
+    )
 
 
-def test_brand_bible_carries_the_channel_style() -> None:
-    style = "Cinematic grade, rich contrast, fine 65 mm film grain"
+def test_brand_bible_reads_each_looks_fields() -> None:
+    flat = _validate(VALID).looks["luminous-flat"]
 
-    bible = _validate(_with("look.style", style))
+    assert (flat.motion, flat.references, flat.image_model, flat.video_model) == (
+        LookMotion.ANIMATED,
+        ("looks/luminous-flat/style.png", "looks/luminous-flat/probe.jpg"),
+        "higgsfield_image_references",
+        "higgsfield_video_seedance",
+    )
 
-    assert bible.look.style == style
+
+def test_brand_bible_look_counts_the_references_its_words_name() -> None:
+    flat = _validate(VALID).looks["luminous-flat"]
+
+    assert flat.named_references == frozenset({1})
 
 
 def test_brand_bible_pillars_match_the_database_enum() -> None:
@@ -121,14 +152,38 @@ def test_brand_bible_reports_placeholder_voices() -> None:
         ("banned.words", ["shocking", "Shocking"], "duplicate"),
         ("banned.claims", ["  "], "claims"),
         ("ai_disclosure", "", "ai_disclosure"),
-        ("look.style", "   ", "style"),
-        ("schema_version", "1.0", "schema_version"),
-        ("schema_version", "2.0", "schema_version"),
+        ("looks.cinematic-realism.style", "   ", "style"),
+        ("looks.cinematic-realism.lead_in", "", "lead_in"),
+        ("looks.cinematic-realism.motion", "wild", "motion"),
+        ("looks.cinematic-realism.image_model", "Higgsfield Image", "image_model"),
+        ("looks.luminous-flat.references", ["looks/other-look/style.png"], "luminous-flat/"),
+        ("looks.luminous-flat.references", ["looks/luminous-flat/style.gif"], "references"),
+        ("looks.luminous-flat.references", ["looks/luminous-flat/../x.png"], "references"),
+        (
+            "looks.luminous-flat.references",
+            ["looks/luminous-flat/a.png", "looks/luminous-flat/a.png"],
+            "duplicate reference",
+        ),
+        ("looks.luminous-flat.lead_in", "Like @image_3:", "@image_3"),
+        ("looks.cinematic-realism.lead_in", "Like @image_1:", "@image_1"),
+        ("looks", {}, "looks"),
+        ("default_look", "missing-look", "default_look 'missing-look'"),
+        ("schema_version", "1.1", "schema_version"),
+        ("schema_version", "3.0", "schema_version"),
     ],
 )
 def test_brand_bible_rejects_an_invalid_value(path: str, value: Any, message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         _validate(_with(path, value))
+
+
+@pytest.mark.parametrize("name", ["Cinematic", "cinematic_realism", "-flat", "flat-", "a--b"])
+def test_brand_bible_rejects_a_look_name_that_isnt_kebab_case(name: str) -> None:
+    data = _with("looks", {name: REALISM})
+    data["default_look"] = name
+
+    with pytest.raises(ValidationError, match="looks"):
+        _validate(data)
 
 
 def test_brand_bible_rejects_unknown_fields() -> None:

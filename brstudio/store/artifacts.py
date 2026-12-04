@@ -27,6 +27,7 @@ ARTIFACT_FOLDERS: Mapping[str, str] = MappingProxyType(
         "script": "script",
         "packaging": "publish",
         "storyboard": "storyboard",
+        "keyframes": "images",
         "visuals": "video",
         "alignment": "audio",
         "narration": "audio",

@@ -3,7 +3,7 @@
 import re
 import shutil
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -46,12 +46,15 @@ def production_folder(library_root: Path, production: Production) -> Path:
 
 @dataclass(frozen=True, slots=True)
 class NewProduction:
-    """What `br new` asks for. `slug` defaults to one made from the title."""
+    """What `br new` or `br run` asks for. `slug` defaults to one made from the title. `look` is
+    the brand-bible look asked for (`--look`); None leaves an existing production's look as it is
+    and gives a new one the bible's default."""
 
     title: str
     target_minutes: float
     pillar: Pillar = Pillar.SCIENCE
     slug: str | None = None
+    look: str | None = None
 
 
 def production_slug(new: NewProduction) -> str:
@@ -83,6 +86,7 @@ async def create_production(
             title=new.title,
             target_minutes=new.target_minutes,
             folder_number=folder_number(folder),
+            look=new.look,
         )
         session.add(production)
         await session.commit()
@@ -97,17 +101,37 @@ async def create_production(
 
 
 async def find_or_create_production(
-    session: AsyncSession, library_root: Path, new: NewProduction
+    session: AsyncSession, library_root: Path, new: NewProduction, *, default_look: str
 ) -> tuple[Production, bool]:
     """The production `new` names, created if it doesn't exist; True when it was just created.
 
     `br run` calls this, so running the same topic again picks up its production (ADR 0019).
-    A slug that already belongs to another topic, length or pillar is refused, not reused.
+    A slug that already belongs to another topic, length, pillar or look is refused, not reused.
+    The production keeps the look it was made in (ADR 0032): a new one gets `new.look` or
+    `default_look`, and one without a look yet (made by `br new`) gets it now.
     """
     slug = production_slug(new)
     existing = await find_production(session, slug)
     if existing is None:
-        return await create_production(session, library_root, new), True
+        looked = replace(new, look=new.look or default_look)
+        return await create_production(session, library_root, looked), True
+    _check_same_request(existing, new)
+    # A production whose idea was deleted (idea_id is SET NULL) has no pillar left to compare.
+    idea = await session.get(Idea, existing.idea_id) if existing.idea_id is not None else None
+    if idea is not None and idea.pillar != new.pillar:
+        raise LibraryError(
+            f"production {slug!r} is {idea.pillar}, not {new.pillar}; run it with "
+            f"--pillar {idea.pillar} or give another --slug"
+        )
+    if existing.look is None:
+        existing.look = new.look or default_look
+        await session.commit()
+    return existing, False
+
+
+def _check_same_request(existing: Production, new: NewProduction) -> None:
+    """Refuse `new` if it asks the existing production's slug for another topic, length or look."""
+    slug = existing.slug
     if existing.title != new.title:
         raise LibraryError(
             f"production {slug!r} is about {existing.title!r}; give this topic another --slug"
@@ -118,14 +142,11 @@ async def find_or_create_production(
             f"{new.target_minutes:g}; run it with --minutes {existing.target_minutes:g} "
             "or give another --slug"
         )
-    # A production whose idea was deleted (idea_id is SET NULL) has no pillar left to compare.
-    idea = await session.get(Idea, existing.idea_id) if existing.idea_id is not None else None
-    if idea is not None and idea.pillar != new.pillar:
+    if new.look is not None and existing.look is not None and existing.look != new.look:
         raise LibraryError(
-            f"production {slug!r} is {idea.pillar}, not {new.pillar}; run it with "
-            f"--pillar {idea.pillar} or give another --slug"
+            f"production {slug!r} was made in the {existing.look} look, not {new.look}; run it "
+            f"without --look (or with --look {existing.look}) or give another --slug"
         )
-    return existing, False
 
 
 def _violates(error: BaseException, constraint: str) -> bool:
