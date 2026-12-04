@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from brstudio.config.models import load_models
+from brstudio.config.models import PriceUnit, load_models
 from brstudio.db.models import Asset, Production
 from brstudio.errors import LibraryError, UnusableInputError, UnusableModelError
 from brstudio.hashing import sha256_file
@@ -162,7 +162,7 @@ def test_estimate_try_prices_a_still_on_its_model(tmp_path: Path) -> None:
 
     planned = estimate_try(registry, ResponseCache(tmp_path / "_cache"), _still())
 
-    assert planned.cost_usd == registry.get("higgsfield_image").prices["image"]
+    assert planned.cost_usd == registry.get("higgsfield_image").prices[PriceUnit.IMAGE]
     assert not planned.cached
 
 
@@ -172,7 +172,7 @@ def test_estimate_try_prices_a_clip_by_its_seconds(tmp_path: Path) -> None:
 
     planned = estimate_try(registry, ResponseCache(tmp_path / "_cache"), request)
 
-    per_second = registry.get("higgsfield_video_seedance").prices["video_second"]
+    per_second = registry.get("higgsfield_video_seedance").prices[PriceUnit.VIDEO_SECOND]
     assert planned.cost_usd == per_second * 5
 
 

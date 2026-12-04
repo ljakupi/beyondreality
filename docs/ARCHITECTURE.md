@@ -955,7 +955,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 
   Sessions are short, so no transaction stays open across a provider call. Full retry budgets, fallbacks,
   escalation and `stage_runs` are M5 (#35–#37).
-- **`br run "<topic>" --minutes N [--pillar] [--slug] [--look] [--stop-after] [--offline] [--dry-run] [--yes] [--brand]`**:
+- **`br run "<topic>" --minutes N [--pillar] [--slug] [--look] [--budget] [--stop-after] [--offline] [--dry-run] [--yes] [--brand]`**:
   - finds the production by slug or starts it (`find_or_create_production`); an existing slug with another
     topic, length, pillar or look is refused. Every stage's `gates.yaml` entry is checked before that.
   - `--look <name>` picks a brand-bible look; an unknown one is refused with the known looks listed. A new
@@ -978,6 +978,20 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     ledger), then runs the pipeline
   - prints each stage's artifact (written or reused), this run's calls and cost (the ledger before and after)
     next to the estimate, and the `br cost` totals
+- **`--budget USD`** on `br new` and `br run` (#144) sets a new production's `budget_usd` (the column default is
+  $20), or changes an existing one's (`store/productions.set_budget`). A budget below what the ledger says is spent
+  is refused, naming the amount. The dry run's rehearsal applies it too, so the estimate is checked against it.
+- **`br try still | clip`** (`orchestrator/tryout.py`, #144) makes one paid still or clip for style frames and
+  model shoot-outs:
+  - `estimate_try` prices it with the real adapter's pure `estimate_cost`, as the dry run does. That also refuses
+    anything the adapter would refuse, before any call: a reference on a model without `max_images`, an unreadable
+    file, an end frame on a model whose body takes none, a model of the wrong kind.
+  - It prints the estimate and asks before a paid call (`--yes` skips the question; a cached answer is $0).
+    `--offline` uses the fakes.
+  - `run_try` sends it through the providers like a stage's call (cache, ledger, budget check), under the
+    production `--slug` names (`try` by default, made on first use with `--budget`).
+  - The file is registered as an asset, `images/try-<sha8>.<ext>` or `video/try-<sha8>.mp4`, in that production's
+    numbered folder, with its licence and model.
 - **Script v0** (`stages/script.py`, `prompts/script/script.v1.md`):
   - asks `openai_text` for a `Script` as structured output, at `minutes × words_per_minute` words with the brand
     bible's hook window and banned claims
