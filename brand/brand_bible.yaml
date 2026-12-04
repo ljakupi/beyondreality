@@ -75,6 +75,51 @@ looks:
     motion: restrained
     image_model: higgsfield_image
     video_model: higgsfield_video
+  # The style test's illustrated looks (#140), judged against realism on "What if Earth had rings".
+  # None has references until the user approves its style frame (looks/<name>/style-frame.txt), and
+  # both models are placeholders until the image and video shoot-outs pick them.
+  #
+  # Look A: flat vector shapes, soft glows and layered planes in deep indigo, for explainers that
+  # move a lot. Inspired by the explainer style the user likes, with characters and craft of our own.
+  luminous-flat:
+    style: >-
+      Flat vector shapes, soft gradients and gentle glows, deep indigo with teal, magenta and amber
+      accents, layered planes, subtle grain
+    lead_in: "Flat vector illustration for an animated science documentary:"
+    references: []
+    motion: animated
+    image_model: higgsfield_image
+    video_model: higgsfield_video
+  # Look B: a hand-painted matte backdrop with visible brushwork, for epic scale and slow wonder.
+  painterly-matte:
+    style: >-
+      Hand-painted digital oils, visible loose brushstrokes, atmospheric perspective and epic
+      scale, dusky blues, ochres and glowing gold, canvas texture
+    lead_in: "Digital matte painting for an epic science documentary:"
+    references: []
+    motion: animated
+    image_model: higgsfield_image
+    video_model: higgsfield_video
+  # Look C: 1970s space-age concept art, airbrushed and saturated, for future and space topics.
+  retro-scifi:
+    style: >-
+      Airbrushed gouache, smooth gradients and bold graphic shapes, burnt orange, golden yellow,
+      rose and cream against deep violet, faded print grain
+    lead_in: "1970s space-age concept illustration for a science documentary:"
+    references: []
+    motion: animated
+    image_model: higgsfield_image
+    video_model: higgsfield_video
+  # Look D: soft sculpted 3D with a clay finish and warm bounced light: animated, never photoreal.
+  stylised-3d:
+    style: >-
+      Soft rounded sculpted forms, matte clay finish, handcrafted miniature-set depth, warm bounced
+      light, muted terracotta, sage and dusk blue
+    lead_in: "Stylised 3D animated film still for a science documentary:"
+    references: []
+    motion: animated
+    image_model: higgsfield_image
+    video_model: higgsfield_video
 default_look: cinematic-realism
 
 pacing:

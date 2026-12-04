@@ -106,5 +106,5 @@ def test_stage_context_look_refuses_a_look_the_bible_lacks_naming_the_known_ones
 ) -> None:
     ctx = make_context(look="gone-look")
 
-    with pytest.raises(StageInputError, match="cinematic-realism, test-flat"):
+    with pytest.raises(StageInputError, match=", ".join(sorted(ctx.brand.looks))):
         _ = ctx.look

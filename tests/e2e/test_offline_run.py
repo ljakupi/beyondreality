@@ -16,6 +16,7 @@ from sqlalchemy import URL, create_engine, text
 from sqlalchemy.pool import NullPool
 from typer.testing import CliRunner
 
+from brstudio.brand.bible import load_brand_bible
 from brstudio.cli import app
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.edit_plan import EditPlan
@@ -375,7 +376,7 @@ def test_br_run_refuses_an_unknown_look_listing_the_known_ones(tmp_path: Path) -
     assert result.exit_code == 1
     assert result.stderr.splitlines()[-2:] == [
         f"br: {BRAND} has no look 'neon':",
-        "  - known looks: cinematic-realism",
+        f"  - known looks: {', '.join(sorted(load_brand_bible(Path(BRAND)).looks))}",
     ]
     assert not (tmp_path / "library").exists()
 
