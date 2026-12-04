@@ -18,13 +18,15 @@ def _shot(shot_id: str, line_ids: list[str], **overrides: Any) -> dict[str, Any]
         "negative_prompt": "text, watermark",
         "camera_move": "push_in",
         "atmosphere": "Calm, awe, warm rim light",
+        "motion": "Clouds drift slowly below; the ring stays rigid and still.",
         "tier": "motion",
     }
     return shot | overrides
 
 
 VALID: dict[str, Any] = {
-    "schema_version": "1.0",
+    "schema_version": "2.0",
+    "style": "Kodak Portra 400 look, natural colour, fine grain",
     "scenes": [
         {
             "id": "sc1",
@@ -132,7 +134,7 @@ def test_storyboard_rejects_an_unknown_choice(field: str, value: str) -> None:
         _validate(_with(f"scenes.0.shots.0.{field}", value))
 
 
-@pytest.mark.parametrize("field", ["prompt", "atmosphere", "negative_prompt"])
+@pytest.mark.parametrize("field", ["prompt", "atmosphere", "negative_prompt", "motion"])
 def test_storyboard_rejects_blank_text(field: str) -> None:
     with pytest.raises(ValidationError, match=field):
         _validate(_with(f"scenes.0.shots.0.{field}", " "))
@@ -158,13 +160,39 @@ def test_storyboard_round_trips_through_json() -> None:
 
 
 def test_storyboard_schema_leaves_out_the_derived_values() -> None:
-    assert set(Storyboard.model_json_schema()["properties"]) == {"schema_version", "scenes"}
+    assert set(Storyboard.model_json_schema()["properties"]) == {
+        "schema_version",
+        "style",
+        "scenes",
+    }
 
 
 def test_storyboard_reports_its_kind_and_version() -> None:
-    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "1.0")
+    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.0")
 
 
 @pytest.mark.parametrize("model", [Storyboard, Scene, Shot])
 def test_storyboard_documents_every_field(model: type[Storyboard | Scene | Shot]) -> None:
     assert [name for name, f in model.model_fields.items() if not f.description] == []
+
+
+def test_storyboard_needs_each_shots_motion() -> None:
+    data = _with("scenes.0.shots.0.motion", None)
+    del data["scenes"][0]["shots"][0]["motion"]
+
+    with pytest.raises(ValidationError, match="motion"):
+        _validate(data)
+
+
+@pytest.mark.parametrize("old", ["1.0", "1.1"])
+def test_storyboard_refuses_an_older_version(old: str) -> None:
+    with pytest.raises(ValidationError, match="schema_version"):
+        _validate(_with("schema_version", old))
+
+
+def test_storyboard_needs_the_films_style() -> None:
+    data = _with("style", None)
+    del data["style"]
+
+    with pytest.raises(ValidationError, match="style"):
+        _validate(data)

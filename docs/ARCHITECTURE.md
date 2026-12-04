@@ -196,9 +196,12 @@ and in this section together.
       column)
     - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
     - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
-  - `storyboard.py`: `Storyboard` 1.0 (stage 6) holds `scenes`, each made of `shots`.
-    - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt`, `negative_prompt` (or null), a
-      `camera_move` (a `CameraMove` enum), `atmosphere` and a `tier` (`ShotTier`: hero, motion, still).
+  - `storyboard.py`: `Storyboard` 2.0 (stage 6, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md))
+    holds the film's `style` (one look phrase, added to every keyframe prompt) and `scenes`, each made of `shots`.
+    - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt` (the keyframe), `negative_prompt`
+      (what must not appear, or null; added to the keyframe and clip prompts), a `camera_move` (a `CameraMove`
+      enum), `atmosphere`, `motion` (what moves in the clip and what stays still) and a `tier` (`ShotTier`: hero,
+      motion, still).
     - Scene and shot ids are unique.
     - Reading every shot's `line_ids` in screen order, a line repeats only while it's still being heard: narration
       is heard once and in order, so nothing returns to a line once the next one has started, within a shot or
@@ -938,19 +941,29 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v1`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v2`), with the brand bible's shot
     lengths kept inside the video model's clip limits
+  - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
+    - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
+      lens, real light, daylight or twilight where the narration allows
+    - the film's look written once, in `style`; a rewrite (`scenes.v2`) returns the same `style`
+    - anything the models tend to add (aurora, beams, flares, text) listed in `negative_prompt`, which visuals
+      adds to both the keyframe and the clip prompt
+    - a `motion` line per shot: what moves, at what pace, and what stays rigid (no astronomical object visibly
+      moves; clouds, water, plants and people may)
   - **gate:** `find_problems` checks, deterministically:
     - every script line is shown by a shot, in the script's order, using only the script's line ids
     - each shot fits `higgsfield_video`'s `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes every
       shot a clip on that model, until the cost router (#45) routes tiers
     - the shots add up to the script's estimated narration length within `duration_tolerance` (15%); the
       narration stage (#25) fits shots to the real audio later
+    - each keyframe `prompt` runs at most `max_prompt_words` (90) words; the style and the exclusions are added
+      later and don't count
 
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
     order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v1`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v2`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
@@ -984,8 +997,9 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 - **Visuals v0** (`stages/visuals.py`, `stages/visual_checks.py`, `stages/fanout.py`), no prompt template:
   - every fitted shot (the narration's `shots`, joined to the storyboard's by id) is an image-to-video clip on
     `higgsfield_video` until tiers arrive (M7)
-  - keyframes first (`higgsfield_image`, 1920×1080, the shot's prompt plus its atmosphere), then clips from them
-    (the shot's prompt plus its camera move). A clip is asked for the fitted length plus a 0.5 s crossfade handle
+  - keyframes first (`higgsfield_image`, 1920×1080: the shot's prompt, its atmosphere, the film's style and its
+    "Must not appear" list), then clips from them (the shot's `motion`, its camera move and the same list; not
+    the scene again, which let the video model invent motion, #123). A clip is asked for the fitted length plus a 0.5 s crossfade handle
     (ADR 0009), in whole seconds within the model's `min_clip_s`/`max_clip_s` (3–30 s)
   - **fan-out** ([ADR 0021](adr/0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md)): each phase runs in a `TaskGroup` behind the provider's semaphore (`models.yaml`
     `max_concurrent`, shared by image and video since both are Higgsfield). `fan_out` sends each distinct

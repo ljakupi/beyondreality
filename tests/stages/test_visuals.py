@@ -19,6 +19,7 @@ from brstudio.stages.base import Made, StageContext, Upstream
 from tests.stages.conftest import MakeContext
 
 NARRATION = load_sample(Narration)
+STYLE = "Kodak Portra 400 look, natural colour, fine grain"
 
 
 def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
@@ -30,6 +31,7 @@ def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
         negative_prompt=None,
         camera_move=CameraMove.PUSH_IN,
         atmosphere="dusk",
+        motion="Leaves sway in a light breeze; the ring stays rigid and still.",
         tier=ShotTier.MOTION,
     )
 
@@ -37,7 +39,9 @@ def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
 def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     """A storyboard of `shots` and a narration fitting each to `fitted_s` on screen."""
     board = Storyboard(
-        schema_version="1.0", scenes=(Scene(id="sc1", description="The sky.", shots=shots),)
+        schema_version="2.0",
+        style=STYLE,
+        scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
     )
     timings = tuple(
         ShotTiming(id=shot.id, at_s=n * fitted_s, duration_s=fitted_s)
@@ -120,9 +124,11 @@ async def test_visuals_run_asks_for_a_1080p_keyframe_and_a_clip_from_it(
         1080,
         None,
     )
-    assert still.prompt == "Rings over a city. Atmosphere: dusk."
+    assert still.prompt == f"Rings over a city. Atmosphere: dusk. {STYLE}."
     assert clip.model_key == "higgsfield_video"
-    assert clip.prompt == "Rings over a city. Camera: slow push in."
+    assert clip.prompt == (
+        "Leaves sway in a light breeze; the ring stays rigid and still. Camera: slow push in."
+    )
     assert clip.duration_s == 3.0
     assert clip.keyframe is not None
     assert still.production_id == clip.production_id == 7
@@ -335,7 +341,7 @@ async def test_visuals_retry_redoes_only_the_shot_that_failed_its_spec(
     made = await _run(ctx)
 
     assert [(r.prompt, r.seed) for r in fakes.image.requests] == [
-        ("Rings at noon. Atmosphere: dusk.", 2)
+        (f"Rings at noon. Atmosphere: dusk. {STYLE}.", 2)
     ]
     assert len(fakes.video.requests) == 1
     kept = (made.artifact.shots[0], made.artifact.shots[2])
@@ -411,3 +417,32 @@ def test_clip_length_covers_the_shot_and_its_handle_within_the_models_limits(
     fitted: float, length: float
 ) -> None:
     assert visuals.clip_length(fitted, 3, 15) == length
+
+
+def test_clip_prompt_directs_the_motion_and_the_camera_not_the_still() -> None:
+    shot = _shot("sh1", prompt="A palm-lined beach at dusk under a thin silver ring.")
+
+    prompt = visuals.clip_prompt(shot)
+
+    assert prompt == (
+        "Leaves sway in a light breeze; the ring stays rigid and still. Camera: slow push in."
+    )
+
+
+def test_clip_prompt_ends_with_what_must_not_appear() -> None:
+    shot = _shot("sh1").model_copy(update={"negative_prompt": "aurora, light beams, text"})
+
+    assert visuals.clip_prompt(shot).endswith("Must not appear: aurora, light beams, text.")
+
+
+def test_keyframe_prompt_adds_the_atmosphere_the_films_style_and_the_exclusions() -> None:
+    shot = _shot("sh1", prompt="A beach at dusk.").model_copy(
+        update={"negative_prompt": "aurora, text"}
+    )
+
+    prompt = visuals.keyframe_prompt(shot, STYLE)
+
+    assert prompt == (
+        "A beach at dusk. Atmosphere: dusk. Kodak Portra 400 look, natural colour, fine grain. "
+        "Must not appear: aurora, text."
+    )

@@ -65,6 +65,7 @@ class ShotPlan:
     shot: Shot
     fitted_s: float
     requested_s: float
+    style: str  # the film's look, added to the keyframe prompt
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +101,9 @@ def inputs(ctx: StageContext, upstream: Upstream) -> VisualsInputs:
     lengths = {
         t.id: clip_length(t.duration_s, model.min_clip_s, model.max_clip_s) for t in narration.shots
     }
-    plans = tuple(ShotPlan(shots[t.id], t.duration_s, lengths[t.id]) for t in narration.shots)
+    plans = tuple(
+        ShotPlan(shots[t.id], t.duration_s, lengths[t.id], board.style) for t in narration.shots
+    )
     return VisualsInputs(plans=plans, max_clip_s=model.max_clip_s, limits=spec_limits(ctx))
 
 
@@ -114,14 +117,32 @@ def clip_length(fitted_s: float, min_s: float | None, max_s: float | None) -> fl
     return float(want)
 
 
-def keyframe_prompt(shot: Shot) -> str:
-    """What the still shows, with the shot's mood and light."""
-    return f"{shot.prompt.strip()} Atmosphere: {shot.atmosphere.strip()}."
+def keyframe_prompt(shot: Shot, style: str) -> str:
+    """What the still shows, with the shot's mood and light, the film's look and what must not
+    appear. The look and the exclusions are added here, not left to the storyboard model to
+    copy into every prompt (#123)."""
+    parts = [shot.prompt.strip(), f"Atmosphere: {_sentence(shot.atmosphere)}", _sentence(style)]
+    return " ".join([*parts, *_exclusions(shot)])
 
 
 def clip_prompt(shot: Shot) -> str:
-    """What the clip shows, with how the camera moves."""
-    return f"{shot.prompt.strip()} Camera: {CAMERA[shot.camera_move]}."
+    """How the clip moves: the shot's motion and the camera's, and what must not appear. The
+    keyframe already shows the scene; describing it again let the video model invent motion of
+    its own (#123). Neither Kling model takes a negative prompt, so exclusions go in the text."""
+    parts = [shot.motion.strip(), f"Camera: {CAMERA[shot.camera_move]}."]
+    return " ".join([*parts, *_exclusions(shot)])
+
+
+def _exclusions(shot: Shot) -> list[str]:
+    """The shot's "Must not appear" sentence, or nothing when it names none."""
+    if shot.negative_prompt is None:
+        return []
+    return [f"Must not appear: {_sentence(shot.negative_prompt)}"]
+
+
+def _sentence(text: str) -> str:
+    """`text` stripped and ending in one full stop."""
+    return text.strip().rstrip(".") + "."
 
 
 # --- the stage -----------------------------------------------------------------------
@@ -245,7 +266,7 @@ async def _keyframes(
     stills = {
         plan.shot.id: ImageRequest(
             model_key=IMAGE_MODEL_KEY,
-            prompt=keyframe_prompt(plan.shot),
+            prompt=keyframe_prompt(plan.shot, plan.style),
             width=width,
             height=height,
             seed=seed,
