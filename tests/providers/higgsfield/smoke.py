@@ -20,7 +20,7 @@ CLIP_SECONDS: Final = 3
 async def still_and_clip(
     images: HiggsfieldImage, videos: HiggsfieldVideo, production_id: int
 ) -> tuple[GeneratedMedia, GeneratedMedia]:
-    """A 720p still, then a short clip animating it."""
+    """A 1280x720 still (2k on the shipped model), then a short clip animating it."""
     still = await images.generate(
         ImageRequest("higgsfield_image", IMAGE_PROMPT, WIDTH, HEIGHT, None, production_id)
     )

@@ -108,7 +108,7 @@ or drop one, so the narration still runs in order across the whole storyboard.
 ## Rules
 
 - Make each shot 3 to 8 seconds long.
-  The video model makes clips of 3 to 15 seconds, so no shot may be
+  The video model makes clips of 3 to 30 seconds, so no shot may be
   shorter or longer than that.
 - The whole storyboard should still add up to about 13.0 seconds, within 15%.
 - Keep the scene's existing shot ids where you can. A new shot takes an id that no other scene

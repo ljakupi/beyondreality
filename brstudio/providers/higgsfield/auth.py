@@ -1,8 +1,9 @@
-"""The Higgsfield doctor probe: the free `/estimate` for a 720p still on the image model.
+"""The Higgsfield doctor probe: the free `/estimate` for a 1280x720 still on the image model.
 
 Higgsfield has no account endpoint. `/estimate` takes the key, starts nothing, and says the
 model is open to the account. It answers 401 for a bad key and 403 for a disabled or expired
 key, or an empty balance (https://docs.higgsfield.ai/docs/concepts/errors.md, read 2026-12-01).
+The body is the image model's own (its `request_format`, `bodies.py`).
 """
 
 from dataclasses import dataclass
@@ -16,8 +17,9 @@ from brstudio.config.secrets import Secret
 from brstudio.doctor.base import Status
 from brstudio.errors import ProviderRequestError
 from brstudio.providers.auth import Finding, auth_request
+from brstudio.providers.higgsfield.bodies import image_format, image_request
 from brstudio.providers.higgsfield.common import authorization
-from brstudio.providers.higgsfield.wire import API_BASE, AUTH_HEADER, image_body
+from brstudio.providers.higgsfield.wire import API_BASE, AUTH_HEADER
 from brstudio.providers.retry import RetryingSender
 
 IMAGE_KEY: Final = "higgsfield_image"
@@ -34,8 +36,16 @@ class HiggsfieldAuthProbe:
 
     async def __call__(self, sender: RetryingSender, key: Secret) -> Finding:
         auth = authorization(key)  # MalformedSecretError for a key not stored as id:secret
-        endpoint = self.registry.get(IMAGE_KEY).model_id
-        body = image_body(prompt=PROBE_PROMPT, width=WIDTH, height=HEIGHT, seed=None)
+        spec = self.registry.get(IMAGE_KEY)
+        endpoint = spec.model_id
+        body, _ = image_request(
+            image_format(IMAGE_KEY, spec),
+            endpoint=endpoint,
+            prompt=PROBE_PROMPT,
+            width=WIDTH,
+            height=HEIGHT,
+            seed=None,
+        )
         url = f"{self.base_url.rstrip('/')}/estimate/{endpoint}"
         try:
             response = await sender.send(
@@ -68,4 +78,4 @@ def _quote(response: httpx.Response) -> str:
         usd = Decimal(str(answer["usd"]))
     except (ValueError, KeyError, TypeError, InvalidOperation):
         return "image model open to it"
-    return f"a 720p still quotes ${usd}"
+    return f"a {WIDTH}x{HEIGHT} still quotes ${usd}"

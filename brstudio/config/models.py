@@ -31,6 +31,7 @@ DEFAULT_MODELS_PATH = Path(__file__).with_name("models.yaml")
 
 RegistryKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 ModelId = Annotated[str, StringConstraints(pattern=r"^\S+$")]
+RequestFormat = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 
 
 class Provider(StrEnum):
@@ -125,6 +126,9 @@ class ModelSpec(_Config):
 
     provider: Provider
     model_id: ModelId
+    # The request body the adapter builds, for a vendor whose models each take their own
+    # (Higgsfield, ADR 0027). The adapter names the formats it speaks and refuses any other.
+    request_format: RequestFormat | None = None
     billing: Billing
     prices: Mapping[PriceUnit, Annotated[Decimal, Field(ge=0)]] = Field(min_length=1)
     limits: Limits = Field(default_factory=Limits)

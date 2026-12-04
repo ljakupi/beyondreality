@@ -213,6 +213,7 @@ async def test_higgsfield_image_budget_blocks_before_any_http_call(
         (_image(prompt="   "), UnusableInputError, "needs a prompt"),
         (_image(model_key="higgsfield_video"), UnusableModelError, "no price for image"),
         (_image(model_key="openai_text"), UnusableModelError, "is a openai model"),
+        (_image(model_key="image_without_a_format"), UnusableModelError, "request_format None"),
     ],
 )
 async def test_higgsfield_image_refuses_a_bad_request_before_reserving(

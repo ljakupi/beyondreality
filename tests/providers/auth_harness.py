@@ -58,12 +58,15 @@ def store(keyring: InMemoryKeyring, name: SecretName, value: str) -> SecretStore
 
 
 def registry(*entries: tuple[str, str, str]) -> ModelRegistry:
-    """A registry of (key, provider, model_id) entries, each with a made-up price."""
+    """A registry of (key, provider, model_id) entries, each with a made-up price (and Soul's
+    body format for a Higgsfield image model)."""
     prices = {"openai": "input_mtok", "anthropic": "input_mtok", "higgsfield": "image"}
+    formats = {"higgsfield": {"request_format": "soul"}}
     models = {
         key: {
             "provider": provider,
             "model_id": model_id,
+            **formats.get(provider, {}),
             "billing": "metered",
             "prices": {prices.get(provider, "audio_second"): "1"},
             "priced_at": "2026-12-01",

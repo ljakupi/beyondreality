@@ -6,7 +6,9 @@ requests sent once (`fanout`). A clip is asked for the shot's fitted time on scr
 narration) plus a handle for a crossfade (ADR 0009), within the video model's clip limits.
 `run` reads every clip's spec with FFprobe into the artifact, so the gate is a pure check of
 size, aspect, frame rate and length. A retry redoes only the shots with problems, with a new
-keyframe seed (the video endpoint takes no seed), and keeps the others' files.
+keyframe seed (the video endpoint takes no seed), and keeps the others' files. An image model
+without a seed field makes the seed a take number: it changes the request, not the body, so a
+retake is a fresh still rather than the cached one (ADR 0027).
 """
 
 import asyncio
@@ -36,7 +38,9 @@ NAME = "visuals"
 # Registry keys from models.yaml (red line 8).
 IMAGE_MODEL_KEY = "higgsfield_image"
 VIDEO_MODEL_KEY = "higgsfield_video"
-KEYFRAME_SIZE = (1920, 1080)  # the master's frame; Soul makes up to 1080p
+# The master's frame, the smallest keyframe asked for. The still may come back larger (2k on the
+# shipped model); the clip model takes its shape, and gate 8 checks the clip, not the still.
+KEYFRAME_SIZE = (1920, 1080)
 # Source asked for beyond the shot's time on screen, so the edit has room for a crossfade
 # centred on the cut (ADR 0009). The video model rounds up to whole seconds anyway.
 HANDLE_S = 0.5
