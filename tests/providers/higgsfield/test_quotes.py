@@ -44,6 +44,8 @@ def test_described_rate_reads_the_bodys_own_resolution(
         (KLING_4, {"resolution": "1080p", "dynamic_range": "hdr"}),  # HDR costs extra
         (SEEDANCE_2_5, {"resolution": "4k"}),  # not listed
         (KLING_4, {"sound": "off"}),  # no 720p sound-off wording
+        (KLING_3, {"sound": "on"}),  # sound on costs more than the sound-off rate
+        (f"HDR: 1080p: $0.047. {KLING_4}", {"resolution": "1080p"}),  # two rates: ambiguous
     ],
 )
 def test_described_rate_gives_none_rather_than_a_wrong_rate(
