@@ -571,6 +571,24 @@ PHYSICS = [
     ),
     pytest.param("falling things fall, orbits are steady and keep their direction", id="motion"),
     pytest.param("The narrated phenomenon stays visible.", id="phenomenon-visible"),
+    pytest.param("write it first in the prompt so the image model keeps it", id="phenomenon-first"),
+    pytest.param(
+        "from the ground, never name Saturn, because the image model then draws Saturn's whole "
+        "ellipse floating in the sky",
+        id="anchor-material-not-shape",
+    ),
+    pytest.param(
+        "the planet's face never shows through the near band", id="rings-opaque-over-the-globe"
+    ),
+    pytest.param(
+        "separate chunks of ice and rock floating in a thin layer, each lit on one side, with "
+        "black space between them: no ground, no surface, no shadows cast on a floor",
+        id="particles-float",
+    ),
+    pytest.param(
+        'Every ground shot names "a closed loop, a floating ellipse, a halo" in its',
+        id="never-a-closed-loop",
+    ),
     pytest.param(
         "the band of rings fades into darkness on either side of a dark gap high in the sky",
         id="phenomenon-seen",
@@ -858,3 +876,11 @@ async def test_storyboard_gate_flags_a_prompt_that_repeats_the_looks_lead_in(
     assert not result.passed
     # The test look's Seedance clips start at 4 s, so the sample's 3 s shot is flagged too.
     assert [note for note in result.feedback if "repeats the lead-in" in note] != []
+
+
+def test_storyboard_prompt_v5_never_anchors_ground_rings_on_saturns_shape(
+    make_context: MakeContext,
+) -> None:
+    text = _flat(_storyboard_prompt(make_context))
+
+    assert "rings like Saturn's, seen from the ground" not in text
