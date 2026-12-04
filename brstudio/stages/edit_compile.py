@@ -39,8 +39,9 @@ from brstudio.errors import StageInputError
 from brstudio.stages.visual_checks import LENGTH_TOLERANCE_S
 from brstudio.stages.visuals import HANDLE_S
 
-# The master's frame (IMPLEMENTATION_PLAN: "edit_plan defaults to 1920x1080 at 30 fps").
-MASTER_FPS = 30.0
+# The master's frame: 1920x1080 at 24 fps, the clip models' own rate. The plan's default was
+# 30 fps, but converting 24 fps clips to 30 repeats every fourth frame and pans judder (#133).
+MASTER_FPS = 24.0
 MASTER_RESOLUTION = Resolution(width=1920, height=1080)
 # A crossfade between scenes. Half of it is shown beyond the cut on each side, so it's at most
 # the handle visuals leaves after each shot, even for a clip that crossfades at both ends.

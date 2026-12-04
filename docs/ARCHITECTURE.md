@@ -1038,7 +1038,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - **titles** wait for #49, but captions are set: the whole narration's alignment as source, an SRT sidecar,
     not burned in
   - **chapters**: "Intro" at 0 s, then each script chapter where its track starts. One export: the full 16:9
-    master, 1920×1080 at 30 fps
+    master, 1920×1080 at 24 fps (the clip models' rate, [ADR 0028](adr/0028-master-at-24-fps-the-clip-models-rate.md))
   - the brand's LUT is recorded relative to the repository root with its hash (`lut_file`; a LUT outside the
     repository or missing is a `StageInputError`), with the brand bible's loudness target
   - **gate 10** (L3, `max_attempts: 1`) re-checks the schema; every file the plan names exists with its hash (the
@@ -1128,7 +1128,7 @@ class EditorAdapter(Protocol):
   - Each clip is conformed to the master: frame rate, letterboxed size, square pixels, yuv420p and FFmpeg's default
     timebase, which `xfade` after a `concat` needs.
   - Crossfades extend both clips into their handles and start `xfade` half the crossfade before the cut (ADR 0009).
-    The half is rounded down to whole frames, so a 0.5 s crossfade at 30 fps is 7 frames each side, within the
+    The half is rounded down to whole frames, so a 0.5 s crossfade at 24 fps is 6 frames each side, within the
     0.25 s handle the plan promises.
     Straight cuts use `concat`. A dip to black fades each clip half the dip within its own frames, and the final dip
     fades the last clip over its whole length.

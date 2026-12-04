@@ -338,7 +338,7 @@ The biggest business risk isn't technical. It's YouTube treating the channel as 
 | --- | --- | --- |
 | Laptop OS | macOS | Homebrew installs FFmpeg and Postgres. Renders try VideoToolbox hardware encoding (`h264_videotoolbox`) and keep it if output passes gate 11. Scheduling uses launchd. API keys live in the macOS Keychain (`keyring`), and `.env` holds non-secrets only. The Premiere spike starts with prmcp, which has been tested on macOS Apple Silicon. |
 | Budget | $20 hard cap of API spend per documentary | `productions.budget_usd` defaults to 20. See *Per-video budget* above. Subscriptions (ElevenLabs, Adobe) are tracked as monthly overhead, not per video. |
-| Master format | 1080p at 30 fps | `edit_plan` defaults to 1920×1080 at 30 fps, and shorts are 1080×1920 at 30 fps. Gate 8 rejects clips below 1080p. Media prep converts clips at other frame rates to 30 fps. |
+| Master format | 1080p at 24 fps (was 30, ADR 0028) | `edit_plan` defaults to 1920×1080 at 24 fps, the clip models' own rate, and shorts are 1080×1920 at 30 fps. Gate 8 rejects clips below 1080p. Media prep converts clips at other frame rates to 24 fps. |
 | Narrator | ElevenLabs library voice | `voice_id` and voice settings are pinned in `brand_bible.yaml`, with a backup voice chosen. Check that voice's commercial-use terms before video #1. |
 | Critic | Claude | GPT generates and Claude judges: every critic and fact-check call (gates 3, 4, 8, 12) goes to the Anthropic API through `providers/anthropic`. |
 | Language | Python | As planned: Python 3.12 with `uv`. |

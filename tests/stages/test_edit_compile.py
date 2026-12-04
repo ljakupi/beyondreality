@@ -140,7 +140,8 @@ def test_compile_edit_plan_marks_the_intro_and_each_chapter_where_its_track_star
 def test_compile_edit_plan_records_the_master_format_the_look_and_one_master_export() -> None:
     plan = compile_edit_plan(SOURCES)
 
-    assert (plan.production.fps, plan.production.resolution.width) == (30.0, 1920)
+    # 24 fps, the clip models' own rate: converting 24 fps clips to 30 judders (#133).
+    assert (plan.production.fps, plan.production.resolution.width) == (24.0, 1920)
     assert (plan.brand.lut, plan.brand.loudness_lufs) == (SOURCES.lut, -14.0)
     assert [(e.name, e.is_full) for e in plan.exports] == [("master", True)]
 

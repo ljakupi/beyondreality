@@ -11,10 +11,9 @@ from brstudio.editors.ffmpeg.adapter import H264_ENCODERS, FFmpegAdapter, skippe
 from brstudio.errors import EditorCapabilityError, RenderError
 from brstudio.media.video import probe_render
 from tests.contracts.paths import with_value
-from tests.editors.ffmpeg.plans import five_second_plan
+from tests.editors.ffmpeg.plans import RINGS, five_second_plan
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-RINGS: dict[str, Any] = json.loads((FIXTURES / "edit_plan" / "rings.edit_plan.json").read_text())
 MASTER = Export(name="master", aspect=Aspect.WIDE, from_s=None, to_s=None, reframe=None)
 
 
@@ -159,3 +158,22 @@ async def test_ffmpeg_adapter_renders_a_five_second_plan_ffprobe_accepts(tmp_pat
     assert spec.fps == pytest.approx(30, abs=0.01)
     assert spec.duration_s == pytest.approx(5.0, abs=0.1)
     assert (spec.video_codec, spec.audio_codec, spec.sample_rate_hz) == ("h264", "aac", 48000)
+
+
+@pytest.mark.parametrize(
+    ("encoder", "option", "value"),
+    [
+        pytest.param("h264_videotoolbox", "-b:v", "24M", id="videotoolbox-bitrate"),
+        pytest.param("libx264", "-crf", "16", id="libx264-quality"),
+    ],
+)
+def test_ffmpeg_adapter_encoder_options_pin_bitrate_and_crf(
+    tmp_path: Path, encoder: str, option: str, value: str
+) -> None:
+    adapter = FFmpegAdapter(tmp_path / "prod")
+    build = adapter.build(_plan(RINGS), tmp_path / "work")
+
+    args = adapter.command(build, encoder, tmp_path / "out.mp4")
+
+    # The 1080p clips arrive at 15-21 Mbps; a 12 Mbps master visibly softened them (#133).
+    assert args[args.index(option) + 1] == value
