@@ -23,9 +23,10 @@ A submit carries an `Idempotency-Key`: if its answer is lost and the sender retr
 returns the original request instead of charging for another. A repeat of a key returns the
 original request even when it failed, so each new submission gets a fresh key.
 
-Image-to-video takes the keyframe as a URL. The adapter asks for a presigned upload slot
-(`POST /files/generate-upload-url` with the file's `content_type`), PUTs the file there with
-exactly the slot's `upload_headers` (never our credentials), and sends the slot's `public_url`.
+Input files (a keyframe, an end frame, reference images) go by URL. The adapter asks for a
+presigned upload slot (`POST /files/generate-upload-url` with the file's `content_type`), PUTs
+the file there with exactly the slot's `upload_headers` (never our credentials), and sends the
+slot's `public_url`. A body names each input `input:<role>` until then (`inputs.py`).
 
 Each model family's request body is built in `bodies.py`, by the registry entry's
 `request_format`.
@@ -46,6 +47,7 @@ AUTH_HEADER: Final = "Authorization"
 IDEMPOTENCY_HEADER: Final = "Idempotency-Key"
 UPLOAD_PATH: Final = "/files/generate-upload-url"
 KEYFRAME_ROLE: Final = "keyframe"
+END_FRAME_ROLE: Final = "end_frame"
 INPUT_PREFIX: Final = "input:"
 
 RUNNING: Final = frozenset({"queued", "in_progress"})
@@ -58,20 +60,30 @@ _JPEG: Final = b"\xff\xd8\xff"
 _REQUEST_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
 
+def reference_role(number: int) -> str:
+    """The input role of the `number`th reference image (1-based, as the prompt's `@image_n`)."""
+    return f"reference_{number}"
+
+
+def placeholder(role: str) -> str:
+    """How a body names an input file until its upload URL is known (the request hash's form)."""
+    return f"{INPUT_PREFIX}{role}"
+
+
 def whole_seconds(duration_s: float) -> int:
     """The clip length to ask for: whole seconds covering `duration_s`."""
     return math.ceil(round(duration_s, 6))
 
 
-def image_content_type(data: bytes) -> str:
-    """The MIME type of a PNG, JPEG or WebP keyframe; UnusableInputError for anything else."""
+def image_content_type(data: bytes, what: str = "keyframe") -> str:
+    """The MIME type of a PNG, JPEG or WebP input; UnusableInputError for anything else."""
     if data.startswith(_PNG):
         return "image/png"
     if data.startswith(_JPEG):
         return "image/jpeg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
-    raise UnusableInputError("a keyframe must be a PNG, JPEG or WebP image")
+    raise UnusableInputError(f"a {what} must be a PNG, JPEG or WebP image")
 
 
 def is_request_id(value: str) -> bool:

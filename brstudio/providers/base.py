@@ -181,7 +181,11 @@ class SoundRequest:
 
 @dataclass(frozen=True, slots=True)
 class ImageRequest:
-    """A still image (a keyframe) from a prompt."""
+    """A still image (a keyframe) from a prompt, optionally guided by reference images.
+
+    `references` are images the model follows for style or subject, in order: the prompt names
+    them `@image_1`, `@image_2`… Only a model whose registry format takes references accepts any.
+    """
 
     model_key: str
     prompt: str
@@ -189,6 +193,7 @@ class ImageRequest:
     height: int
     seed: int | None = None
     production_id: int | None = None
+    references: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         _require(self.width > 0 and self.height > 0, "an image needs a positive size")
@@ -196,7 +201,11 @@ class ImageRequest:
 
 @dataclass(frozen=True, slots=True)
 class VideoRequest:
-    """A video clip from a prompt, optionally animating a keyframe image."""
+    """A video clip from a prompt, optionally animating a keyframe image towards an end frame.
+
+    `end_frame` is the clip's last frame, so an action ends where the storyboard wants it; only a
+    model whose registry format takes one accepts it.
+    """
 
     model_key: str
     prompt: str
@@ -204,6 +213,7 @@ class VideoRequest:
     keyframe: Path | None = None
     seed: int | None = None
     production_id: int | None = None
+    end_frame: Path | None = None
 
     def __post_init__(self) -> None:
         _require(self.duration_s > 0, "a clip needs a positive duration")

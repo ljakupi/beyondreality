@@ -8,26 +8,23 @@ edit trims the clip to the cut. Clips are asked for without sound where the endp
 switch, and the edit uses only a clip's picture anyway. No endpoint takes a seed, so a request's
 `seed` is not sent and doesn't change the request hash.
 
-The keyframe is uploaded inside `submit()`, after the reservation, and the request hash covers
-its SHA-256 rather than the throwaway upload URL. A resumed job never uploads again. The clip
-is downloaded, stored and probed inside the job's last poll, before the pipeline caches the
-response.
+The keyframe, and an end frame if the request has one (#138), are uploaded inside `submit()`,
+after the reservation (`inputs.py`), and the request hash covers their SHA-256s rather than the
+throwaway upload URLs. A resumed job never uploads again. A format without an end frame refuses
+one before anything is reserved. The clip is downloaded, stored and probed inside the job's last
+poll, before the pipeline caches the response.
 """
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from brstudio.config.models import PriceUnit
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings
 from brstudio.errors import UnusableInputError
-from brstudio.hashing import sha256_hex
 from brstudio.providers.base import GeneratedMedia, VideoRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.calls import CallOutcome, CallSpec
 from brstudio.providers.higgsfield.bodies import (
-    VideoFormat,
-    video_body,
     video_format,
     video_params,
 )
@@ -45,10 +42,18 @@ from brstudio.providers.higgsfield.common import (
     require_prompt,
 )
 from brstudio.providers.higgsfield.costs import video_usd
+from brstudio.providers.higgsfield.inputs import (
+    InputFile,
+    input_hashes,
+    load_input,
+    upload_inputs,
+    with_urls,
+)
 from brstudio.providers.higgsfield.wire import (
+    END_FRAME_ROLE,
     KEYFRAME_ROLE,
+    Body,
     CachedVideo,
-    image_content_type,
     whole_seconds,
 )
 from brstudio.providers.offline import require_online
@@ -58,43 +63,18 @@ from brstudio.providers.retry import RetryingSender
 
 
 @dataclass(frozen=True, slots=True)
-class Keyframe:
-    """The first frame of a clip, read once: its bytes, SHA-256 and MIME type."""
-
-    data: bytes
-    sha256: str
-    content_type: str
-
-
-def load_keyframe(path: Path) -> Keyframe:
-    """The keyframe at `path`, or UnusableInputError if it can't be read or isn't an image."""
-    try:
-        data = path.read_bytes()
-    except OSError as error:
-        raise UnusableInputError(f"can't read the keyframe {path}: {error}") from error
-    return Keyframe(data, sha256_hex(data), image_content_type(data))
-
-
-@dataclass(frozen=True, slots=True)
 class _VideoJob:
-    """One clip: upload the keyframe and submit, then poll and store the clip once it's done."""
+    """One clip: upload its frames and submit, then poll and store the clip once it's done."""
 
     client: HiggsfieldClient
     auth: Secret
     endpoint: str
-    fmt: VideoFormat
-    prompt: str
-    seconds: int
-    keyframe: Keyframe
+    body: Body
+    frames: tuple[InputFile, ...]
 
     async def submit(self) -> str:
-        image_url = await self.client.upload(
-            self.auth, self.keyframe.data, self.keyframe.content_type
-        )
-        body = video_body(
-            self.fmt, prompt=self.prompt, image_url=image_url, duration_s=self.seconds
-        )
-        return await self.client.submit(self.auth, self.endpoint, body)
+        urls = await upload_inputs(self.client, self.auth, self.frames)
+        return await self.client.submit(self.auth, self.endpoint, with_urls(self.body, urls))
 
     async def poll(self, job_id: str) -> CallOutcome | None:
         done = await self.client.finished(self.auth, job_id)
@@ -143,17 +123,9 @@ class HiggsfieldVideo:
     async def generate(self, request: VideoRequest) -> GeneratedMedia:
         """A clip of at least `request.duration_s` from its keyframe, cached or from Higgsfield."""
         planned = _plan(self._config, request)
-        auth = authorization(self._secrets.require(SecretName.HIGGSFIELD))
-        job = _VideoJob(
-            self._client,
-            auth,
-            planned.call.model,
-            planned.fmt,
-            request.prompt,
-            planned.seconds,
-            planned.keyframe,
-        )
         call = planned.call
+        auth = authorization(self._secrets.require(SecretName.HIGGSFIELD))
+        job = _VideoJob(self._client, auth, call.model, planned.body, planned.frames)
         result = await self._pipeline.run_job(call, job, poll_policy=self._config.video_poll)
         cached = parse_cached(CachedVideo, result.response, result.receipt)
         path = cached_media_path(self._cache, cached.sha256, result.receipt)
@@ -170,23 +142,22 @@ class HiggsfieldVideo:
 
 @dataclass(frozen=True, slots=True)
 class _Planned:
-    """A clip as it will be asked for: its body format, whole seconds, keyframe and the call."""
+    """A clip as it will be asked for: its body (frames named by role), frames and the call."""
 
-    fmt: VideoFormat
-    seconds: int
-    keyframe: Keyframe
+    body: Body
+    frames: tuple[InputFile, ...]
     call: CallSpec
 
 
 def estimate_cost(config: HiggsfieldConfig, request: VideoRequest) -> CallSpec:
     """The call HiggsfieldVideo would make for `request`, with its estimate. It reads the
-    keyframe (its hash is an input) but needs no key and no network (a dry run prices with
-    it)."""
+    keyframe and end frame (their hashes are inputs) but needs no key and no network (a dry run
+    prices with it)."""
     return _plan(config, request).call
 
 
 def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
-    """The clip's length, keyframe and call, once the inputs are known to fit the model."""
+    """The clip's body, frames and call, once the inputs are known to fit the model."""
     spec = config.model(request.model_key, PriceUnit.VIDEO_SECOND)
     fmt = video_format(request.model_key, spec)
     require_prompt(request.model_key, spec, request.prompt)
@@ -194,13 +165,25 @@ def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
     require_clip_length(request.model_key, spec, seconds)
     if request.keyframe is None:
         raise UnusableInputError("a Higgsfield clip animates a keyframe; the request has none")
-    keyframe = load_keyframe(request.keyframe)
+    params = video_params(
+        fmt,
+        endpoint=spec.model_id,
+        prompt=request.prompt,
+        duration_s=seconds,
+        end_frame=request.end_frame is not None,
+    )
+    frames = [load_input(request.keyframe, KEYFRAME_ROLE)]
+    if request.end_frame is not None:
+        frames.append(load_input(request.end_frame, END_FRAME_ROLE))
     call = CallSpec(
         provider=PROVIDER,
         model=spec.model_id,
-        params=video_params(fmt, endpoint=spec.model_id, prompt=request.prompt, duration_s=seconds),
+        params=params,
         estimate_usd=video_usd(spec, seconds),
         production_id=request.production_id,
-        inputs={KEYFRAME_ROLE: keyframe.sha256},
+        inputs=input_hashes(frames),
     )
-    return _Planned(fmt, seconds, keyframe, call)
+    body = params["body"]
+    if not isinstance(body, dict):  # video_params always builds a dict; kept for the types
+        raise TypeError("video_params built no body")
+    return _Planned(body, tuple(frames), call)

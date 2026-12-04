@@ -1,0 +1,51 @@
+"""Higgsfield's free price quotes, which the live smoke tests check models.yaml against (ADR 0016).
+
+`POST /estimate/<endpoint>` (https://docs.higgsfield.ai/docs/concepts/billing-and-retention.md,
+read 2026-12-01) answers what a body would cost without starting a generation.
+"""
+
+import re
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from brstudio.config.models import ModelSpec
+from brstudio.config.secrets import Secret
+from brstudio.providers.higgsfield.common import HiggsfieldConfig
+from brstudio.providers.higgsfield.wire import AUTH_HEADER
+from brstudio.providers.retry import RetryingSender
+
+# A per-second rate described in words, for 720p clips (the `kling_sound` format's only output)
+# with sound off. Anchored on "at 720p", so a rate for another resolution can't be read by mistake.
+_SOUND_OFF_RATE = re.compile(
+    r"per second of output video at 720p:.*?sound=off\):\s*\$([0-9]+(?:\.[0-9]+)?)", re.DOTALL
+)
+
+
+async def estimate(
+    sender: RetryingSender, config: HiggsfieldConfig, auth: Secret, spec: ModelSpec, body: object
+) -> Decimal:
+    """What Higgsfield says the request would cost (free; no generation is started)."""
+    response = await sender.send(
+        httpx.Request(
+            "POST",
+            config.url(f"/estimate/{spec.model_id}"),
+            json=body,
+            headers={AUTH_HEADER: auth.reveal()},
+        )
+    )
+    answer = response.json()
+    if isinstance(answer, dict) and answer.get("usd") is not None:
+        return Decimal(str(answer["usd"]))
+    # Some endpoints describe their rate in words instead, e.g. Kling's (seen 2026-12-01):
+    # "... per second of output video at 720p: audio off (sound=off): $0.0714; audio on ...".
+    # Only the 720p, sound-off body (`kling_sound`) is read this way. A body that names its own
+    # resolution (`kling_resolution`, 1080p) must get a usd quote, or the check fails rather than
+    # compare its price with a 720p rate.
+    described = isinstance(answer, dict) and answer.get("type") == "description"
+    if described and isinstance(body, dict) and "sound" in body and "resolution" not in body:
+        text = str(answer.get("pricing_description", ""))
+        if match := _SOUND_OFF_RATE.search(text):
+            return Decimal(match.group(1)) * int(body["duration"])
+    pytest.fail(f"/estimate/{spec.model_id} gave no usable price: {response.text[:800]}")

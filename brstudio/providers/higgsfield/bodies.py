@@ -13,15 +13,21 @@ Stills:
   registry price is for), so a request whose long edge is over 2,048 pixels is refused. The
   endpoint takes no seed and no other field. A seed (a retake) is not sent; it enters the request
   hash as the `take`, so a retake is a new request rather than a cache hit of the old still.
+- `reference_image` (#138): `kling_image`'s body plus `image_urls`, the reference images in
+  order (the prompt names them `@image_1`…). Kling Image 4.0 edit and Seedream 5.0 Pro edit both
+  take it, at `2k`. At least one reference is required; the registry's `max_images` caps them.
 
 Image-to-video clips:
 - `kling_sound`: `duration`, `sound` (pinned off) and `cfg_scale` (pinned at its default); the
-  output is 720p.
-- `kling_resolution`: `duration`, `resolution` (pinned at 1080p) and `dynamic_range` (pinned at
-  SDR). No sound, seed, cfg or aspect-ratio field: the clip takes the keyframe's shape.
+  output is 720p. No end frame.
+- `kling_resolution`: `duration`, `resolution` (pinned at 1080p), `dynamic_range` (pinned at
+  SDR) and an optional `end_image_url`. No sound, seed, cfg or aspect-ratio field: the clip takes
+  the keyframe's shape.
+- `seedance` (#138): `duration`, `resolution` (pinned at 1080p), `bitrate_mode` (pinned high),
+  `generate_audio` (pinned off) and an optional `end_image_url`. No seed or aspect-ratio field.
 
 Fields whose defaults could change the output are pinned, so a changed default can't change what
-a cached request means. Neither video format takes a seed, so a request's seed is ignored.
+a cached request means. No video format takes a seed, so a request's seed is ignored.
 """
 
 import math
@@ -31,7 +37,13 @@ from typing import Final
 
 from brstudio.config.models import ModelSpec
 from brstudio.errors import UnusableInputError, UnusableModelError
-from brstudio.providers.higgsfield.wire import INPUT_PREFIX, KEYFRAME_ROLE, Body
+from brstudio.providers.higgsfield.wire import (
+    END_FRAME_ROLE,
+    KEYFRAME_ROLE,
+    Body,
+    placeholder,
+    reference_role,
+)
 
 
 class ImageFormat(StrEnum):
@@ -39,6 +51,7 @@ class ImageFormat(StrEnum):
 
     SOUL = "soul"
     KLING_IMAGE = "kling_image"
+    REFERENCE_IMAGE = "reference_image"
 
 
 class VideoFormat(StrEnum):
@@ -46,6 +59,7 @@ class VideoFormat(StrEnum):
 
     KLING_SOUND = "kling_sound"
     KLING_RESOLUTION = "kling_resolution"
+    SEEDANCE = "seedance"
 
 
 # Each format's aspect ratios, by the reduced width:height they stand for.
@@ -61,8 +75,13 @@ _COMMON_RATIOS: Final = {
 ASPECT_RATIOS: Final[Mapping[ImageFormat, Mapping[tuple[int, int], str]]] = {
     ImageFormat.SOUL: _COMMON_RATIOS,
     ImageFormat.KLING_IMAGE: {**_COMMON_RATIOS, (7, 3): "21:9"},
+    ImageFormat.REFERENCE_IMAGE: {**_COMMON_RATIOS, (7, 3): "21:9"},
 }
-_NAMES: Final = {ImageFormat.SOUL: "Soul", ImageFormat.KLING_IMAGE: "Kling Image"}
+_NAMES: Final = {
+    ImageFormat.SOUL: "Soul",
+    ImageFormat.KLING_IMAGE: "Kling Image",
+    ImageFormat.REFERENCE_IMAGE: "the reference-image model",
+}
 
 LOW_RESOLUTION: Final = "720p"
 HIGH_RESOLUTION: Final = "1080p"
@@ -78,6 +97,8 @@ CFG_SCALE: Final = 0.5  # the documented default
 SOUND: Final = "off"  # narration, music and effects are added in the edit
 CLIP_RESOLUTION: Final = "1080p"  # the master's height
 DYNAMIC_RANGE: Final = "sdr"  # HDR costs more and the master is SDR
+BITRATE_MODE: Final = "high"  # Seedance's documented default, pinned
+GENERATE_AUDIO: Final = False  # Seedance makes sound by default; the edit adds its own
 
 
 def image_format(key: str, spec: ModelSpec) -> ImageFormat:
@@ -104,18 +125,36 @@ def _unknown_format(key: str, spec: ModelSpec, kind: str, known: type[StrEnum]) 
     )
 
 
-def image_request(  # noqa: PLR0913  (the format, the endpoint and the request's four fields)
-    fmt: ImageFormat, *, endpoint: str, prompt: str, width: int, height: int, seed: int | None
+def image_request(  # noqa: PLR0913  (the format, the endpoint and the request's five fields)
+    fmt: ImageFormat,
+    *,
+    endpoint: str,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int | None,
+    references: int = 0,
 ) -> tuple[Body, Body]:
     """The body to submit for a still of `width` x `height`, and what the request hash covers.
 
-    Raises UnusableInputError for a shape or size the format doesn't make, or a bad seed.
+    A `reference_image` body names its `references` reference images by input role
+    (`input:reference_1`…), which the adapter swaps for their upload URLs. Raises
+    UnusableInputError for a shape or size the format doesn't make, a bad seed, or references
+    the format can't take.
     """
     ratio = aspect_ratio(fmt, width, height)
+    if fmt is ImageFormat.REFERENCE_IMAGE:
+        if references < 1:
+            raise UnusableInputError(f"{_NAMES[fmt]} needs at least one reference image")
+    elif references:
+        raise UnusableInputError(f"{_NAMES[fmt]} takes no reference images")
     if fmt is ImageFormat.SOUL:
-        body = _soul_body(prompt, ratio, soul_resolution(width, height), seed)
-        return body, {"endpoint": endpoint, "body": body}
-    body = {"prompt": prompt, "resolution": still_resolution(width, height), "aspect_ratio": ratio}
+        soul = _soul_body(prompt, ratio, soul_resolution(width, height), seed)
+        return soul, {"endpoint": endpoint, "body": soul}
+    body: Body = {"prompt": prompt}
+    if references:
+        body["image_urls"] = [placeholder(reference_role(n)) for n in range(1, references + 1)]
+    body |= {"resolution": still_resolution(width, height), "aspect_ratio": ratio}
     params: Body = {"endpoint": endpoint, "body": body}
     if seed is not None:
         params[TAKE] = seed
@@ -170,20 +209,46 @@ def still_resolution(width: int, height: int) -> str:
     )
 
 
-def video_body(fmt: VideoFormat, *, prompt: str, image_url: str, duration_s: int) -> Body:
-    """A clip of whole seconds that starts on the keyframe at `image_url`, without sound."""
+def video_body(
+    fmt: VideoFormat,
+    *,
+    prompt: str,
+    image_url: str,
+    duration_s: int,
+    end_image_url: str | None = None,
+) -> Body:
+    """A clip of whole seconds from the keyframe at `image_url`, without sound, ending on
+    `end_image_url` if given. UnusableInputError if the format takes no end frame."""
     body: Body = {"prompt": prompt, "image_url": image_url, "duration": duration_s}
     if fmt is VideoFormat.KLING_SOUND:
+        if end_image_url is not None:
+            raise UnusableInputError(f"the {fmt.value} body takes no end frame")
         return {**body, "sound": SOUND, "cfg_scale": CFG_SCALE}
+    if end_image_url is not None:
+        body["end_image_url"] = end_image_url
+    if fmt is VideoFormat.SEEDANCE:
+        return {
+            **body,
+            "resolution": CLIP_RESOLUTION,
+            "bitrate_mode": BITRATE_MODE,
+            "generate_audio": GENERATE_AUDIO,
+        }
     return {**body, "resolution": CLIP_RESOLUTION, "dynamic_range": DYNAMIC_RANGE}
 
 
-def video_params(fmt: VideoFormat, *, endpoint: str, prompt: str, duration_s: int) -> Body:
-    """What the request hash covers: the body with the keyframe named by its input role.
+def video_params(
+    fmt: VideoFormat, *, endpoint: str, prompt: str, duration_s: int, end_frame: bool = False
+) -> Body:
+    """What the request hash covers: the body with each input file named by its role.
 
-    The upload URL differs on every upload, so the keyframe's SHA-256 (the call's `inputs`)
-    stands for it instead.
+    Upload URLs differ on every upload, so the files' SHA-256s (the call's `inputs`) stand for
+    them instead; the adapter swaps in the URLs when it submits.
     """
-    image_url = f"{INPUT_PREFIX}{KEYFRAME_ROLE}"
-    body = video_body(fmt, prompt=prompt, image_url=image_url, duration_s=duration_s)
+    body = video_body(
+        fmt,
+        prompt=prompt,
+        image_url=placeholder(KEYFRAME_ROLE),
+        duration_s=duration_s,
+        end_image_url=placeholder(END_FRAME_ROLE) if end_frame else None,
+    )
     return {"endpoint": endpoint, "body": body}
