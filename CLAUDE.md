@@ -38,6 +38,8 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Estimate a run | `uv run br run "<topic>" --minutes N --dry-run` (planned calls per provider and model, priced like the real adapters; fakes, no keys, nothing kept; exits 1 listing what a live run would stop at) |
 | Production status | `uv run br status <slug>` (folder, saved artifact versions, asset count) |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |
+| Set a production's budget | `--budget USD` on `br new` or `br run` (default $20; changes an existing production's, never below what it has spent) |
+| One-off still or clip (paid) | `uv run br try still --prompt "…" [--model k] [--reference img]…` / `uv run br try clip --keyframe img --prompt "…" [--model k] [--end-frame img] [--seconds N]` (priced and confirmed first; recorded under `--slug try`; saved as `images/try-*` or `video/try-*` in its folder; `--offline` uses fakes) |
 | API keys | `uv run br secrets status` (present/missing only). The user stores keys with `uv run br secrets set <name>`; Claude never does. |
 
 ## Red lines (hooks and permission rules enforce most of these)

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -5,14 +6,24 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from brstudio.db.models import Idea, IdeaStatus, Pillar, Production
+from brstudio.db.models import (
+    CostSource,
+    Idea,
+    IdeaStatus,
+    Pillar,
+    Production,
+    ProviderCallStatus,
+    ProviderName,
+)
 from brstudio.errors import LibraryError
 from brstudio.library import PRODUCTION_SUBFOLDERS
+from brstudio.providers.ledger import CallRecord, CostLedger
 from brstudio.store.productions import (
     NewProduction,
     create_production,
     find_or_create_production,
     production_folder,
+    set_budget,
     slugify,
 )
 
@@ -269,3 +280,99 @@ async def test_find_or_create_production_refuses_a_slug_taken_by_another_request
 
     with pytest.raises(LibraryError, match=problem):
         await find_or_create_production(db_session, tmp_path, new, default_look=REALISM)
+
+
+async def _spend(session: AsyncSession, production: Production, usd: str) -> None:
+    """Record a succeeded call of `usd` against `production`."""
+    call = CallRecord(
+        provider=ProviderName.HIGGSFIELD,
+        model="kling-video/v4.0/image-to-video",
+        request_hash="c" * 64,
+        status=ProviderCallStatus.SUCCEEDED,
+        cost_usd=Decimal(usd),
+        cost_source=CostSource.ESTIMATE,
+        production_id=production.id,
+    )
+    await CostLedger(session).record(call)
+    await session.commit()
+
+
+@pytest.mark.integration
+async def test_create_production_takes_the_budget_asked_for(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    new = NewProduction(RINGS, 0.5, budget_usd=Decimal("35.5"))
+
+    production = await create_production(db_session, tmp_path, new)
+
+    assert production.budget_usd == Decimal("35.5000")
+
+
+@pytest.mark.integration
+async def test_create_production_keeps_the_default_budget_without_one(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production = await create_production(db_session, tmp_path, NewProduction(RINGS, 0.5))
+    await db_session.refresh(production)
+
+    assert production.budget_usd == Decimal(20)
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_changes_an_existing_productions_budget(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    await create_production(db_session, tmp_path, NewProduction(RINGS, 1.5, look=REALISM))
+
+    again, _ = await find_or_create_production(
+        db_session,
+        tmp_path,
+        NewProduction(RINGS, 1.5, budget_usd=Decimal(40)),
+        default_look=REALISM,
+    )
+
+    assert again.budget_usd == Decimal(40)
+
+
+@pytest.mark.integration
+async def test_set_budget_accepts_exactly_what_is_spent(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production = await create_production(db_session, tmp_path, NewProduction(RINGS, 0.5))
+    await _spend(db_session, production, "6.9811")
+
+    await set_budget(db_session, production, Decimal("6.9811"))
+
+    assert production.budget_usd == Decimal("6.9811")
+
+
+@pytest.mark.integration
+async def test_set_budget_refuses_less_than_is_spent_naming_the_amount(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production = await create_production(db_session, tmp_path, NewProduction(RINGS, 0.5))
+    await _spend(db_session, production, "6.9811")
+
+    with pytest.raises(LibraryError, match=r"\$6\.9811 is already spent.*asked for \$5\.0000"):
+        await set_budget(db_session, production, Decimal(5))
+
+    await db_session.refresh(production)
+    assert production.budget_usd == Decimal(20)
+
+
+@pytest.mark.integration
+async def test_find_or_create_production_refuses_a_budget_below_the_spend(
+    db_session: AsyncSession, tmp_path: Path
+) -> None:
+    production = await create_production(
+        db_session, tmp_path, NewProduction(RINGS, 1.5, look=REALISM)
+    )
+    await _spend(db_session, production, "3")
+
+    with pytest.raises(LibraryError, match=r"\$3\.0000 is already spent"):
+        await find_or_create_production(
+            db_session,
+            tmp_path,
+            NewProduction(RINGS, 1.5, budget_usd=Decimal(2)),
+            default_look=REALISM,
+        )
