@@ -998,7 +998,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v4`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v5`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1023,6 +1023,19 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       act, things travel through the frame, secondary motion, characters and vehicles when the topic needs them)
     - every look varies its scale cues (a person only where it serves the shot), and the medium follows the look's
       lead-in and style rather than fixed photographic wording
+  - v5 (#141) adds, for every look:
+    - **physics and geometry**, the user's standing rule: before writing a shot, the model works out how each
+      impossible subject would really look from that camera position and time, and writes it concretely. It
+      covers perspective and haze, one light source that agrees with every shadow, consistent scale, a level
+      horizon and true reflections, and the usual mistakes named in `negative_prompt`.
+    - **the rings as the worked example**, tested in #140's style frames:
+      - along the ring, a slim straight wedge rising from one point on the horizon;
+      - broadside, a vast band with its ends out of frame;
+      - never a rainbow, never at the equinox, and Earth's shadow gap at night.
+    - **realism's space-shot fixes from #136's film:** Earth stays recognisable; rings pass in front of or
+      behind the globe, never through it; the narrated phenomenon stays visible.
+    - **in `motion`:** "the camera" is the viewpoint, never a vehicle the narration doesn't name, and
+      gravity, momentum and orbits behave as they do.
   - **gate:** `find_problems` checks, deterministically:
     - every script line is shown by a shot, in the script's order, using only the script's line ids
     - each shot fits the look's video model's `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes
@@ -1036,7 +1049,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
     order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v4`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v5`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
