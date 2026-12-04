@@ -571,7 +571,9 @@ PHYSICS = [
     ),
     pytest.param("falling things fall, orbits are steady and keep their direction", id="motion"),
     pytest.param("The narrated phenomenon stays visible.", id="phenomenon-visible"),
-    pytest.param("write it first in the prompt so the image model keeps it", id="phenomenon-first"),
+    pytest.param(
+        "make it part of the hero subject so it comes first in the prompt", id="phenomenon-first"
+    ),
     pytest.param(
         "from the ground, never name Saturn, because the image model then draws Saturn's whole "
         "ellipse floating in the sky",
@@ -586,7 +588,7 @@ PHYSICS = [
         id="particles-float",
     ),
     pytest.param(
-        'Every ground shot names "a closed loop, a floating ellipse, a halo" in its',
+        'Every ground shot of the rings names "a closed loop, a halo" in its',
         id="never-a-closed-loop",
     ),
     pytest.param(

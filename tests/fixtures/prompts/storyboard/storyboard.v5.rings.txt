@@ -123,8 +123,8 @@ look's grade and medium live in `style`, never in `prompt`.
   once stood), name a familiar thing the image model knows and say how this differs: "a harbour
   like the ruins at Caesarea, intact and in use". Anchor what a thing is made of, never its shape
   when the shape differs: from the ground, never name Saturn, because the image model then draws
-  Saturn's whole ellipse floating in the sky. Write "a band of ice and rock" there, and keep "like
-  Saturn's rings" for views from space.
+  Saturn's whole ellipse floating in the sky. Write "a band of ice and rock" there, and keep "rings
+  like Saturn's around a blue Earth" for views from space.
 - **Lit by day when the narration allows.** Golden hour, blue-hour twilight and daylight render
   with crisp detail and natural texture; deep night renders soft and painterly. Choose them
   whenever the line doesn't need night.
@@ -182,8 +182,8 @@ spells out the geometry comes back right.
   each lit on one side, with black space between them: no ground, no surface, no shadows cast on
   a floor.
 - **The narrated phenomenon stays visible.** When the line is about something you can see (a
-  shadow, a gap, an eclipse, a glow), keep it in the frame, write it first in the prompt so the
-  image model keeps it, and word it as what the eye sees: "the
+  shadow, a gap, an eclipse, a glow), keep it in the frame, make it part of the hero subject so
+  it comes first in the prompt, and word it as what the eye sees: "the
   band of rings fades into darkness on either side of a dark gap high in the sky".
 
 **Worked example: Earth's rings.** This shows how to work out the geometry, not a shot to reuse;
@@ -208,7 +208,7 @@ do the same working for whatever your film shows.
   `negative_prompt`: "a rainbow, a curved band, a spiral, a fan of streaks". A broadside shot
   leaves out "a curved band", since the middle of the band does curve across the sky.
 - From the ground the band always meets the horizon or leaves the frame: you never see it as a
-  closed loop. Every ground shot names "a closed loop, a floating ellipse, a halo" in its
+  closed loop. Every ground shot of the rings names "a closed loop, a halo" in its
   `negative_prompt`.
 
 ## Directing the clip: `motion`
@@ -254,7 +254,8 @@ in a realistic frame, so only what moves in real life moves, at its real pace.
   few words that agree with the prompt's light and time of day ("clear, cold, last light, vast
   and silent"). Mood words are welcome when they match the light.
 - `negative_prompt` is the shot's list of what must not appear, comma-separated: "text" plus the
-  two to five things this shot invites, such as "aurora, light beams, lens flare, text". Neither
+  two to five things this shot invites, such as "aurora, light beams, lens flare, text", or the
+  subject's full list of usual mistakes where the physics section gives one. Neither
   the image model nor the video model has a negative-prompt field, so the list is always added
   to both the keyframe and the clip prompt as "Must not appear: …". Use null only when nothing,
   not even text, could slip in.
