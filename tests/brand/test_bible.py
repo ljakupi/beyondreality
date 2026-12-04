@@ -37,6 +37,13 @@ def test_load_brand_bible_reads_the_committed_file() -> None:
     assert bible.look.lut == "br_cinematic.cube"
 
 
+def test_load_brand_bible_reads_the_channel_style_from_the_committed_file() -> None:
+    bible = load_brand_bible(COMMITTED)
+
+    assert bible.look.style is not None
+    assert bible.look.style.startswith("Cinematic grade")
+
+
 def test_load_brand_bible_accepts_yaml_lists_as_arrays(tmp_path: Path) -> None:
     bible = load_brand_bible(_valid_yaml(tmp_path))
 
@@ -108,7 +115,7 @@ def test_load_brand_bible_rejects_values_json_cannot_hold(tmp_path: Path, value:
 
 
 def test_load_brand_bible_rejects_an_unquoted_version(tmp_path: Path) -> None:
-    text = VALID_JSON.read_text().replace('"schema_version": "1.0"', '"schema_version": 1.0')
+    text = VALID_JSON.read_text().replace('"schema_version": "1.1"', '"schema_version": 1.1')
     path = _write(tmp_path, text)
 
     with pytest.raises(BrandBibleError) as caught:

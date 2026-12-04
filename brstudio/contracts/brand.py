@@ -108,6 +108,13 @@ class Look(ContractModel):
     title_styles: FrozenMapping[SnakeName, TitleStyle] = Field(
         description="Title styles by name, such as chapter. The edit plan refers to them by name."
     )
+    style: NonBlank | None = Field(
+        default=None,
+        description=(
+            "The channel's colour grade in one short phrase, added to every keyframe prompt so "
+            "every video shares one look. None lets each storyboard choose its film's own."
+        ),
+    )
 
     @model_validator(mode="after")
     def _styles_use_known_fonts_and_colors(self) -> Self:
@@ -195,7 +202,7 @@ class BrandBible(Artifact):
 
     kind: ClassVar[str] = "brand_bible"
 
-    schema_version: Literal["1.0"] = Field(description='Version of this contract. Always "1.0".')
+    schema_version: Literal["1.1"] = Field(description='Version of this contract. Always "1.1".')
     narrator: Narrator = Field(description="Narrator voice and backup.")
     look: Look = Field(description="Colour grade, palette, fonts and title styles.")
     pacing: Pacing = Field(description="Narration speed, shot lengths and hook windows.")

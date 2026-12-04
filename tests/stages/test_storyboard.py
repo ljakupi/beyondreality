@@ -14,7 +14,7 @@ from brstudio.contracts.storyboard import Storyboard
 from brstudio.errors import StageInputError, StageOutputError
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.fakes import FakeProviders, fake_providers
-from brstudio.stages import storyboard
+from brstudio.stages import storyboard, visuals
 from brstudio.stages.base import StageContext, Upstream
 from brstudio.stages.storyboard import ClipLimits, find_problems, splice
 from tests.stages.conftest import MakeContext
@@ -217,14 +217,82 @@ async def test_storyboard_gate_needs_the_script(make_context: MakeContext) -> No
 # --- run -----------------------------------------------------------------------------
 
 
+def _without_brand_style(ctx: StageContext) -> StageContext:
+    """`ctx` with a brand bible that leaves each film's style to the storyboard."""
+    look = ctx.brand.look.model_copy(update={"style": None})
+    return replace(ctx, brand=ctx.brand.model_copy(update={"look": look}))
+
+
 async def test_storyboard_run_returns_the_storyboard_the_text_model_wrote(
+    make_context: MakeContext,
+) -> None:
+    ctx = _without_brand_style(_ctx(make_context))
+
+    result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+
+    assert result == load_sample(Storyboard)
+
+
+async def test_storyboard_run_sets_the_brand_style_as_the_films_style(
     make_context: MakeContext,
 ) -> None:
     ctx = _ctx(make_context)
 
     result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
 
-    assert result == load_sample(Storyboard)
+    assert result == load_sample(Storyboard).model_copy(update={"style": ctx.brand.look.style})
+
+
+async def test_storyboard_run_gives_every_keyframe_prompt_the_brand_style(
+    make_context: MakeContext,
+) -> None:
+    ctx = _ctx(make_context)
+    style = ctx.brand.look.style
+    assert style is not None
+
+    board = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+
+    prompts = [visuals.keyframe_prompt(shot, board.style) for shot in board.shots]
+    assert [style in prompt for prompt in prompts] == [True] * len(board.shots)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"scenes.2.shots.0.duration_s": 2.0}, id="scene-splice"),
+        pytest.param(
+            {f"scenes.{s}.shots.{i}.duration_s": 6.0 for s, i in ((0, 0), (0, 1), (1, 0), (2, 0))},
+            id="whole-board-length",
+        ),
+        pytest.param(
+            {"scenes.1.shots.0.line_ids": ["ch2-l1"], "scenes.2.shots.0.line_ids": ["ch1-l2"]},
+            id="whole-board-order",
+        ),
+    ],
+)
+async def test_storyboard_retry_ends_with_the_brand_style(
+    make_context: MakeContext, changes: dict[str, Any]
+) -> None:
+    previous = _board(**changes)
+    ctx = _ctx(make_context, attempt=2, feedback=("a problem",), previous=previous)
+
+    result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+
+    assert result.style == ctx.brand.look.style
+
+
+async def test_storyboard_retry_keeps_the_brand_style_when_the_splice_falls_back(
+    make_context: MakeContext, tmp_path: Path
+) -> None:
+    broken = _board(**{"scenes.2.shots.0.line_ids": ["h1"], "scenes.1": _DROP, "scenes.0": _DROP})
+    fakes = fake_providers(ResponseCache(tmp_path / "broken"), samples={Storyboard: broken})
+    previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
+    ctx = _ctx(make_context, attempt=2, feedback=("too short",), previous=previous)
+    ctx = replace(ctx, providers=fakes.providers())
+
+    result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
+
+    assert (len(fakes.text.requests), result.style) == (2, ctx.brand.look.style)
 
 
 async def test_storyboard_run_asks_for_every_script_line(
@@ -273,7 +341,7 @@ async def test_storyboard_retry_regenerates_everything_for_a_problem_of_the_whol
         **{f"scenes.{s}.shots.{i}.duration_s": 6.0 for s, i in ((0, 0), (0, 1), (1, 0), (2, 0))}
     )
     note = "The shots add up to 24.0 s ..."
-    ctx = _ctx(make_context, attempt=2, feedback=(note,), previous=previous)
+    ctx = _without_brand_style(_ctx(make_context, attempt=2, feedback=(note,), previous=previous))
 
     result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
 
@@ -290,6 +358,7 @@ async def test_storyboard_retry_regenerates_everything_for_lines_out_of_order(
         **{"scenes.1.shots.0.line_ids": ["ch2-l1"], "scenes.2.shots.0.line_ids": ["ch1-l2"]}
     )
     ctx = _ctx(make_context, attempt=2, feedback=("out of order",), previous=previous)
+    ctx = _without_brand_style(ctx)
 
     result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
 
@@ -305,7 +374,7 @@ async def test_storyboard_retry_falls_back_to_a_whole_storyboard_when_the_splice
     fakes = fake_providers(ResponseCache(tmp_path / "broken"), samples={Storyboard: broken})
     previous = _board(**{"scenes.2.shots.0.duration_s": 2.0})
     ctx = _ctx(make_context, attempt=2, feedback=("too short",), previous=previous)
-    ctx = replace(ctx, providers=fakes.providers())
+    ctx = _without_brand_style(replace(ctx, providers=fakes.providers()))
 
     result = await storyboard.run(ctx, storyboard.inputs(ctx, ctx.upstream))
 
@@ -386,19 +455,19 @@ def _example_fields(prompt: str, field: str) -> list[str]:
     return [m.group(1) for m in re.finditer(pattern, examples, re.MULTILINE | re.DOTALL)]
 
 
-def test_storyboard_prompt_v2_renders_as_its_fixture(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v3_renders_as_its_fixture(make_context: MakeContext) -> None:
     text = _storyboard_prompt(make_context)
 
-    assert text == (FIXTURES / "storyboard.v2.rings.txt").read_text(encoding="utf-8")
+    assert text == (FIXTURES / "storyboard.v3.rings.txt").read_text(encoding="utf-8")
 
 
-def test_storyboard_scenes_prompt_v2_renders_as_its_fixture(make_context: MakeContext) -> None:
+def test_storyboard_scenes_prompt_v3_renders_as_its_fixture(make_context: MakeContext) -> None:
     text = _scenes_prompt(make_context)
 
-    assert text == (FIXTURES / "scenes.v2.rings.txt").read_text(encoding="utf-8")
+    assert text == (FIXTURES / "scenes.v3.rings.txt").read_text(encoding="utf-8")
 
 
-def test_storyboard_scenes_prompt_v2_carries_the_same_shot_rules(
+def test_storyboard_scenes_prompt_v3_carries_the_same_shot_rules(
     make_context: MakeContext,
 ) -> None:
     whole, scenes = _storyboard_prompt(make_context), _scenes_prompt(make_context)
@@ -409,19 +478,51 @@ def test_storyboard_scenes_prompt_v2_carries_the_same_shot_rules(
 @pytest.mark.parametrize(
     "rule",
     [
-        pytest.param("60 to 90 words: the scene", id="word-limit"),
+        pytest.param("60 to 90 words including the lead-in", id="word-limit"),
+        pytest.param(
+            "Open every `prompt` with a cinema-still lead-in that names a large-format cinema "
+            "camera and lens",
+            id="cinema-still",
+        ),
+        pytest.param(
+            "Film still from a large-format science documentary, shot on ARRI Alexa 65 with a "
+            "24 mm lens:",
+            id="lead-in",
+        ),
+        pytest.param(
+            'Leave out "render", "CGI", "digital art", "4K" and "8K"', id="no-generated-look"
+        ),
+        pytest.param(
+            "Build every shot, `still` shots included, around one hero idea", id="hero-idea"
+        ),
+        pytest.param("a scale contrast (a lone figure", id="scale-contrast"),
+        pytest.param("an unusual vantage point", id="vantage-point"),
+        pytest.param(
+            "the impossible thing itself as the subject of the frame", id="impossible-subject"
+        ),
+        pytest.param("Name the light source and where it comes from", id="motivated-light"),
+        pytest.param("backlight and rim light around the subject", id="rim-light"),
+        pytest.param("Compose in three layers", id="layered"),
+        pytest.param("with a leading line", id="leading-line"),
+        pytest.param(
+            "Describe what the eye sees, never the physics behind it", id="seen-not-physics"
+        ),
+        pytest.param("the arc of the rings fades into darkness near its top", id="seen-example"),
+        pytest.param("Shadows always fall away from the light source.", id="shadow-direction"),
+        pytest.param(
+            "Rings seen from the ground rise from the horizon as a band", id="rings-from-ground"
+        ),
+        pytest.param("The colour grade lives in `style`, never in `prompt`.", id="grade-in-style"),
         pytest.param('"ruler-straight" produced a ruler', id="literal-not-figurative"),
         pytest.param("rings like Saturn's, seen from the ground on Earth", id="familiar-anchor"),
-        pytest.param("Name the camera body, lens, focal length and aperture", id="camera-lens"),
-        pytest.param('Leave out style labels such as "photorealistic"', id="no-style-labels"),
         pytest.param("Golden hour, blue-hour twilight and daylight", id="prefer-daylight"),
-        pytest.param("write it as a real long exposure", id="astrophotography"),
+        pytest.param("on a wide lens wide open (14 to 24 mm): pin-sharp stars", id="night-sky"),
+        pytest.param("IMAX 65 mm footage from a spacecraft", id="space"),
         pytest.param("leave both out of `prompt`, and out of its word count", id="prompt-alone"),
         pytest.param("name it in the shot's `negative_prompt`", id="exclusions-in-negative"),
         pytest.param(
             'added to both the keyframe and the clip prompt as "Must not', id="exclusions-sent"
         ),
-        pytest.param("Write `style` once, for the whole storyboard", id="one-look"),
         pytest.param("describe it with the same words every time", id="one-design"),
         pytest.param("rings, planets, moons, stars, mountains, rocks and buildings", id="rigid"),
         pytest.param("no astronomical object visibly moves", id="sky-holds-still"),
@@ -431,25 +532,54 @@ def test_storyboard_scenes_prompt_v2_carries_the_same_shot_rules(
         pytest.param("one slow, gentle move", id="gentle-camera"),
     ],
 )
-def test_storyboard_prompt_v2_teaches_the_shot_rule(make_context: MakeContext, rule: str) -> None:
+def test_storyboard_prompt_v3_teaches_the_shot_rule(make_context: MakeContext, rule: str) -> None:
     text = " ".join(_storyboard_prompt(make_context).split())
 
     assert rule in text
 
 
-def test_storyboard_prompt_v2_examples_keep_the_word_limit(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v3_gives_the_brand_style_as_the_fixed_look(
+    make_context: MakeContext,
+) -> None:
+    ctx = _ctx(make_context)
+
+    text = " ".join(storyboard.render_prompt(ctx, storyboard.inputs(ctx, ctx.upstream)).split())
+
+    fixed = f'The channel\'s look is fixed: return `style` exactly as "{ctx.brand.look.style}"'
+    assert fixed in text
+    assert "Write `style` once, for the whole storyboard" not in text
+
+
+def test_storyboard_prompt_v3_lets_the_model_write_a_style_without_a_brand_style(
+    make_context: MakeContext,
+) -> None:
+    ctx = _without_brand_style(_ctx(make_context))
+
+    text = " ".join(storyboard.render_prompt(ctx, storyboard.inputs(ctx, ctx.upstream)).split())
+
+    assert "Write `style` once, for the whole storyboard" in text
+    assert "The channel's look is fixed" not in text
+
+
+def test_storyboard_prompt_v3_examples_keep_the_word_limit(make_context: MakeContext) -> None:
     prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
 
     assert [60 <= len(p.split()) <= 90 for p in prompts] == [True, True, True]
 
 
-def test_storyboard_scenes_prompt_v2_keeps_the_films_style(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v3_examples_open_as_cinema_stills(make_context: MakeContext) -> None:
+    prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
+
+    assert [p.startswith("Film still from a large-format") for p in prompts] == [True] * 3
+
+
+def test_storyboard_scenes_prompt_v3_keeps_the_films_style(make_context: MakeContext) -> None:
     text = " ".join(_scenes_prompt(make_context).split())
 
     assert "Return the storyboard's `style` exactly as it is above" in text
 
 
-def test_storyboard_prompt_v2_examples_leave_style_and_exclusions_out_of_prompt(
+def test_storyboard_prompt_v3_examples_leave_style_and_exclusions_out_of_prompt(
     make_context: MakeContext,
 ) -> None:
     text = _storyboard_prompt(make_context)
@@ -463,20 +593,23 @@ def test_storyboard_prompt_v2_examples_leave_style_and_exclusions_out_of_prompt(
     leaks = [
         term
         for style, prompt, negative in examples
-        for term in (style, *negative.split(", "))
+        for term in (*style.strip().split(", "), *negative.split(", "))
         if term.lower() in " ".join(prompt.split()).lower()
     ]
 
     assert leaks == []
 
 
-def test_storyboard_prompt_v2_examples_use_no_style_labels(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v3_examples_avoid_generated_look_words(
+    make_context: MakeContext,
+) -> None:
     prompts = " ".join(_example_fields(_storyboard_prompt(make_context), "prompt")).lower()
 
-    assert [w for w in ("photorealistic", "cinematic", "render", "cgi") if w in prompts] == []
+    banned = ("render", "cgi", "digital art", "4k", "8k")
+    assert [w for w in banned if re.search(rf"\b{w}\b", prompts)] == []
 
 
-def test_storyboard_prompt_v2_examples_direct_motion_in_two_sentences(
+def test_storyboard_prompt_v3_examples_direct_motion_in_two_sentences(
     make_context: MakeContext,
 ) -> None:
     motions = _example_fields(_storyboard_prompt(make_context), "motion")

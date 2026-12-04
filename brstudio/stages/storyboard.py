@@ -23,8 +23,8 @@ from brstudio.stages.base import StageContext, StageSpec, Upstream, schema_gate
 from brstudio.stages.prompts import load_prompt
 
 NAME = "storyboard"
-PROMPT = "storyboard/storyboard.v2"
-SCENES_PROMPT = "storyboard/scenes.v2"
+PROMPT = "storyboard/storyboard.v3"
+SCENES_PROMPT = "storyboard/scenes.v3"
 # Registry keys from models.yaml (red line 8). Visuals v0 (#26) makes every shot an
 # image-to-video clip on one model, so every shot must fit its limits; the cost router (#45)
 # will route each tier to its own model.
@@ -62,6 +62,7 @@ class StoryboardInputs:
     shot_max_s: float
     tolerance: float
     max_prompt_words: int | None = None  # the keyframe prompt's word limit; None checks none
+    look: str | None = None  # the channel's grade from the brand bible; None lets the model choose
 
 
 def clip_limits(ctx: StageContext) -> ClipLimits:
@@ -102,6 +103,7 @@ def inputs(ctx: StageContext, upstream: Upstream) -> StoryboardInputs:
         shot_max_s=shot_max_s,
         tolerance=tolerance,
         max_prompt_words=int(ctx.gate.threshold(MAX_PROMPT_WORDS)),
+        look=ctx.brand.look.style,
     )
 
 
@@ -136,9 +138,9 @@ def _long_prompts(board: Storyboard, max_words: int | None) -> list[Problem]:
     return [
         Problem(
             scenes[shot.id],
-            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer: the "
-            "scene, the camera and lens, and the light. The film's style and the exclusions are "
-            "added for you.",
+            f"Shot {shot.id}'s prompt runs {words} words; keep it to {max_words} or fewer, "
+            "counting the cinema-still lead-in: the hero subject, the layers and the light. The "
+            "film's style and the exclusions are added for you.",
         )
         for shot in board.shots
         if (words := len(shot.prompt.split())) > max_words
@@ -303,6 +305,7 @@ async def run(ctx: StageContext, inputs: StoryboardInputs) -> Storyboard:
             ctx.log.warning("storyboard.splice_failed", error=str(error))
             failing = ()
             board = await _ask(ctx, render_prompt(ctx, inputs))
+    board = with_look(board, inputs.look)
     ctx.log.info(
         "storyboard.written",
         scenes=len(board.scenes),
@@ -311,6 +314,14 @@ async def run(ctx: StageContext, inputs: StoryboardInputs) -> Storyboard:
         regenerated=list(failing) if failing else "all",
     )
     return board
+
+
+def with_look(board: Storyboard, look: str | None) -> Storyboard:
+    """`board` with the channel's look as its film's style, so every video shares one grade
+    whatever the model wrote (#136). Without a channel look, the model's own style stays."""
+    if look is None or board.style == look:
+        return board
+    return board.model_copy(update={"style": look})
 
 
 def _failing_scenes(previous: Storyboard, inputs: StoryboardInputs) -> tuple[str, ...]:
@@ -391,7 +402,9 @@ def _shot_number(shot_id: str) -> int:
 def render_prompt(ctx: StageContext, inputs: StoryboardInputs) -> str:
     """The prompt for a whole storyboard, with the last gate's feedback on a retry."""
     return load_prompt(PROMPT).render(
-        **_shared(inputs), feedback=ctx.feedback if ctx.attempt > 1 else ()
+        **_shared(inputs),
+        look_style=inputs.look,
+        feedback=ctx.feedback if ctx.attempt > 1 else (),
     )
 
 

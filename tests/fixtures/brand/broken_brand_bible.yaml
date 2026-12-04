@@ -1,5 +1,5 @@
 # A broken brand bible for `br brand check` tests: each block below breaks one rule.
-schema_version: "1.0"
+schema_version: "1.1"
 
 narrator:
   primary:

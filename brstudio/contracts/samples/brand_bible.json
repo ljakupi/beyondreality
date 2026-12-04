@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "narrator": {
     "primary": {
       "voice_id": "21m00Tcm4TlvDq8ikWAM",
@@ -26,6 +26,7 @@
   },
   "look": {
     "lut": "br_cinematic.cube",
+    "style": "Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain",
     "palette": {"background": "#0B0E14", "text": "#F2F2F2", "accent": "#E0A526"},
     "fonts": {"title": {"family": "Inter"}, "body": {"family": "Inter", "file": "fonts/Inter.ttf"}},
     "title_styles": {

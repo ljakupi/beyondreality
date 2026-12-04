@@ -303,10 +303,11 @@ and in this section together.
 ## Brand bible
 
 `brand/brand_bible.yaml` holds the channel's identity in one file. Generators follow it and critics grade against it.
-Its contract is `BrandBible` 1.0 (`contracts/brand.py`, exported to `schemas/brand_bible.v1.json`). It covers:
+Its contract is `BrandBible` 1.1 (`contracts/brand.py`, exported to `schemas/brand_bible.v1.json`). It covers:
 
 - the narrator: a primary and a backup ElevenLabs voice, each with pinned settings
-- the look: the grading LUT, the palette, fonts and title styles
+- the look: the grading LUT, the palette, fonts and title styles, and the channel's colour grade (`look.style`),
+  which every keyframe prompt carries ([ADR 0030](adr/0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md))
 - pacing: words per minute, the shot length range, and the hook windows (15 s, or 2 s for shorts)
 - loudness (−14 LUFS)
 - the pillar mix (40/35/25). How far it may drift is a gate-1 threshold, so it belongs in `config/gates.yaml`.
@@ -941,16 +942,24 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v2`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v3`), with the brand bible's shot
     lengths kept inside the video model's clip limits
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
       lens, real light, daylight or twilight where the narration allows
-    - the film's look written once, in `style`; a rewrite (`scenes.v2`) returns the same `style`
+    - the film's look written once, in `style`; a rewrite returns the same `style`
     - anything the models tend to add (aurora, beams, flares, text) listed in `negative_prompt`, which visuals
       adds to both the keyframe and the clip prompt
     - a `motion` line per shot: what moves, at what pace, and what stays rigid (no astronomical object visibly
       moves; clouds, water, plants and people may)
+  - v3 (#136, [ADR 0030](adr/0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md)) keeps those
+    rules and adds art direction:
+    - a hero idea in every shot (a sense of scale, an unusual viewpoint, the impossible thing as the subject),
+      motivated dramatic light and a layered composition
+    - each `prompt` opens as a cinema still ("Film still from a large-format science documentary, shot on
+      ARRI Alexa 65 …"), and describes what the eye sees rather than the physics behind it
+    - when the brand bible sets `look.style`, the prompt gives it as the fixed look and the stage writes it
+      into `style` (`with_look`), so every video shares the channel's grade
   - **gate:** `find_problems` checks, deterministically:
     - every script line is shown by a shot, in the script's order, using only the script's line ids
     - each shot fits `higgsfield_video`'s `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes every
@@ -963,7 +972,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
     order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v2`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v3`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.

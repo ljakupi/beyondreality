@@ -123,6 +123,20 @@
           },
           "title": "Title Styles",
           "type": "object"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The channel's colour grade in one short phrase, added to every keyframe prompt so every video shares one look. None lets each storyboard choose its film's own.",
+          "title": "Style"
         }
       },
       "required": [
@@ -386,8 +400,8 @@
   "description": "The channel's identity. Generators follow it and critics grade against it.",
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "description": "Version of this contract. Always \"1.0\".",
+      "const": "1.1",
+      "description": "Version of this contract. Always \"1.1\".",
       "title": "Schema Version",
       "type": "string"
     },

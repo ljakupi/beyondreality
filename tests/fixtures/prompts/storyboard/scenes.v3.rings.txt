@@ -5,8 +5,9 @@ scenes that have problems, and leave the rest to stand as they are.
 Every shot is made in two steps. An image model renders the shot's `prompt`, with the film's
 `style` and the shot's exclusions added, as one still frame: the keyframe. A video model then
 animates that keyframe, reading only the shot's `motion`, its `camera_move` and the same
-exclusions. The goal is footage a viewer takes for real: filmed on location with a real
-camera, not generated. The shot rules below are how the storyboard gets there.
+exclusions. The goal is footage that looks like a still from a big-budget science documentary:
+striking at first sight, and still believable. The shot rules below are how the storyboard gets
+there.
 
 <script>
 <chapter title="Hook">
@@ -135,43 +136,67 @@ or drop one, so the narration still runs in order across the whole storyboard.
 
 ## Writing the keyframe: `prompt`
 
-Write each `prompt` as the description of a real photograph, 60 to 90 words:
-the scene, the composition, the camera and lens, and the light, in that order. Shorter loses
-the photographic detail; longer and the image model drops parts of it, so a longer prompt fails
-the storyboard's checks. The film's `style` and the shot's `negative_prompt` are added to
-the prompt for you: leave both out of `prompt`, and out of its word count.
+Write each `prompt` as the description of one film still, 60 to 90 words
+including the lead-in: the cinema-still lead-in, the hero subject, the layers from foreground to
+background, and the light, in that order. Shorter loses the detail; longer and the image model
+drops parts of it, so a longer prompt fails the storyboard's checks. The film's `style` and the
+shot's `negative_prompt` are added to the prompt for you: leave both out of `prompt`, and out of
+its word count. The colour grade lives in `style`, never in `prompt`.
 
-- **Literal.** Describe exactly what a camera at that place would record, with concrete nouns.
+- **A cinema still.** Open every `prompt` with a cinema-still lead-in that names a large-format
+  cinema camera and lens: "Film still from a large-format science documentary, shot on ARRI
+  Alexa 65 with a 24 mm lens:". Change the camera and lens to fit the shot (an ARRI Alexa 65 or
+  a Sony Venice 2 with a 14 to 50 mm lens on the ground, an IMAX 65 mm camera in space), and say
+  "history documentary" for the past. You may close with a short cue: "Cinematic, hyper-detailed,
+  epic scale, photorealistic." Leave out "render", "CGI", "digital art", "4K" and "8K": they
+  describe a generated look and pull the image toward it.
+- **One hero idea.** Build every shot, `still` shots included, around one hero idea that makes it
+  striking at first sight: a scale contrast (a lone figure, a town's lights, a road or a ship,
+  small against the subject), an unusual vantage point (low to the ground, high above, from
+  orbit), or the impossible thing itself as the subject of the frame, never a side detail. One
+  subject and one idea per shot, taken from what the line says.
+- **Motivated, dramatic light.** Name the light source and where it comes from: golden or blue
+  hour, backlight and rim light around the subject, a low raking sun across the ground, sunrise
+  along a planet's limb, a moon path on water. Add haze for depth only when the shot doesn't
+  invite aurora or light beams, which still go in `negative_prompt`.
+- **Layered.** Compose in three layers: a foreground with natural texture (wet sand, lichen on
+  granite, weathered plaster, wheat), a middle ground and a background, with a leading line (a
+  shoreline, a road, a ridge, a band of rings) that carries the eye to the subject.
+- **Literal.** Name concrete things, not figures of speech.
   Narration uses figures of speech, and the image model draws every noun it reads, so translate
   each figure into the physical thing: "a ruler-straight line" becomes "a thin, straight band of
   pale ring material crossing the sky". Name a "ribbon", "thread", "pencil line" or "arch" that
   isn't really one for what it is. In past films "ruler-straight" produced a ruler, "arch" a sea
   arch of rock, and "annulus" several planets.
+- **Seen, not explained.** Describe what the eye sees, never the physics behind it, because the
+  image model draws an explanation as an object. In past films "its middle section is missing,
+  swallowed by Earth's shadow" produced a pasted-on dark rectangle or a snapped ring, the line
+  between day and night a glowing orange crack across the globe, and a moon-shadow pointed
+  sideways. Write "the arc of the rings fades into darkness near its top", "a soft dark band where
+  the night side begins" and "the shadow stretches straight toward the camera, away from the
+  Moon". Shadows always fall away from the light source. Rings seen from the ground rise from the
+  horizon as a band ("the band rises from the eastern horizon"), never a closed loop floating in
+  the sky.
 - **Anchored.** For anything no one has photographed (a ringed Earth, a future city, a ruin as it
   once stood), name a familiar thing the image model knows and say how this differs: "rings like
   Saturn's, seen from the ground on Earth", "a harbour like the ruins at Caesarea, intact and in
   use".
-- **Photographed.** Name the camera body, lens, focal length and aperture ("Sony A7R V, 24 mm lens
-  at f/4"); the real light source, its direction and the time of day ("low sun from frame left,
-  ten minutes before sunset"); natural textures (wet sand, lichen on granite, weathered plaster,
-  pine needles); and the depth of field. Leave out style labels such as "photorealistic",
-  "cinematic", "hyper-realistic", "epic", "4K", "8K", "render", "CGI" and "digital art": they
-  describe a generated look and pull the image toward it.
 - **Lit by day when the narration allows.** Golden hour, blue-hour twilight and daylight render
   with crisp detail and natural texture; deep night renders soft and painterly. Choose them
   whenever the line doesn't need night.
-- **Night skies as astrophotography.** When a shot must be at night, write it as a real long
-  exposure: a wide lens at a wide aperture (14 to 24 mm at f/1.8 to f/2.8), high ISO (3200 to
-  6400), 10 to 20 seconds on a tripod, pin-sharp stars, the faint Milky Way, and the foreground
-  lit by moonlight or the last of the twilight.
-- **Space as spacecraft photography.** Write views from orbit like astronaut photographs from the
-  ISS: a named camera and lens, hard sunlight from one side, true colour, and a black sky in
-  which the daylight exposure shows no stars.
-- **Only what the narration mentions.** Show the phenomena the line talks about and nothing
-  else. Image and video models add the usual companions of a setting: aurora over northern night
-  skies, searchlight-like beams and glowing streaks around bright bands, lens flares and halos
-  around light sources, mist on lakes, lettering on anything labelled. When a shot invites one
-  of these, name it in the shot's `negative_prompt` (see below), not in `prompt`.
+- **Night skies with a fast wide lens.** When a shot must be at night, write it as a night
+  exterior on a wide lens wide open (14 to 24 mm): pin-sharp stars, the faint Milky Way, and the
+  foreground lit by moonlight or the last of the twilight, with the subject set against the sky.
+- **Space as IMAX footage from orbit.** Write views from orbit as IMAX 65 mm footage from a
+  spacecraft: hard sunlight from one side, and a black sky in which the daylight exposure shows
+  no stars.
+- **No phenomena the narration doesn't mention.** Show the phenomena the line talks about and
+  no others. A scale figure, the setting and the foreground are welcome; uninvited sky and light
+  effects are not. Image and video models add the usual companions of a setting: aurora over
+  northern night skies, searchlight-like beams and glowing streaks around bright bands, lens
+  flares and halos around light sources, mist on lakes, lettering on anything labelled. When a
+  shot invites one of these, name it in the shot's `negative_prompt` (see below), not in
+  `prompt`.
 - **One design for a recurring subject.** When a subject appears in several shots (the same
   rings, ship, building or person), describe it with the same words every time: its colour,
   size, texture and place in the sky or frame, so it looks like one thing filmed several times.
@@ -206,8 +231,8 @@ beside it stayed frozen. Write one or two sentences for every shot, `still` shot
   the eye would, pan to follow something long or moving, pull out to reveal scale, or stay static
   when the scene's own motion carries the shot. Keep it in step with the `motion` line.
 - `atmosphere` is added to the end of the keyframe prompt, so give light, weather and mood in a
-  few plain words that agree with the prompt's light and time of day ("clear, cold, last
-  light"), without style words like "epic" or "dreamy".
+  few words that agree with the prompt's light and time of day ("clear, cold, last light, vast
+  and silent"). Mood words are welcome when they match the light.
 - `negative_prompt` is the shot's list of what must not appear, comma-separated: "text" plus the
   two to five things this shot invites, such as "aurora, light beams, lens flare, text". Neither
   the image model nor the video model has a negative-prompt field, so the list is always added
@@ -216,53 +241,58 @@ beside it stayed frozen. Write one or two sentences for every shot, `still` shot
 
 ## Examples
 
-These three shots come from three other films, so each example gives its film's `style` first.
-Match their literal, photographic detail and their length; don't reuse their subjects, places or
+These three shots come from three other films, and each gives its film's `style` first. Their
+`style` lines only illustrate the field: follow the look rule above.
+Match their hero idea, dramatic light, layers and length; don't reuse their subjects, places or
 wording.
 
 <examples>
 <example>
 Narration: "In July 2020, Comet NEOWISE hung over the evening horizon for weeks."
-style: Natural colour, soft contrast, fine grain
-prompt: Comet NEOWISE low over a wheat field in northern France at the end of evening
-twilight, its curved white dust tail rising toward the upper right, as it appeared in July 2020.
-A lone oak stands in silhouette at the field's edge. Wide shot from a tripod on a Sony A7 IV,
-24 mm lens at f/2, ISO 1600, 8-second exposure, pin-sharp stars, deep blue sky fading to a thin
-orange band at the horizon.
+style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
+prompt: Film still from a large-format science documentary, shot on ARRI Alexa 65
+with a 24 mm lens: Comet NEOWISE hangs low over a wheat field in northern France in July 2020,
+its curved white dust tail rising toward the upper right. A tractor track leads through the
+wheat to a lone farmer standing small beside a silhouetted oak. Blue-hour twilight, a thin
+orange band along the horizon rim-lighting the farmer and the oak from behind, pin-sharp stars
+above. Cinematic, hyper-detailed, epic scale, photorealistic.
 motion: The wheat sways gently in a light, steady breeze and the oak's leaves stir in the same
-wind. The comet, its tail and the stars stay perfectly still and keep their brightness.
+wind, while the farmer stands still. The comet, its tail and the stars stay perfectly still and
+keep their brightness.
 camera_move: push_in
-atmosphere: Calm, clear, last light of dusk
+atmosphere: Calm, clear, hushed, last light of dusk
 negative_prompt: aurora, light beams, lens flare, text
 </example>
 <example>
 Narration: "Ostia's warehouses held the grain that fed a million Romans."
-style: Kodak 250D film look, warm grade, fine grain
-prompt: Inside a Roman grain warehouse at Ostia, like the ruins of the Horrea Epagathiana but
-intact and in use. Workers in undyed wool tunics carry clay amphorae past stacked sacks of
-wheat along a brick colonnade. Eye-level medium-wide shot on an ARRI Alexa 35, 35 mm lens at
-f/4, the far columns falling softly out of focus. Late-afternoon sun from a high window on frame
-right, warm on rough brick and worn stone.
-motion: Two workers carry an amphora between them from left to right at a steady walking pace,
-and fine dust drifts slowly in the window light. The brick columns, the sacks and the roof
-beams stay perfectly still.
-camera_move: pan_right
-atmosphere: Warm, dusty, late afternoon
+style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
+prompt: Film still from a large-format history documentary, shot on Sony Venice 2
+with a 28 mm lens: inside a Roman grain warehouse at Ostia, like the ruins of the Horrea
+Epagathiana but intact and in use. A low view from the stone floor down a brick colonnade
+between sacks of wheat stacked twice a man's height. One worker in a wool tunic carries a clay
+amphora toward a window, backlit by late-afternoon sun, rim light on his shoulders, dust hanging
+in the warm air. Cinematic, hyper-detailed, photorealistic.
+motion: The worker walks slowly toward the window at a steady pace with the amphora on his
+shoulder, and fine dust drifts slowly in the window light. The brick columns, the sacks and the
+roof beams stay perfectly still.
+camera_move: push_in
+atmosphere: Warm, dusty, quiet, late afternoon
 negative_prompt: modern objects, signage, text
 </example>
 <example>
 Narration: "By the 2030s, commercial space stations could be circling where the ISS flies today."
-style: True colour, clean digital, fine grain
-prompt: A cylindrical commercial space station module with white thermal blankets and two
-dark-blue solar arrays, 400 km above the Pacific Ocean in full daylight, with ocean, scattered
-cumulus and the curved blue horizon filling the lower half of the frame. Photographed through a
-nearby spacecraft window like an astronaut's ISS photo: Nikon Z9, 50 mm lens at f/8, 1/1000 s,
-hard sunlight from frame left, black sky with no stars visible.
-motion: The clouds far below drift slowly from left to right as the station passes over them.
-The module and its solar arrays stay perfectly rigid, with no flexing, spinning or blinking
-lights.
+style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
+prompt: Film still from a large-format science documentary, shot on an IMAX 65 mm
+camera with a 50 mm lens: a cylindrical commercial space station module with white thermal
+blankets and two dark-blue solar arrays fills the upper foreground, 400 km above the Pacific. A
+spacesuited astronaut works at its hatch, tiny against it. Below, scattered cumulus and blue
+ocean curve away to Earth's limb, where a thin arc of sunrise rim-lights the module from frame
+left against a starless black sky. Cinematic, hyper-detailed, epic scale, photorealistic.
+motion: The clouds far below drift slowly from left to right as the station passes over them,
+and the astronaut moves one hand slowly along a rail. The module and its solar arrays stay
+perfectly rigid, with no flexing, spinning or blinking lights.
 camera_move: tracking
-atmosphere: Silent, airless, hard sunlight
+atmosphere: Silent, airless, vast, first light
 negative_prompt: glow, lens flare, logos, text
 </example>
 </examples>
