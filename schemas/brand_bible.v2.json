@@ -49,6 +49,59 @@
       "title": "Banned",
       "type": "object"
     },
+    "FilmLook": {
+      "additionalProperties": false,
+      "description": "One named look a film is made in: how keyframes are worded, guided and generated.",
+      "properties": {
+        "style": {
+          "description": "The grade or style line added to every keyframe prompt, in a short phrase.",
+          "pattern": "\\S",
+          "title": "Style",
+          "type": "string"
+        },
+        "lead_in": {
+          "description": "The opening words of every keyframe prompt, such as \"Film still from a large-format science documentary:\". Added in code; the storyboard writes what follows.",
+          "pattern": "\\S",
+          "title": "Lead In",
+          "type": "string"
+        },
+        "references": {
+          "description": "Reference images every keyframe is guided by, in order, under `looks/<name>/` relative to the bible's folder: a style frame, then any character or object sheets. The lead-in or style names them @image_1, @image_2…",
+          "items": {
+            "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "motion": {
+          "$ref": "#/$defs/LookMotion",
+          "description": "restrained (photoreal) or animated (illustrated)."
+        },
+        "image_model": {
+          "description": "The models.yaml key the keyframes are made on.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Image Model",
+          "type": "string"
+        },
+        "video_model": {
+          "description": "The models.yaml key the clips are made on.",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Video Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "style",
+        "lead_in",
+        "references",
+        "motion",
+        "image_model",
+        "video_model"
+      ],
+      "title": "FilmLook",
+      "type": "object"
+    },
     "Font": {
       "additionalProperties": false,
       "description": "A font by family name, with the file to render it from once one is committed.",
@@ -82,7 +135,7 @@
     },
     "Look": {
       "additionalProperties": false,
-      "description": "Colour grade, palette, fonts and title styles.",
+      "description": "The channel's colour grade (LUT), palette, fonts and title styles, shared by every look.",
       "properties": {
         "lut": {
           "description": "The grading LUT (.cube), relative to the bible's folder.",
@@ -123,20 +176,6 @@
           },
           "title": "Title Styles",
           "type": "object"
-        },
-        "style": {
-          "anyOf": [
-            {
-              "pattern": "\\S",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The channel's colour grade in one short phrase, added to every keyframe prompt so every video shares one look. None lets each storyboard choose its film's own.",
-          "title": "Style"
         }
       },
       "required": [
@@ -147,6 +186,15 @@
       ],
       "title": "Look",
       "type": "object"
+    },
+    "LookMotion": {
+      "description": "How much moves in a look's clips, which picks the storyboard's motion rules.",
+      "enum": [
+        "restrained",
+        "animated"
+      ],
+      "title": "LookMotion",
+      "type": "string"
     },
     "Narrator": {
       "additionalProperties": false,
@@ -400,8 +448,8 @@
   "description": "The channel's identity. Generators follow it and critics grade against it.",
   "properties": {
     "schema_version": {
-      "const": "1.1",
-      "description": "Version of this contract. Always \"1.1\".",
+      "const": "2.0",
+      "description": "Version of this contract. Always \"2.0\".",
       "title": "Schema Version",
       "type": "string"
     },
@@ -410,7 +458,26 @@
       "description": "Narrator voice and backup."
     },
     "look": {
-      "$ref": "#/$defs/Look"
+      "$ref": "#/$defs/Look",
+      "description": "Colour grade, palette, fonts and title styles."
+    },
+    "looks": {
+      "additionalProperties": false,
+      "description": "The looks a film can be made in, by name (`br run --look <name>`).",
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-z0-9]+(-[a-z0-9]+)*$": {
+          "$ref": "#/$defs/FilmLook"
+        }
+      },
+      "title": "Looks",
+      "type": "object"
+    },
+    "default_look": {
+      "description": "The look a new production gets without --look.",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Default Look",
+      "type": "string"
     },
     "pacing": {
       "$ref": "#/$defs/Pacing",
@@ -439,6 +506,8 @@
     "schema_version",
     "narrator",
     "look",
+    "looks",
+    "default_look",
     "pacing",
     "audio",
     "pillars",

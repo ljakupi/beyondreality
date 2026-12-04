@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "2.0",
   "narrator": {
     "primary": {
       "voice_id": "21m00Tcm4TlvDq8ikWAM",
@@ -26,7 +26,6 @@
   },
   "look": {
     "lut": "br_cinematic.cube",
-    "style": "Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain",
     "palette": {"background": "#0B0E14", "text": "#F2F2F2", "accent": "#E0A526"},
     "fonts": {"title": {"family": "Inter"}, "body": {"family": "Inter", "file": "fonts/Inter.ttf"}},
     "title_styles": {
@@ -34,6 +33,25 @@
       "lower_third": {"font": "body", "size_px": 40, "color": "accent", "position": "lower_third", "fade_s": 0.3}
     }
   },
+  "looks": {
+    "cinematic-realism": {
+      "style": "Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain",
+      "lead_in": "Film still from a large-format science documentary, shot on ARRI Alexa 65:",
+      "references": [],
+      "motion": "restrained",
+      "image_model": "higgsfield_image",
+      "video_model": "higgsfield_video"
+    },
+    "luminous-flat": {
+      "style": "Flat vector shapes, soft gradients and glows, in the style of @image_1",
+      "lead_in": "Flat vector illustration for a science explainer:",
+      "references": ["looks/luminous-flat/style.png"],
+      "motion": "animated",
+      "image_model": "higgsfield_image_references",
+      "video_model": "higgsfield_video_seedance"
+    }
+  },
+  "default_look": "cinematic-realism",
   "pacing": {
     "words_per_minute": 150,
     "shot_seconds": {"min": 3.0, "max": 8.0},

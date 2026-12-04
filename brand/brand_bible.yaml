@@ -1,9 +1,9 @@
 # Beyond Reality brand bible: the channel's voice, look, pacing and limits.
 # Every stage reads this file; critics grade against it. Contract: brstudio/contracts/brand.py
-# (schema: schemas/brand_bible.v1.json). Check it with: uv run br brand check
+# (schema: schemas/brand_bible.v2.json). Check it with: uv run br brand check
 # Paths are relative to this folder.
 
-schema_version: "1.1"
+schema_version: "2.0"
 
 narrator:
   # ElevenLabs voices chosen on 2026-12-01 (#121). Confirm each voice's commercial-use terms
@@ -29,9 +29,6 @@ narrator:
 
 look:
   lut: br_cinematic.cube # identity placeholder until the real grade is chosen
-  # The channel's grade, added to every keyframe prompt so every video shares one look (#136,
-  # ADR 0030). Chosen from the 2026-12-02 keyframe test (look C, with the teal toned down).
-  style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
   palette:
     background: "#0B0E14"
     text: "#F2F2F2"
@@ -56,6 +53,29 @@ look:
       color: accent
       position: lower_third
       fade_s: 0.3
+
+# The looks a film can be made in: `br run --look <name>` (#139, ADR 0032). A production keeps the
+# look it was started in. Each look gives:
+#   style        the grade or style line added to every keyframe prompt
+#   lead_in      the opening words of every keyframe prompt (code adds them; the storyboard writes
+#                what follows, and its word limit doesn't count them)
+#   references   images under looks/<name>/ that guide every keyframe, named @image_1, @image_2…
+#                in the lead-in or style. Only a reference-image model (one with max_images in
+#                models.yaml) takes them, and it needs at least one.
+#   motion       restrained (photoreal: little moves on its own) or animated (illustrated: subjects
+#                act, objects travel)
+#   image_model, video_model   keys in brstudio/config/models.yaml
+looks:
+  # The channel's realism look (#136, ADR 0030). Its grade was chosen from the 2026-12-02 keyframe
+  # test (look C, with the teal toned down).
+  cinematic-realism:
+    style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
+    lead_in: "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
+    references: []
+    motion: restrained
+    image_model: higgsfield_image
+    video_model: higgsfield_video
+default_look: cinematic-realism
 
 pacing:
   words_per_minute: 150

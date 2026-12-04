@@ -1,5 +1,5 @@
 # A broken brand bible for `br brand check` tests: each block below breaks one rule.
-schema_version: "1.1"
+schema_version: "2.0"
 
 narrator:
   primary:
@@ -17,6 +17,16 @@ look:
   fonts: {title: {family: Inter}}
   title_styles:
     chapter: {font: title, size_px: 72, color: gold, position: center, fade_s: 0.5} # no "gold"
+
+looks:
+  cinematic-realism:
+    style: Cinematic grade
+    lead_in: "Film still, like @image_1:" # names a reference the look doesn't have
+    references: []
+    motion: restrained
+    image_model: higgsfield_image
+    video_model: higgsfield_video
+default_look: cinematic-realism
 
 pacing:
   words_per_minute: 150
