@@ -101,7 +101,10 @@ looks:
     references: [looks/painterly-matte/style.jpg]
     motion: animated
     image_model: higgsfield_image_references_seedream
-    video_model: higgsfield_video # until the shoot-out picks one
+    # The shoot-out (#140, shoot-out production): Kling 4.0 (try-f95d8420, $0.94 for 5 s) against
+    # Seedance 2.5 (try-0a5abcf0, $3.26). Seedance was slightly sharper; the user chose Kling, since
+    # the difference was small and a 30 s film costs about $7 in clips on Kling, $23 on Seedance.
+    video_model: higgsfield_video
   # Look C: 1970s space-age concept art, airbrushed and saturated, for future and space topics.
   retro-scifi:
     style: >-
