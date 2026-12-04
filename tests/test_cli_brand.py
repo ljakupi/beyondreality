@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from brstudio.cli import app
@@ -14,6 +15,18 @@ BROKEN = REPO / "tests" / "fixtures" / "brand" / "broken_brand_bible.yaml"
 
 runner = CliRunner()
 pytestmark = pytest.mark.usefixtures("isolated_config")
+
+
+def _with_placeholder_voices(tmp_path: Path) -> Path:
+    """The committed brand bible and its files, with both voices back to placeholders."""
+    folder = tmp_path / "brand"
+    shutil.copytree(COMMITTED.parent, folder)
+    bible = folder / COMMITTED.name
+    data = yaml.safe_load(bible.read_text())
+    data["narrator"]["primary"]["voice_id"] = "placeholder-primary"
+    data["narrator"]["backup"]["voice_id"] = "placeholder-backup"
+    bible.write_text(yaml.safe_dump(data, sort_keys=False))
+    return bible
 
 
 def test_cli_brand_check_passes_on_the_committed_bible_by_default(
@@ -27,8 +40,10 @@ def test_cli_brand_check_passes_on_the_committed_bible_by_default(
     assert result.stdout == "brand/brand_bible.yaml is a valid brand bible (schema 1.0).\n"
 
 
-def test_cli_brand_check_warns_about_placeholder_voices_and_still_passes() -> None:
-    result = runner.invoke(app, ["brand", "check", str(COMMITTED)])
+def test_cli_brand_check_warns_about_placeholder_voices_and_still_passes(tmp_path: Path) -> None:
+    bible = _with_placeholder_voices(tmp_path)
+
+    result = runner.invoke(app, ["brand", "check", str(bible)])
 
     assert result.exit_code == 0  # placeholders are warnings, not errors (user decision on #9)
     warnings = result.stderr.splitlines()

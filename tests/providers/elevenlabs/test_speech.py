@@ -7,6 +7,7 @@ import httpx
 import pytest
 from vcr.errors import CannotOverwriteExistingCassetteException
 
+from brstudio.config.models import load_models
 from brstudio.config.secrets import SecretStore
 from brstudio.db.models import CostSource, ProviderCallStatus
 from brstudio.errors import (
@@ -20,6 +21,7 @@ from brstudio.errors import (
 from brstudio.hashing import sha256_file
 from brstudio.providers.base import SpeechRequest
 from brstudio.providers.elevenlabs.common import SPEECH_TERMS
+from brstudio.providers.elevenlabs.costs import speech_usd
 from brstudio.providers.elevenlabs.speech import estimate_cost
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
@@ -137,7 +139,7 @@ async def test_elevenlabs_synthesize_another_voice_setting_is_a_new_request(
     speech = harness.speech(vendor.transport())
     await speech.synthesize(_request())
 
-    await speech.synthesize(_request(settings={**SPEECH_SETTINGS, "speed": 1.1}))
+    await speech.synthesize(_request(settings={**SPEECH_SETTINGS, "stability": 0.6}))
 
     assert len(vendor.requests) == 2
 
@@ -178,6 +180,16 @@ async def test_elevenlabs_synthesize_blob_lost_from_the_cache_says_how_to_ask_ag
         (_request(settings={"stabilty": 0.5}), UnusableInputError, "unknown voice settings"),
         (_request(model_key="openai_text"), UnusableModelError, "is a openai model"),
         (_request(model_key="tts_without_a_kchar_price"), UnusableModelError, "no price"),
+        (
+            _request(settings={**SPEECH_SETTINGS, "speed": 0.83}),
+            UnusableInputError,
+            "elevenlabs_tts.*doesn't apply voice speed",
+        ),
+        (
+            _request(model_key="tts_with_speed", settings={**SPEECH_SETTINGS, "speed": 1.3}),
+            UnusableInputError,
+            "speaks at 0.7-1.2, not 1.3",
+        ),
     ],
 )
 async def test_elevenlabs_synthesize_refuses_a_bad_request_before_reserving(
@@ -264,3 +276,27 @@ async def test_elevenlabs_estimate_cost_is_the_call_synthesize_reserves(harness:
         await harness.speech().synthesize(_request())
 
     assert estimate_cost(harness.config, _request()) == harness.only_row().spec
+
+
+async def test_elevenlabs_synthesize_sends_the_speed_to_a_model_that_applies_it(
+    harness: Harness,
+) -> None:
+    vendor = Vendor(_audio())
+    request = _request(model_key="tts_with_speed", settings={**SPEECH_SETTINGS, "speed": 0.83})
+
+    await harness.speech(vendor.transport()).synthesize(request)
+
+    [sent] = vendor.requests
+    body = json.loads(sent.content)
+    assert (body["model_id"], body["voice_settings"]["speed"]) == ("eleven_multilingual_v2", 0.83)
+
+
+def test_elevenlabs_estimate_cost_refuses_a_speed_the_model_ignores(harness: Harness) -> None:
+    with pytest.raises(UnusableInputError, match="doesn't apply voice speed"):
+        estimate_cost(harness.config, _request(settings={**SPEECH_SETTINGS, "speed": 0.83}))
+
+
+def test_the_shipped_narration_model_costs_eight_cents_per_thousand_characters() -> None:
+    spec = load_models().get("elevenlabs_tts")
+
+    assert speech_usd(spec, "x" * 1000) == Decimal("0.0800")

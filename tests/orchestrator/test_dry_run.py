@@ -1,6 +1,7 @@
 """`estimate_run`: the pipeline rehearsed on priced fakes, with nothing kept."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from brstudio.brand.bible import load_brand_bible
 from brstudio.config.gates import load_gates
-from brstudio.config.models import Provider, load_models
+from brstudio.config.models import ModelRegistry, Provider, load_models
 from brstudio.contracts.brand import BrandBible
 from brstudio.db.models import ArtifactRecord, Asset, Production
 from brstudio.hashing import sha256_file
@@ -162,3 +163,22 @@ async def test_estimate_run_lists_the_placeholder_voice_a_live_run_would_stop_at
 
     assert any("placeholder-primary" in problem for problem in estimate.plan.problems())
     assert Capability.SPEECH not in {call.capability for call in estimate.plan.calls}
+
+
+def _speech_ignoring_speed(registry: ModelRegistry) -> ModelRegistry:
+    """The shipped models with a speech model that ignores voice speed, as Eleven v4 does."""
+    tts = registry.get("elevenlabs_tts")
+    limits = tts.limits.model_copy(update={"min_speed": None, "max_speed": None})
+    speech = tts.model_copy(update={"model_id": "eleven_v4", "limits": limits})
+    return registry.model_copy(update={"models": {**registry.models, "elevenlabs_tts": speech}})
+
+
+async def test_estimate_run_lists_a_retime_the_speech_model_would_ignore(
+    engine: AsyncEngine, config: PipelineConfig
+) -> None:
+    ignoring = replace(config, registry=_speech_ignoring_speed(config.registry))
+
+    estimate = await estimate_run(engine, ignoring, RINGS)
+
+    # The fakes' first take is off the storyboard, so the retry asks for another speed (#121).
+    assert any("doesn't apply voice speed" in problem for problem in estimate.plan.problems())
