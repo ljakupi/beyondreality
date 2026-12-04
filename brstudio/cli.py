@@ -26,7 +26,7 @@ from brstudio.brand.bible import (
     reference_warnings,
 )
 from brstudio.config.gates import load_gates
-from brstudio.config.models import load_models
+from brstudio.config.models import ModelRegistry, load_models
 from brstudio.config.secrets import Secret, SecretName, SecretStore
 from brstudio.config.settings import Settings, describe, load_settings, mask_url_password
 from brstudio.contracts.base import schema_version_of, validation_problems
@@ -58,9 +58,20 @@ from brstudio.logging import (
 from brstudio.orchestrator.dry_run import RunEstimate, estimate_run
 from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production, stages_through
 from brstudio.orchestrator.runner import RunSetup
+from brstudio.orchestrator.tryout import (
+    DEFAULT_SLUG,
+    TryRequest,
+    TryResult,
+    TrySetup,
+    estimate_try,
+    run_try,
+)
+from brstudio.providers.base import ImageRequest, VideoRequest
+from brstudio.providers.cache import ResponseCache
 from brstudio.providers.call_ledger import PostgresCallLedger
-from brstudio.providers.factory import Services, build_providers
+from brstudio.providers.factory import CACHE_DIR, Services, build_providers
 from brstudio.providers.ledger import CostLedger, LedgerSummary
+from brstudio.providers.priced import REFUSALS
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.assets import AssetStore
 from brstudio.store.productions import NewProduction, create_production, production_folder
@@ -75,6 +86,11 @@ secrets_app = typer.Typer(
     help="Store API keys in the macOS Keychain and check which are set.", no_args_is_help=True
 )
 app.add_typer(secrets_app, name="secrets")
+try_app = typer.Typer(
+    help="Make one paid still or clip through the providers, for style frames and model tests.",
+    no_args_is_help=True,
+)
+app.add_typer(try_app, name="try")
 brand_app = typer.Typer(
     help="Check the brand bible (brand/brand_bible.yaml).", no_args_is_help=True
 )
@@ -536,10 +552,16 @@ def _confirm_spend(estimate: RunEstimate, *, yes: bool) -> None:
     if all(call.cost_usd == 0 for call in plan.calls):
         typer.echo("Nothing to pay for: every planned call is saved, cached or free.")
         return
-    total = plan.total_usd.quantize(CENT, rounding=ROUND_UP)
+    _ask_to_spend(plan.total_usd, estimate.report.production.slug, yes=yes)
+
+
+def _ask_to_spend(total_usd: Decimal, slug: str, *, yes: bool) -> None:
+    """Ask "Spend about $X on <slug>?", rounded up to the cent, unless --yes. "No", or no answer
+    (stdin closed), exits 1 having spent nothing."""
     if yes:
         return
-    question = f"Spend about ${total:.2f} on {estimate.report.production.slug}?"
+    total = total_usd.quantize(CENT, rounding=ROUND_UP)
+    question = f"Spend about ${total:.2f} on {slug}?"
     try:
         confirmed = typer.confirm(question)
     except typer.Abort as error:  # no answer: stdin is closed or not a terminal
@@ -659,6 +681,179 @@ def run(  # noqa: PLR0913, PLR0917
         typer.echo(line)
     if stop_after is not None:
         typer.echo(f"Stopped after {stop_after}. Run it again without --stop-after to carry on.")
+
+
+# --- br try still | clip (#144) ----------------------------------------------------------
+
+SLUG_HELP = "The production the call is recorded under, made on first use."
+YES_HELP = "Don't ask before spending the estimate."
+OFFLINE_HELP = "Use fake providers; never call a paid API."
+
+
+def _prompt_text(prompt: str | None, prompt_file: Path | None) -> str:
+    """The prompt from --prompt or --prompt-file: exactly one of them, and not blank."""
+    if (prompt is None) == (prompt_file is None):
+        raise typer.BadParameter("give exactly one of --prompt and --prompt-file")
+    text = prompt if prompt is not None else _read_prompt_file(prompt_file)
+    if not text.strip():
+        raise typer.BadParameter("the prompt is empty")
+    return text.strip()
+
+
+def _read_prompt_file(path: Path | None) -> str:
+    if path is None:
+        raise typer.BadParameter("give --prompt or --prompt-file")
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise typer.BadParameter(f"can't read {path}: {error.strerror}") from error
+
+
+def _size(value: str) -> str:
+    """Typer callback: a size is WIDTHxHEIGHT in pixels, both above 0."""
+    width, _, height = value.lower().partition("x")
+    if not (width.isdigit() and height.isdigit() and int(width) > 0 and int(height) > 0):
+        raise typer.BadParameter(
+            f"must be WIDTHxHEIGHT in pixels, such as 1920x1080, got {value!r}"
+        )
+    return value
+
+
+async def _make_try(  # noqa: PLR0913  (the database, settings, registry, request, slug, budget)
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    registry: ModelRegistry,
+    request: TryRequest,
+    *,
+    slug: str,
+    budget: Decimal | None,
+) -> TryResult:
+    """Build the providers (fakes offline; real adapters on a shared client) and make it."""
+    async with httpx.AsyncClient() as http:
+        services = None
+        if not settings.offline:
+            ledger = PostgresCallLedger(sessions)
+            services = Services(ledger=ledger, http=http, secrets=SecretStore.from_keychain())
+        providers = build_providers(settings, services=services, registry=registry)
+        setup = TrySetup(sessions, settings.library_root, providers, registry)
+        return await run_try(setup, request, slug=slug, budget=budget)
+
+
+def _try(  # noqa: PLR0913  (the context, the request and four command-line options)
+    ctx: typer.Context,
+    request: TryRequest,
+    *,
+    slug: str,
+    budget: str | None,
+    yes: bool,
+    offline: bool,
+) -> None:
+    """Price `request`, ask before a paid call, make it, and print where the file went."""
+    settings = _settings(ctx, offline=offline)
+    registry = load_models()
+    try:
+        planned = estimate_try(registry, ResponseCache(settings.library_root / CACHE_DIR), request)
+    except REFUSALS as error:
+        raise _database_failed(f"nothing was sent: {error}") from error
+    if settings.offline:
+        typer.echo("Offline: fake providers, nothing to pay for.")
+    else:
+        cached = " (cached)" if planned.cached else ""
+        typer.echo(f"Estimate: {planned.provider} {planned.model}: ${planned.cost_usd:.4f}{cached}")
+        if planned.cost_usd > 0:
+            _ask_to_spend(planned.cost_usd, slug, yes=yes)
+    url = str(settings.database_url)
+    try:
+        result = _with_sessions(
+            url,
+            lambda sessions: _make_try(
+                sessions, settings, registry, request, slug=slug, budget=_budget_usd(budget)
+            ),
+        )
+    except BrStudioError as error:
+        raise _database_failed(str(error)) from error
+    production = result.production
+    typer.echo(f"Saved {result.path}")
+    typer.echo(f"This call: ${result.cost_usd:.4f}")
+    typer.echo(_cost_lines(production, result.after)[0])
+
+
+@try_app.command("still")
+# Each parameter is a command-line option.
+def try_still(  # noqa: PLR0913, PLR0917
+    ctx: typer.Context,
+    prompt: Annotated[str | None, typer.Option(help="What the still shows.")] = None,
+    prompt_file: Annotated[
+        Path | None, typer.Option("--prompt-file", dir_okay=False, help="Read the prompt here.")
+    ] = None,
+    model: Annotated[
+        str, typer.Option(help="The image model's key in models.yaml.")
+    ] = "higgsfield_image",
+    reference: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--reference",
+            help="A reference image, named @image_1, @image_2… in the prompt (repeatable). "
+            "Only a reference-image model takes them.",
+        ),
+    ] = None,
+    seed: Annotated[int | None, typer.Option(min=0, help="A take number or seed.")] = None,
+    size: Annotated[str, typer.Option(callback=_size, help="WIDTHxHEIGHT.")] = "1920x1080",
+    slug: Annotated[str, typer.Option(help=SLUG_HELP)] = DEFAULT_SLUG,
+    budget: Annotated[
+        str | None, typer.Option("--budget", callback=_budget, help=BUDGET_HELP)
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help=YES_HELP)] = False,
+    offline: Annotated[bool, typer.Option("--offline", help=OFFLINE_HELP)] = False,
+) -> None:
+    """Make one still and save it in the production's images/ folder."""
+    width, _, height = size.lower().partition("x")
+    request = ImageRequest(
+        model_key=model,
+        prompt=_prompt_text(prompt, prompt_file),
+        width=int(width),
+        height=int(height),
+        seed=seed,
+        references=tuple(reference or ()),
+    )
+    _try(ctx, request, slug=slug, budget=budget, yes=yes, offline=offline)
+
+
+@try_app.command("clip")
+# Each parameter is a command-line option.
+def try_clip(  # noqa: PLR0913, PLR0917
+    ctx: typer.Context,
+    keyframe: Annotated[Path, typer.Option(dir_okay=False, help="The still the clip starts from.")],
+    prompt: Annotated[str | None, typer.Option(help="How the clip moves.")] = None,
+    prompt_file: Annotated[
+        Path | None, typer.Option("--prompt-file", dir_okay=False, help="Read the prompt here.")
+    ] = None,
+    model: Annotated[
+        str, typer.Option(help="The video model's key in models.yaml.")
+    ] = "higgsfield_video",
+    end_frame: Annotated[
+        Path | None,
+        typer.Option(
+            "--end-frame", dir_okay=False, help="The clip's last frame, on a model that takes one."
+        ),
+    ] = None,
+    seconds: Annotated[float, typer.Option(min=0.1, help="The clip's length.")] = 5.0,
+    slug: Annotated[str, typer.Option(help=SLUG_HELP)] = DEFAULT_SLUG,
+    budget: Annotated[
+        str | None, typer.Option("--budget", callback=_budget, help=BUDGET_HELP)
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help=YES_HELP)] = False,
+    offline: Annotated[bool, typer.Option("--offline", help=OFFLINE_HELP)] = False,
+) -> None:
+    """Make one clip from a keyframe and save it in the production's video/ folder."""
+    request = VideoRequest(
+        model_key=model,
+        prompt=_prompt_text(prompt, prompt_file),
+        duration_s=seconds,
+        keyframe=keyframe,
+        end_frame=end_frame,
+    )
+    _try(ctx, request, slug=slug, budget=budget, yes=yes, offline=offline)
 
 
 # --- br doctor ----------------------------------------------------------------------
