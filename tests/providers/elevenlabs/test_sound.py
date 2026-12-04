@@ -20,6 +20,7 @@ from brstudio.hashing import sha256_file
 from brstudio.providers.base import GeneratedMedia, SoundRequest
 from brstudio.providers.elevenlabs.audio import read_wav_info
 from brstudio.providers.elevenlabs.common import MUSIC_TERMS, SFX_TERMS
+from brstudio.providers.elevenlabs.sound import estimate_music_cost, estimate_sfx_cost
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs import smoke
 from tests.providers.elevenlabs.harness import (
@@ -350,3 +351,21 @@ async def test_sound_waits_longer_for_music_than_for_an_effect(
 
     [sent] = vendor.requests
     assert sent.extensions["timeout"]["read"] == read_s
+
+
+async def test_elevenlabs_estimate_music_cost_is_the_call_compose_reserves(
+    harness: Harness,
+) -> None:
+    with LIVE_VCR.use_cassette(smoke.SOUND_CASSETTE):
+        await harness.music().compose(_recorded_music())
+
+    assert estimate_music_cost(harness.config, _recorded_music()) == harness.only_row().spec
+
+
+async def test_elevenlabs_estimate_sfx_cost_is_the_call_generate_reserves(
+    harness: Harness,
+) -> None:
+    with VCR.use_cassette("sfx.yaml"):
+        await harness.sfx().generate(_sfx(SFX_SECONDS))
+
+    assert estimate_sfx_cost(harness.config, _sfx(SFX_SECONDS)) == harness.only_row().spec

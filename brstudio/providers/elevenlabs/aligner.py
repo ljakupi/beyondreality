@@ -66,23 +66,7 @@ class ElevenLabsAligner:
 
     async def align(self, request: AlignRequest) -> AlignResult:
         """Every spoken word of the text, in order, with its start and end in the audio."""
-        spec = self._config.model(request.model_key, PriceUnit.AUDIO_SECOND)
-        if not request.text.strip():
-            raise UnusableInputError("alignment needs the text the audio speaks")
-        limit = spec.limits.max_chars
-        if limit is not None and len(request.text) > limit:
-            raise UnusableInputError(
-                f"{len(request.text)} characters, but {request.model_key!r} aligns at most {limit}"
-            )
-        audio = load_wav(request.audio)
-        call = CallSpec(
-            provider=PROVIDER,
-            model=spec.model_id,
-            params=alignment_params(request.text),
-            estimate_usd=per_second_usd(spec, audio.info.duration_s),
-            production_id=request.production_id,
-            inputs={AUDIO_ROLE: audio.sha256},
-        )
+        audio, call = _plan(self._config, request)
         key = self._secrets.require(SecretName.ELEVENLABS)
 
         async def send() -> CallOutcome:
@@ -127,3 +111,32 @@ def _cached_alignment(response: object, receipt: CallReceipt) -> CachedAlignment
     except ValidationError as error:  # an entry written by an older adapter
         problems = "; ".join(validation_problems(error))
         raise unreadable_cache_entry(receipt, problems[:300]) from error
+
+
+def estimate_cost(config: ElevenLabsConfig, request: AlignRequest) -> CallSpec:
+    """The call ElevenLabsAligner would make for `request`, with its estimate. It reads the
+    audio (its length prices the call) but needs no key and no network (a dry run prices with
+    it)."""
+    return _plan(config, request)[1]
+
+
+def _plan(config: ElevenLabsConfig, request: AlignRequest) -> tuple[WavFile, CallSpec]:
+    """The audio to send and the pipeline's call for it, once the inputs are known to fit."""
+    spec = config.model(request.model_key, PriceUnit.AUDIO_SECOND)
+    if not request.text.strip():
+        raise UnusableInputError("alignment needs the text the audio speaks")
+    limit = spec.limits.max_chars
+    if limit is not None and len(request.text) > limit:
+        raise UnusableInputError(
+            f"{len(request.text)} characters, but {request.model_key!r} aligns at most {limit}"
+        )
+    audio = load_wav(request.audio)
+    call = CallSpec(
+        provider=PROVIDER,
+        model=spec.model_id,
+        params=alignment_params(request.text),
+        estimate_usd=per_second_usd(spec, audio.info.duration_s),
+        production_id=request.production_id,
+        inputs={AUDIO_ROLE: audio.sha256},
+    )
+    return audio, call

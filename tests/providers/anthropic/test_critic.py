@@ -29,6 +29,7 @@ from brstudio.providers.anthropic.critic import (
     NON_STREAMING_MAX_TOKENS,
     AnthropicConfig,
     AnthropicCritic,
+    estimate_cost,
 )
 from brstudio.providers.base import CriticRequest
 from brstudio.providers.cache import ResponseCache
@@ -495,3 +496,25 @@ async def test_images_for_a_model_without_image_limits_are_refused(harness: Harn
 
     with pytest.raises(UnusableModelError, match="max_images"):
         await harness.adapter(Vendor().transport()).critique(request, GateResult)
+
+
+async def test_estimate_cost_is_the_call_the_adapter_reserves(harness: Harness) -> None:
+    request = _text_request()
+
+    with VCR.use_cassette("critique_text.json"):
+        await harness.adapter().critique(request, GateResult)
+
+    assert estimate_cost(AnthropicConfig(registry=REGISTRY), request, GateResult) == (
+        harness.only_row().spec
+    )
+
+
+async def test_estimate_cost_with_images_is_the_call_the_adapter_reserves(harness: Harness) -> None:
+    request = _image_request(harness.frame)
+
+    with VCR.use_cassette("critique_image.json"):
+        await harness.adapter().critique(request, GateResult)
+
+    spec = estimate_cost(AnthropicConfig(registry=REGISTRY), request, GateResult)
+    assert spec == harness.only_row().spec
+    assert spec.inputs

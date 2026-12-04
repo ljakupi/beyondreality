@@ -24,6 +24,7 @@ from brstudio.errors import (
 )
 from brstudio.providers.base import ImageRequest
 from brstudio.providers.higgsfield.common import TERMS, HiggsfieldConfig
+from brstudio.providers.higgsfield.image import estimate_cost
 from brstudio.providers.jobs import PollPolicy
 from brstudio.providers.probe import MediaInfo
 from tests.fakes.keyring import InMemoryKeyring
@@ -426,3 +427,9 @@ async def test_higgsfield_image_refuses_a_submit_answer_without_a_usable_id(
         await harness.image(vendor.transport()).generate(_image())
 
     assert harness.only_row().status is ProviderCallStatus.FAILED
+
+
+async def test_higgsfield_estimate_cost_is_the_call_image_reserves(harness: Harness) -> None:
+    await harness.image(Vendor(*_done()).transport()).generate(_image())
+
+    assert estimate_cost(harness.config, _image()) == harness.only_row().spec

@@ -44,7 +44,8 @@ and calls nothing.
 
 ```bash
 uv run br run "What if Earth had rings" --minutes 1.5 --offline   # fake providers, $0
-uv run br run "What if Earth had rings" --minutes 1.5             # real providers (costs money)
+uv run br run "What if Earth had rings" --minutes 1.5 --dry-run   # planned calls and estimated cost, $0
+uv run br run "What if Earth had rings" --minutes 1.5             # real providers: shows the estimate, asks, then spends
 ```
 
 Every paid provider call is recorded in the cost ledger and checked against the production's budget first

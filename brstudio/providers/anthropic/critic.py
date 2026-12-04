@@ -37,6 +37,7 @@ from brstudio.providers.anthropic.schema import OutputSchema, output_schema
 from brstudio.providers.anthropic.wire import (
     API_VERSION,
     Body,
+    Image,
     MessageBody,
     Reply,
     Shape,
@@ -112,28 +113,16 @@ class AnthropicCritic:
         self, request: CriticRequest, schema: type[T]
     ) -> StructuredResult[T]:
         """A verdict in `schema`'s shape, validated with it. Raises ModelOutputError if unusable."""
-        spec = self._model(request.model_key)
-        output = output_schema(schema)
-        images = load_images(request.images, max_images=_max_images(spec, request))
-        shape = Shape(
-            spec.model_id, self._max_tokens(request, spec), self._config.effort, output.schema
-        )
-        body = request_body(request, shape, images)
-        call = CallSpec(
-            provider=PROVIDER,
-            model=spec.model_id,
-            params=body,
-            estimate_usd=estimate_usd(spec, body, image_count=len(images)),
-            production_id=request.production_id,
-            inputs={image.role: image.sha256 for image in images},
-        )
+        planned = _plan(self._config, request, schema)
+        spec, body, images = planned.spec, planned.body, planned.images
         key = self._secrets.require(SecretName.ANTHROPIC)
+        output = planned.output
         check = _validator(output, schema)
 
         async def send() -> CallOutcome:
             return await self._send(spec, with_image_data(body, images), key, check)
 
-        result = await self._pipeline.run(call, send)
+        result = await self._pipeline.run(planned.call, send)
         reply = _cached_reply(result.response, result.receipt)
         try:
             value = schema.model_validate_json(output.decode(reply.text))
@@ -166,17 +155,56 @@ class AnthropicCritic:
             raise _output_error(problems, cost)
         return CallOutcome(reply.model_dump(mode="json"), cost)
 
-    def _model(self, key: str) -> ModelSpec:
-        spec = self._config.registry.get(key)
-        if spec.provider is not PROVIDER:
-            raise UnusableModelError(f"models.yaml {key!r} is a {spec.provider.value} model")
-        require_prices(key, spec)
-        return spec
 
-    def _max_tokens(self, request: CriticRequest, spec: ModelSpec) -> int:
-        wanted = request.max_output_tokens or self._config.default_max_output_tokens
-        limit = spec.limits.max_output_tokens or NON_STREAMING_MAX_TOKENS
-        return min(wanted, limit, NON_STREAMING_MAX_TOKENS)
+@dataclass(frozen=True, slots=True)
+class _Planned:
+    """A critique as it will be sent: the model, output schema, images, body and call."""
+
+    spec: ModelSpec
+    output: OutputSchema
+    images: tuple[Image, ...]
+    body: Body
+    call: CallSpec
+
+
+def estimate_cost(
+    config: AnthropicConfig, request: CriticRequest, schema: type[BaseModel]
+) -> CallSpec:
+    """The call AnthropicCritic would make for `request`, with its estimate. It reads the
+    images (their hashes are inputs) but needs no key and no network (a dry run prices with
+    it)."""
+    return _plan(config, request, schema).call
+
+
+def _plan(config: AnthropicConfig, request: CriticRequest, schema: type[BaseModel]) -> _Planned:
+    spec = _model(config, request.model_key)
+    output = output_schema(schema)
+    images = load_images(request.images, max_images=_max_images(spec, request))
+    shape = Shape(spec.model_id, _max_tokens(config, request, spec), config.effort, output.schema)
+    body = request_body(request, shape, images)
+    call = CallSpec(
+        provider=PROVIDER,
+        model=spec.model_id,
+        params=body,
+        estimate_usd=estimate_usd(spec, body, image_count=len(images)),
+        production_id=request.production_id,
+        inputs={image.role: image.sha256 for image in images},
+    )
+    return _Planned(spec, output, images, body, call)
+
+
+def _model(config: AnthropicConfig, key: str) -> ModelSpec:
+    spec = config.registry.get(key)
+    if spec.provider is not PROVIDER:
+        raise UnusableModelError(f"models.yaml {key!r} is a {spec.provider.value} model")
+    require_prices(key, spec)
+    return spec
+
+
+def _max_tokens(config: AnthropicConfig, request: CriticRequest, spec: ModelSpec) -> int:
+    wanted = request.max_output_tokens or config.default_max_output_tokens
+    limit = spec.limits.max_output_tokens or NON_STREAMING_MAX_TOKENS
+    return min(wanted, limit, NON_STREAMING_MAX_TOKENS)
 
 
 def _max_images(spec: ModelSpec, request: CriticRequest) -> int:

@@ -20,6 +20,7 @@ from brstudio.errors import (
 from brstudio.hashing import sha256_file
 from brstudio.providers.base import VideoRequest
 from brstudio.providers.higgsfield.common import TERMS, HiggsfieldConfig
+from brstudio.providers.higgsfield.video import estimate_cost
 from brstudio.providers.jobs import PollPolicy
 from brstudio.providers.probe import MediaInfo
 from tests.fakes.keyring import InMemoryKeyring
@@ -340,3 +341,9 @@ async def test_higgsfield_video_failed_upload_costs_nothing(
     row = harness.only_row()
     assert (row.status, row.cost_usd) == (ProviderCallStatus.FAILED, Decimal(0))
     assert row.job_id is None
+
+
+async def test_higgsfield_estimate_cost_is_the_call_video_reserves(harness: Harness) -> None:
+    await harness.video(Vendor(*_flow()).transport()).generate(_clip(harness))
+
+    assert estimate_cost(harness.config, _clip(harness)) == harness.only_row().spec

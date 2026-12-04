@@ -5,7 +5,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import StrEnum
-from typing import TextIO, cast
+from typing import TextIO, cast, override
 
 import structlog
 from structlog.typing import FilteringBoundLogger, Processor
@@ -29,6 +29,8 @@ class LogFormat(StrEnum):
 
 
 STDLIB_HANDLER_NAME = "brstudio"
+# The context key a rehearsal (a dry run on the fakes) binds to every line it logs.
+REHEARSAL_KEY = "dry_run"
 
 
 def _renderers(as_json: bool, colors: bool) -> list[Processor]:
@@ -57,10 +59,44 @@ def _shared_processors() -> list[Processor]:
     ]
 
 
+def _hidden_in_rehearsal(configured: int, line_level: int) -> bool:
+    """A rehearsal's line below ERROR is hidden unless debug lines are let through."""
+    in_rehearsal = structlog.contextvars.get_contextvars().get(REHEARSAL_KEY) is True
+    return in_rehearsal and configured > logging.DEBUG and line_level < logging.ERROR
+
+
+def _quiet_rehearsals(configured: int) -> Processor:
+    """For structlog's own events, which catch DropEvent: drop a rehearsal's hidden lines."""
+
+    def quiet(
+        logger: object, method_name: str, event_dict: structlog.typing.EventDict
+    ) -> structlog.typing.EventDict:
+        name = str(event_dict.get("level", method_name)).upper()
+        if _hidden_in_rehearsal(configured, logging.getLevelNamesMapping().get(name, 0)):
+            raise structlog.DropEvent
+        return event_dict
+
+    return quiet
+
+
+class _QuietRehearsals(logging.Filter):
+    """For stdlib records, whose handler doesn't catch DropEvent: filter a rehearsal's hidden
+    lines out instead."""
+
+    def __init__(self, configured: int) -> None:
+        super().__init__()
+        self._configured = configured
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not _hidden_in_rehearsal(self._configured, record.levelno)
+
+
 def _route_stdlib_logging(level: int, renderers: list[Processor], out: TextIO) -> None:
     """Render stdlib records (httpx, SQLAlchemy, Alembic) like our own events, same stream."""
     handler = logging.StreamHandler(out)
     handler.set_name(STDLIB_HANDLER_NAME)
+    handler.addFilter(_QuietRehearsals(level))
     handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
             foreign_pre_chain=[structlog.stdlib.add_logger_name, *_shared_processors()],
@@ -82,7 +118,7 @@ def configure_logging(level: LogLevel, fmt: LogFormat, stream: TextIO | None = N
     numeric_level = logging.getLevelNamesMapping()[level.value]
     renderers = _renderers(as_json, colors=is_tty)
     structlog.configure(
-        processors=[*_shared_processors(), *renderers],
+        processors=[*_shared_processors(), _quiet_rehearsals(numeric_level), *renderers],
         wrapper_class=structlog.make_filtering_bound_logger(numeric_level),
         logger_factory=structlog.PrintLoggerFactory(file=out),
         cache_logger_on_first_use=False,
@@ -113,4 +149,12 @@ def log_context(
     given = {"production_id": production_id, "stage": stage, "attempt": attempt}
     bound = {key: value for key, value in given.items() if value is not None}
     with structlog.contextvars.bound_contextvars(**bound):
+        yield
+
+
+@contextmanager
+def rehearsal() -> Iterator[None]:
+    """Mark every line logged inside the block `dry_run=true`, and show only its errors unless
+    debugging (`-v`): a dry run's stages log like a real run's, which would read as real work."""
+    with structlog.contextvars.bound_contextvars(**{REHEARSAL_KEY: True}):
         yield

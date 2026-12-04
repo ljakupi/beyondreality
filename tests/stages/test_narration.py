@@ -3,6 +3,7 @@ from itertools import pairwise
 import pytest
 
 from brstudio.contracts.alignment import Alignment
+from brstudio.contracts.brand import BrandBible
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.samples import load_sample
 from brstudio.contracts.script import Line, Script
@@ -128,14 +129,14 @@ async def test_narration_gate_fails_shots_that_arent_the_storyboards(
 
 
 async def test_narration_run_speaks_the_hook_and_each_chapter_as_a_track(
-    make_context: MakeContext,
+    make_context: MakeContext, brand: BrandBible
 ) -> None:
     made = await _run(_context(make_context, BOARD))
 
     artifact = Narration.model_validate_json(made.artifact.model_dump_json())
     assert [t.id for t in artifact.tracks] == ["hook", "ch1", "ch2"]
     assert artifact.duration_s == pytest.approx(FAKE_NARRATION_S)
-    assert artifact.voice_id == "placeholder-primary"
+    assert artifact.voice_id == brand.narrator.primary.voice_id
 
 
 async def test_narration_run_hands_over_each_tracks_audio_under_the_name_it_refers_to(

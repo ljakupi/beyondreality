@@ -93,13 +93,7 @@ class OpenAIText:
         self, request: TextRequest, schema: type[T]
     ) -> StructuredResult[T]:
         """Output in `schema`'s shape, validated with it. Raises ModelOutputError if unusable."""
-        text_format = {
-            "type": "json_schema",
-            "name": schema_name(schema),
-            "schema": strict_schema(schema),
-            "strict": True,
-        }
-        reply, receipt = await self._respond(request, text_format, _validator(schema))
+        reply, receipt = await self._respond(request, _text_format(schema), _validator(schema))
         try:
             value = schema.model_validate_json(reply.text)
         except ValidationError as error:  # only a cache entry from older code can get here
@@ -109,21 +103,8 @@ class OpenAIText:
     async def _respond(
         self, request: TextRequest, text_format: dict[str, object] | None, check: Check
     ) -> tuple[Reply, CallReceipt]:
-        spec = self._model(request.model_key)
-        body = request_body(
-            spec.model_id,
-            request,
-            max_output_tokens=self._max_output_tokens(request, spec),
-            max_web_searches=self._config.max_web_searches,
-            text_format=text_format,
-        )
-        call = CallSpec(
-            provider=PROVIDER,
-            model=spec.model_id,
-            params=body,
-            estimate_usd=estimate_usd(spec, body),
-            production_id=request.production_id,
-        )
+        planned = _plan(self._config, request, text_format)
+        spec, body = planned.spec, planned.body
 
         # Read before the pipeline reserves budget, so a missing key leaves no ledger row.
         key = self._secrets.require(SecretName.OPENAI)
@@ -131,7 +112,7 @@ class OpenAIText:
         async def send() -> CallOutcome:
             return await self._send(spec, body, key, check)
 
-        result = await self._pipeline.run(call, send)
+        result = await self._pipeline.run(planned.call, send)
         try:
             reply = Reply.model_validate(result.response)
         except ValidationError as error:  # a cache entry written by an older adapter
@@ -169,17 +150,68 @@ class OpenAIText:
             raise _output_error(problems, cost)
         return CallOutcome(reply.model_dump(mode="json"), cost)
 
-    def _model(self, key: str) -> ModelSpec:
-        spec = self._config.registry.get(key)
-        if spec.provider is not PROVIDER:
-            raise UnusableModelError(f"models.yaml {key!r} is a {spec.provider.value} model")
-        require_text_prices(key, spec)
-        return spec
 
-    def _max_output_tokens(self, request: TextRequest, spec: ModelSpec) -> int:
-        wanted = request.max_output_tokens or self._config.default_max_output_tokens
-        limit = spec.limits.max_output_tokens
-        return wanted if limit is None else min(wanted, limit)
+@dataclass(frozen=True, slots=True)
+class _Planned:
+    """A request as it will be sent: the model, the JSON body and the pipeline's call."""
+
+    spec: ModelSpec
+    body: Body
+    call: CallSpec
+
+
+def estimate_cost(
+    config: OpenAIConfig, request: TextRequest, schema: type[BaseModel] | None = None
+) -> CallSpec:
+    """The call OpenAIText would make for `request` (with `schema` for structured output),
+    with its estimate and request hash inputs. Pure: no key, no network (a dry run prices with
+    it)."""
+    text_format = None if schema is None else _text_format(schema)
+    return _plan(config, request, text_format).call
+
+
+def _plan(
+    config: OpenAIConfig, request: TextRequest, text_format: dict[str, object] | None
+) -> _Planned:
+    spec = _model(config, request.model_key)
+    body = request_body(
+        spec.model_id,
+        request,
+        max_output_tokens=_max_output_tokens(config, request, spec),
+        max_web_searches=config.max_web_searches,
+        text_format=text_format,
+    )
+    call = CallSpec(
+        provider=PROVIDER,
+        model=spec.model_id,
+        params=body,
+        estimate_usd=estimate_usd(spec, body),
+        production_id=request.production_id,
+    )
+    return _Planned(spec, body, call)
+
+
+def _text_format(schema: type[BaseModel]) -> dict[str, object]:
+    return {
+        "type": "json_schema",
+        "name": schema_name(schema),
+        "schema": strict_schema(schema),
+        "strict": True,
+    }
+
+
+def _model(config: OpenAIConfig, key: str) -> ModelSpec:
+    spec = config.registry.get(key)
+    if spec.provider is not PROVIDER:
+        raise UnusableModelError(f"models.yaml {key!r} is a {spec.provider.value} model")
+    require_text_prices(key, spec)
+    return spec
+
+
+def _max_output_tokens(config: OpenAIConfig, request: TextRequest, spec: ModelSpec) -> int:
+    wanted = request.max_output_tokens or config.default_max_output_tokens
+    limit = spec.limits.max_output_tokens
+    return wanted if limit is None else min(wanted, limit)
 
 
 def _validator(schema: type[BaseModel]) -> Check:

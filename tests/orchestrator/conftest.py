@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import URL
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from brstudio.brand.bible import load_brand_bible
 from brstudio.config.gates import load_gates
@@ -21,15 +21,19 @@ type MakeSetup = Callable[[FakeProviders], RunSetup]
 
 
 @pytest.fixture
-async def sessions(
-    fresh_database_migrated: URL,
-) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    """Sessions on a database of the test's own, since the runner commits."""
+async def engine(fresh_database_migrated: URL) -> AsyncIterator[AsyncEngine]:
+    """An engine on a database of the test's own, since the runner commits."""
     engine = create_db_engine(fresh_database_migrated.render_as_string(hide_password=False))
     try:
-        yield session_factory(engine)
+        yield engine
     finally:
         await engine.dispose()
+
+
+@pytest.fixture
+def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Sessions on the test's own database."""
+    return session_factory(engine)
 
 
 @pytest.fixture

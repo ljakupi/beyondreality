@@ -16,7 +16,7 @@ from brstudio.config.secrets import SecretStore
 from brstudio.config.settings import Settings
 from brstudio.errors import ProviderUnavailableError
 from brstudio.logging import get_logger
-from brstudio.providers.anthropic.critic import AnthropicConfig, AnthropicCritic
+from brstudio.providers.anthropic.critic import AnthropicCritic
 from brstudio.providers.base import (
     Aligner,
     Critic,
@@ -31,16 +31,15 @@ from brstudio.providers.base import (
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.call_ledger import CallLedger
 from brstudio.providers.clock import Clock, SystemClock
+from brstudio.providers.configs import AdapterConfigs, adapter_configs
 from brstudio.providers.elevenlabs.aligner import ElevenLabsAligner
 from brstudio.providers.elevenlabs.common import RETRY_POLICY as ELEVENLABS_RETRY_POLICY
-from brstudio.providers.elevenlabs.common import ElevenLabsConfig
 from brstudio.providers.elevenlabs.sound import ElevenLabsMusic, ElevenLabsSfx
 from brstudio.providers.elevenlabs.speech import ElevenLabsSpeech
 from brstudio.providers.fakes import fake_providers
-from brstudio.providers.higgsfield.common import HiggsfieldConfig
 from brstudio.providers.higgsfield.image import HiggsfieldImage
 from brstudio.providers.higgsfield.video import HiggsfieldVideo
-from brstudio.providers.openai.text import OpenAIConfig, OpenAIText
+from brstudio.providers.openai.text import OpenAIText
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.retry import RetryingSender, RetryPolicy
 
@@ -69,6 +68,10 @@ class ProviderContext:
     cache: ResponseCache
     services: Services
     registry: ModelRegistry
+
+    def configs(self) -> AdapterConfigs:
+        """The vendors' configs, shared with the dry run's estimators (`adapter_configs`)."""
+        return adapter_configs(self.registry)
 
     def pipeline(self) -> CallPipeline:
         """A call pipeline on this run's cache, ledger and clock."""
@@ -110,7 +113,7 @@ def openai_text(context: ProviderContext) -> OpenAIText:
         secrets=context.services.secrets,
         pipeline=context.pipeline(),
         sender=context.sender(Provider.OPENAI),
-        config=OpenAIConfig(registry=context.registry),
+        config=context.configs().openai,
     )
 
 
@@ -121,7 +124,7 @@ def anthropic_critic(context: ProviderContext) -> AnthropicCritic:
         secrets=context.services.secrets,
         pipeline=context.pipeline(),
         sender=context.sender(Provider.ANTHROPIC),
-        config=AnthropicConfig(registry=context.registry),
+        config=context.configs().anthropic,
     )
 
 
@@ -133,7 +136,7 @@ def elevenlabs_speech(context: ProviderContext) -> ElevenLabsSpeech:
         pipeline=context.pipeline(),
         sender=context.sender(Provider.ELEVENLABS),
         cache=context.cache,
-        config=ElevenLabsConfig(registry=context.registry),
+        config=context.configs().elevenlabs,
     )
 
 
@@ -144,7 +147,7 @@ def elevenlabs_aligner(context: ProviderContext) -> ElevenLabsAligner:
         secrets=context.services.secrets,
         pipeline=context.pipeline(),
         sender=context.sender(Provider.ELEVENLABS),
-        config=ElevenLabsConfig(registry=context.registry),
+        config=context.configs().elevenlabs,
     )
 
 
@@ -156,7 +159,7 @@ def elevenlabs_music(context: ProviderContext) -> ElevenLabsMusic:
         pipeline=context.pipeline(),
         sender=context.sender(Provider.ELEVENLABS),
         cache=context.cache,
-        config=ElevenLabsConfig(registry=context.registry),
+        config=context.configs().elevenlabs,
     )
 
 
@@ -168,7 +171,7 @@ def elevenlabs_sfx(context: ProviderContext) -> ElevenLabsSfx:
         pipeline=context.pipeline(),
         sender=context.sender(Provider.ELEVENLABS),
         cache=context.cache,
-        config=ElevenLabsConfig(registry=context.registry),
+        config=context.configs().elevenlabs,
     )
 
 
@@ -180,7 +183,7 @@ def higgsfield_image(context: ProviderContext) -> HiggsfieldImage:
         pipeline=context.pipeline(),
         sender=context.sender(Provider.HIGGSFIELD),
         cache=context.cache,
-        config=HiggsfieldConfig(registry=context.registry),
+        config=context.configs().higgsfield,
     )
 
 
@@ -192,7 +195,7 @@ def higgsfield_video(context: ProviderContext) -> HiggsfieldVideo:
         pipeline=context.pipeline(),
         sender=context.sender(Provider.HIGGSFIELD),
         cache=context.cache,
-        config=HiggsfieldConfig(registry=context.registry),
+        config=context.configs().higgsfield,
     )
 
 

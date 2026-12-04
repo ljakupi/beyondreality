@@ -18,6 +18,7 @@ from brstudio.errors import (
     UnusableModelError,
 )
 from brstudio.providers.base import AlignRequest, AlignResult
+from brstudio.providers.elevenlabs.aligner import estimate_cost
 from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.elevenlabs.harness import PRODUCTION, TEST_KEY, VCR, Harness, Vendor
 from tests.providers.elevenlabs.samples import ALIGN_SECONDS, ALIGN_TEXT, align_wav, silent_wav
@@ -285,3 +286,12 @@ async def test_elevenlabs_align_unreadable_cache_entry_says_how_to_ask_again(
 
     with pytest.raises(ProviderResponseError, match="delete responses/"):
         await aligner.align(_request(audio))
+
+
+async def test_elevenlabs_estimate_cost_is_the_call_align_reserves(
+    harness: Harness, audio: Path
+) -> None:
+    with VCR.use_cassette("align.yaml"):
+        await harness.aligner().align(_request(audio))
+
+    assert estimate_cost(harness.config, _request(audio)) == harness.only_row().spec
