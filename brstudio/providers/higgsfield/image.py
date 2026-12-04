@@ -4,9 +4,10 @@ Docs read 2026-12-01 are listed in `wire.py`, `bodies.py`, `costs.py` and `commo
 The registry entry's `request_format` picks the body (`bodies.py`). The size asked for becomes
 the model's aspect ratio and resolution, so it must be a shape the model makes; the still that
 comes back may differ in pixels (a 2k still is larger than 1920x1080), and the result reports
-what FFprobe read. The prompt, size, seed and key are checked before the pipeline reserves
-budget. The still is downloaded, stored and probed *inside* the job's last poll, before the
-pipeline caches the response, so a cached response always names stored media.
+what FFprobe read. The prompt, size, seed, reference images and key are checked before the
+pipeline reserves budget. Reference images (#138) are uploaded inside `submit()`, after the
+reservation (`inputs.py`). The still is downloaded, stored and probed *inside* the job's last
+poll, before the pipeline caches the response, so a cached response always names stored media.
 """
 
 from dataclasses import dataclass
@@ -29,9 +30,17 @@ from brstudio.providers.higgsfield.common import (
     HiggsfieldConfig,
     authorization,
     require_prompt,
+    require_references,
 )
 from brstudio.providers.higgsfield.costs import image_usd
-from brstudio.providers.higgsfield.wire import Body, CachedImage
+from brstudio.providers.higgsfield.inputs import (
+    InputFile,
+    input_hashes,
+    load_input,
+    upload_inputs,
+    with_urls,
+)
+from brstudio.providers.higgsfield.wire import Body, CachedImage, reference_role
 from brstudio.providers.offline import require_online
 from brstudio.providers.pipeline import CallPipeline
 from brstudio.providers.probe import FFprobe, MediaProbe
@@ -40,15 +49,17 @@ from brstudio.providers.retry import RetryingSender
 
 @dataclass(frozen=True, slots=True)
 class _ImageJob:
-    """One still: submit the request, then poll it and store the image once it's done."""
+    """One still: upload its references and submit, then poll and store the image once done."""
 
     client: HiggsfieldClient
     auth: Secret
     endpoint: str
     body: Body
+    references: tuple[InputFile, ...]
 
     async def submit(self) -> str:
-        return await self.client.submit(self.auth, self.endpoint, self.body)
+        urls = await upload_inputs(self.client, self.auth, self.references)
+        return await self.client.submit(self.auth, self.endpoint, with_urls(self.body, urls))
 
     async def poll(self, job_id: str) -> CallOutcome | None:
         done = await self.client.finished(self.auth, job_id)
@@ -89,9 +100,10 @@ class HiggsfieldImage:
 
     async def generate(self, request: ImageRequest) -> GeneratedMedia:
         """A still in the shape asked for, from the cache or from Higgsfield."""
-        body, call = _plan(self._config, request)
+        planned = _plan(self._config, request)
+        call = planned.call
         auth = authorization(self._secrets.require(SecretName.HIGGSFIELD))
-        job = _ImageJob(self._client, auth, call.model, body)
+        job = _ImageJob(self._client, auth, call.model, planned.body, planned.references)
         result = await self._pipeline.run_job(call, job, poll_policy=self._config.image_poll)
         cached = parse_cached(CachedImage, result.response, result.receipt)
         path = cached_media_path(self._cache, cached.sha256, result.receipt)
@@ -105,17 +117,28 @@ class HiggsfieldImage:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class _Planned:
+    """A still as it will be asked for: its body (inputs named by role), references and call."""
+
+    body: Body
+    references: tuple[InputFile, ...]
+    call: CallSpec
+
+
 def estimate_cost(config: HiggsfieldConfig, request: ImageRequest) -> CallSpec:
-    """The call HiggsfieldImage would make for `request`, with its estimate. Pure: no key, no
-    network (a dry run prices with it)."""
-    return _plan(config, request)[1]
+    """The call HiggsfieldImage would make for `request`, with its estimate. It reads the
+    reference images (their hashes are inputs) but needs no key and no network (a dry run prices
+    with it)."""
+    return _plan(config, request).call
 
 
-def _plan(config: HiggsfieldConfig, request: ImageRequest) -> tuple[Body, CallSpec]:
-    """The body to submit and the pipeline's call for it, once the prompt is known to fit."""
+def _plan(config: HiggsfieldConfig, request: ImageRequest) -> _Planned:
+    """The body, references and call, once the prompt and references are known to fit."""
     spec = config.model(request.model_key, PriceUnit.IMAGE)
     fmt = image_format(request.model_key, spec)
     require_prompt(request.model_key, spec, request.prompt)
+    require_references(request.model_key, spec, len(request.references))
     body, params = image_request(
         fmt,
         endpoint=spec.model_id,
@@ -123,6 +146,11 @@ def _plan(config: HiggsfieldConfig, request: ImageRequest) -> tuple[Body, CallSp
         width=request.width,
         height=request.height,
         seed=request.seed,
+        references=len(request.references),
+    )
+    references = tuple(
+        load_input(path, reference_role(number))
+        for number, path in enumerate(request.references, start=1)
     )
     call = CallSpec(
         provider=PROVIDER,
@@ -130,5 +158,6 @@ def _plan(config: HiggsfieldConfig, request: ImageRequest) -> tuple[Body, CallSp
         params=params,
         estimate_usd=image_usd(spec),
         production_id=request.production_id,
+        inputs=input_hashes(references),
     )
-    return body, call
+    return _Planned(body, references, call)

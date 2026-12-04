@@ -1,0 +1,198 @@
+interactions:
+- request:
+    body: '{"content_type":"image/png"}'
+    headers:
+      content-length:
+      - '28'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/files/generate-upload-url
+  response:
+    body:
+      string: '{"public_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","upload_url":"https://fnf-api-input-prod-20250414194641741400000002.s3.amazonaws.com/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","content_type":"image/png","upload_headers":{"Content-Type":"image/png","x-amz-tagging":"retention=temporary"}}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: !!binary |
+      iVBORw0KGgoAAAANSUhEUgAAAoAAAAFoCAIAAABIUN0GAAAEhUlEQVR42u3VMQ0AAAgEsZeABKTh
+      XwXBBFOTKrjlUj0AwLNIAAAGDAAGDAAYMAAYMABgwABgwACAAQOAAQMABgwABgwABgwAGDAAGDAA
+      YMAAYMAAgAEDgAEDAAYMAAYMAAYMABgwABgwAGDAAGDAAIABA4ABAwAGDAAGDAAGDAAYMAAYMABg
+      wABgwACAAQOAAQMABgwABgwABgwAGDAAGDAAYMAAYMAAgAEDgAEDAAYMAAYMAAYMABgwABgwAGDA
+      AGDAAIABA4ABAwAGDAAGDAAGDAAYMAAYMABgwABgwACAAQOAAQMABgwABgwABgwAGDAAGDAAYMAA
+      YMAAgAEDgAEDAAYMAAYMAAYMABgwABgwAGDAAGDAAIABA4ABAwAGDAAGDAAGrAIAGDAAGDAAYMAA
+      YMAAgAEDgAEDAAYMAAYMABgwABgwABgwAGDAAGDAAIABA4ABAwAGDAAGDAAYMAAYMAAYMABgwABg
+      wACAAQOAAQMABgwABgwAGDAAGDAAGDAAYMAAYMAAgAEDgAEDAAYMAAYMABgwABgwABgwAGDAAGDA
+      AIABA4ABAwAGDAAGDAAYMAAYMAAYMABgwABgwACAAQOAAQMABgwABgwAGDAAGDAAGDAAYMAAYMAA
+      gAEDgAEDAAYMAAYMABgwABgwABgwAGDAAGDAAIABA4ABAwAGDAAGDAAYMAAYMAAYMABgwABgwACA
+      AQOAAQMABgwABgwAGDAAGDAAGLAKAGDAAGDAAIABA4ABAwAGDAAGDAAYMAAYMABgwABgwABgwACA
+      AQOAAQMABgwABgwAGDAAGDAAYMAAYMAAYMAAgAEDgAEDAAYMAAYMABgwABgwAGDAAGDAAGDAAIAB
+      A4ABAwAGDAAGDAAYMAAYMABgwABgwABgwACAAQOAAQMABgwABgwAGDAAGDAAYMAAYMAAYMAAgAED
+      gAEDAAYMAAYMABgwABgwAGDAAGDAAGDAAIABA4ABAwAGDAAGDAAYMAAYMABgwABgwABgwACAAQOA
+      AQMABgwABgwAGDAAGDAAYMAAYMAAYMAAgAEDgAEDAAYMAAYMABgwABgwAGDAAGDAAGDAAIABA4AB
+      AwAGDAAGDAAYMAAYMABgwABgwABgwBIAgAEDgAEDAAYMAAYMABgwABgwAGDAAGDAAIABA4ABA4AB
+      AwAGDAAGDAAYMAAYMABgwABgwACAAQOAAQOAAQMABgwABgwAGDAAGDAAYMAAYMAAgAEDgAEDgAED
+      AAYMAAYMABgwABgwAGDAAGDAAIABA4ABA4ABAwAGDAAGDAAYMAAYMABgwABgwACAAQOAAQOAAQMA
+      BgwABgwAGDAAGDAAYMAAYMAAgAEDgAEDgAEDAAYMAAYMABgwABgwAGDAAGDAAIABA4ABA4ABAwAG
+      DAAGDAAYMAAYMABgwABgwACAAQOAAQOAAQMABgwABgwAGDAAGDAAYMAAYMAAgAEDgAEDgAGrAAAG
+      DAAGDAAYMAAYMABgwABgwACAAQOAAQMABgwABgwABgwAGDAAGDAAYMAAYMAAgAEDgAEDAGcBb4dd
+      py/RzMgAAAAASUVORK5CYII=
+    headers:
+      content-length:
+      - '1214'
+      content-type:
+      - image/png
+      host:
+      - fnf-api-input-prod-20250414194641741400000002.s3.amazonaws.com
+      x-amz-tagging:
+      - retention=temporary
+    method: PUT
+    uri: https://fnf-api-input-prod-20250414194641741400000002.s3.amazonaws.com/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png
+  response:
+    body:
+      string: ''
+    headers: {}
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"A lone observatory on a mountain ridge at night, its sky the
+      deep blue of @image_1, editorial illustration.","image_urls":["https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png"],"resolution":"2k","aspect_ratio":"16:9"}'
+    headers:
+      content-length:
+      - '293'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/kling-image/v4.0/edit
+  response:
+    body:
+      string: '{"type":"estimate","credits":"1.008","usd":"0.063","discount":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"A lone observatory on a mountain ridge at night, its sky the
+      deep blue of @image_1, editorial illustration.","image_urls":["https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png"],"resolution":"2k","aspect_ratio":"16:9"}'
+    headers:
+      content-length:
+      - '293'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/kling-image/v4.0/edit
+  response:
+    body:
+      string: '{"type":"estimate","credits":"1.008","usd":"0.063","discount":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"A lone observatory on a mountain ridge at night, its sky the
+      deep blue of @image_1, editorial illustration.","image_urls":["https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png"],"resolution":"2k","aspect_ratio":"16:9"}'
+    headers:
+      content-length:
+      - '293'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/bytedance/seedream/v5.0/pro/edit
+  response:
+    body:
+      string: '{"type":"estimate","credits":"1.728","usd":"0.108","discount":null}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"The dome turns slowly as the night sky deepens to the final
+      blue.","image_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","duration":4,"end_image_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","resolution":"1080p","bitrate_mode":"high","generate_audio":false}'
+    headers:
+      content-length:
+      - '421'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/bytedance/seedance-2.5/image-to-video
+  response:
+    body:
+      string: '{"type":"description","pricing_description":"Standard self-serve rates
+        in USD per video second: 480p: $0.1177; 720p: $0.2647; 1080p: $0.6518. Total
+        price = selected rate \u00d7 output duration in seconds."}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"The dome turns slowly as the night sky deepens to the final
+      blue.","image_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","duration":30,"end_image_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","resolution":"1080p","bitrate_mode":"high","generate_audio":false}'
+    headers:
+      content-length:
+      - '422'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/bytedance/seedance-2.5/image-to-video
+  response:
+    body:
+      string: '{"type":"description","pricing_description":"Standard self-serve rates
+        in USD per video second: 480p: $0.1177; 720p: $0.2647; 1080p: $0.6518. Total
+        price = selected rate \u00d7 output duration in seconds."}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+- request:
+    body: '{"prompt":"The dome turns slowly as the night sky deepens to the final
+      blue.","image_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","duration":3,"end_image_url":"https://d3snorpfx4xhv8.cloudfront.net/FILTERED/6a12afc3-1f9d-4e9f-81a1-783b54b6c37a.png","resolution":"1080p","dynamic_range":"sdr"}'
+    headers:
+      content-length:
+      - '398'
+      content-type:
+      - application/json
+      host:
+      - api.higgsfield.ai
+    method: POST
+    uri: https://api.higgsfield.ai/estimate/kling-video/v4.0/image-to-video
+  response:
+    body:
+      string: '{"type":"description","pricing_description":"Standard self-serve rates
+        in USD per video second: 720p: $0.1257; 1080p: $0.1879; 4K: $0.549. Total
+        price = selected rate \u00d7 output duration in seconds.\n\nHDR adds $0.047
+        per second of output video at 1080p or $0.078 at 4K, after base-price discounts,
+        including fixed-price agreements. SDR has no additional charge."}'
+    headers:
+      content-type:
+      - application/json
+    status:
+      code: 200
+      message: OK
+version: 1

@@ -33,6 +33,11 @@ VCR = cassette_vcr("higgsfield", serializer="yaml")
 # switch back is a models.yaml edit. The shipped models are tested in test_shipped_models.py.
 IMAGE_ENDPOINT = "higgsfield-ai/soul/v2/standard"
 VIDEO_ENDPOINT = "kling-video/v3.0/std/image-to-video"
+# Stand-ins for the reference-image and end-frame models (#138): the bodies come from the
+# registry's `request_format`, not the endpoint, so the tests needn't name the shipped ids.
+REFERENCE_ENDPOINT = "example/reference-image/edit"
+END_FRAME_ENDPOINT = "example/kling-like/image-to-video"
+SEEDANCE_ENDPOINT = "example/seedance-like/image-to-video"
 REQUEST_ID = "d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff"  # from Higgsfield's docs examples
 STATUS_URL = f"https://api.higgsfield.ai/requests/{REQUEST_ID}/status"
 IMAGE_URL = "https://cdn.example.com/image-1.jpg"
@@ -70,6 +75,36 @@ REGISTRY = ModelRegistry.model_validate_json(
                     "prices": {"video_second": "0.112"},
                     "limits": {"min_clip_s": 3, "max_clip_s": 15, "max_chars": 2500},
                     "priced_at": "2026-12-01",
+                    "source": _SOURCE,
+                },
+                "reference_image": {
+                    "provider": "higgsfield",
+                    "model_id": REFERENCE_ENDPOINT,
+                    "request_format": "reference_image",
+                    "billing": "metered",
+                    "prices": {"image": "0.063"},
+                    "limits": {"max_images": 3},
+                    "priced_at": "2026-12-04",
+                    "source": _SOURCE,
+                },
+                "kling_resolution_video": {
+                    "provider": "higgsfield",
+                    "model_id": END_FRAME_ENDPOINT,
+                    "request_format": "kling_resolution",
+                    "billing": "metered",
+                    "prices": {"video_second": "0.1879"},
+                    "limits": {"min_clip_s": 3, "max_clip_s": 30},
+                    "priced_at": "2026-12-04",
+                    "source": _SOURCE,
+                },
+                "seedance_video": {
+                    "provider": "higgsfield",
+                    "model_id": SEEDANCE_ENDPOINT,
+                    "request_format": "seedance",
+                    "billing": "metered",
+                    "prices": {"video_second": "0.6518"},
+                    "limits": {"min_clip_s": 4, "max_clip_s": 30},
+                    "priced_at": "2026-12-04",
                     "source": _SOURCE,
                 },
                 "video_without_a_second_price": {
@@ -138,11 +173,11 @@ def video_done() -> httpx.Response:
     return status("completed", video={"url": VIDEO_URL})
 
 
-def upload_slot() -> httpx.Response:
+def upload_slot(public_url: str = PUBLIC_URL) -> httpx.Response:
     return httpx.Response(
         200,
         json={
-            "public_url": PUBLIC_URL,
+            "public_url": public_url,
             "upload_url": UPLOAD_URL,
             "content_type": "image/png",
             "upload_headers": {"Content-Type": "image/png", "x-amz-tagging": "retention=temporary"},

@@ -34,3 +34,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0028](0028-master-at-24-fps-the-clip-models-rate.md) | The master is rendered at 24 fps, the clip models' own rate | Accepted |
 | [0029](0029-storyboard-2-0-directs-motion-and-one-film-style.md) | Storyboard 2.0: each shot directs its motion, and the film has one style | Accepted |
 | [0030](0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md) | The channel's look lives in the brand bible, and keyframe prompts read as cinema stills | Accepted |
+| [0031](0031-reference-images-and-end-frames-on-higgsfield.md) | Reference images and end frames on Higgsfield; Seedance 2.5 added, Cinema Studio left out | Accepted |

@@ -692,9 +692,19 @@ request hash → cache lookup → reserve (budget check) → call with retries �
   Kling 4.0 image-to-video at 1080p). They replaced Soul V2 and Kling 3.0 standard after the first live film
   ([ADR 0027](adr/0027-visuals-on-kling-image-4-and-kling-4-with-per-model-request-bodies.md)).
   - **Bodies** (`bodies.py`): each model family takes its own body, named by the registry entry's
-    `request_format`, so switching models is a `models.yaml` edit. Stills: `soul`, `kling_image`. Clips:
-    `kling_sound`, `kling_resolution`. A missing or unknown format raises `UnusableModelError` before anything is
-    reserved.
+    `request_format`, so switching models is a `models.yaml` edit. Stills: `soul`, `kling_image`,
+    `reference_image`. Clips: `kling_sound`, `kling_resolution`, `seedance`. A missing or unknown format raises
+    `UnusableModelError` before anything is reserved.
+  - **Input files** (`inputs.py`, #138, [ADR 0031](adr/0031-reference-images-and-end-frames-on-higgsfield.md)):
+    - a request carries its keyframe, an optional end frame (`VideoRequest.end_frame`) and reference images
+      (`ImageRequest.references`, named `@image_1`… in the prompt);
+    - each is read once when the request is planned, and the request hash covers its role (`keyframe`,
+      `end_frame`, `reference_1`…) and SHA-256. The body names it `input:<role>` until `submit()` uploads it and
+      puts in its URL;
+    - a request uploads each distinct file once. Uploads aren't reused across requests, because Higgsfield
+      doesn't document how long an upload's URL lasts;
+    - a format that takes no references (`soul`, `kling_image`) or no end frame (`kling_sound`) refuses them
+      before anything is reserved, and `limits.max_images` caps the references.
   - **Key:** one Keychain entry, stored as `<key id>:<key secret>` and sent as `Authorization: Key <id>:<secret>`.
     A key in any other form raises `MalformedSecretError` (which never shows the value) before anything is
     reserved.
@@ -711,7 +721,7 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     - Anything that may pass on its own leaves the job open, so a rerun polls it again instead of resubmitting:
       an unknown status, a 5xx or dropped connection after the retries, another 4xx on the status (a bad key),
       or a missing FFprobe.
-    - A failed keyframe upload costs $0: no generation was started.
+    - A failed input upload costs $0: no generation was started.
   - **Media path** (`client.py`): when a request completes, the output is downloaded without the key, stored in
     the blob cache and read by FFprobe (`providers/probe.py`, injected as a `MediaProbe` so tests need no FFmpeg),
     all inside the last poll. Only `{sha256, width, height[, duration_s]}` is cached, so a cached answer always
@@ -724,24 +734,33 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     - `soul`: a short edge up to 720 px asks for `720p`, up to 1080 px for `1080p`, and anything larger is
       refused. `enhance_prompt: false`, the default style id and `batch_size: 1` are pinned. The seed is sent and
       must be within 1–1,000,000.
+    - `reference_image` (#138): `kling_image`'s body plus `image_urls`, the references in order, at least one.
+      Registry entries `higgsfield_image_references` (Kling Image 4.0 edit, $0.063) and
+      `higgsfield_image_references_seedream` (Seedream 5.0 Pro edit, $0.108) take up to 10. Neither is used by
+      a stage yet (#139).
   - **Clips:** the keyframe (PNG, JPEG or WebP) is required. Inside `submit()`, after the reservation, it's
     uploaded through a presigned slot (`POST /files/generate-upload-url`, then a `PUT` with only the slot's own
     headers), and its `public_url` is sent as `image_url`. The request hash covers the keyframe's SHA-256, not the
     throwaway URL, and a resumed job never uploads again. The length is rounded up to whole seconds and checked
     against the model's `min_clip_s`/`max_clip_s` (3–30 s shipped). No clip endpoint takes a seed, so a seed is
     ignored.
-    - `kling_resolution` (shipped) pins `resolution: "1080p"` and `dynamic_range: "sdr"`. It has no sound switch,
-      and the FFmpeg editor uses only a clip's picture, so any audio track is ignored.
-    - `kling_sound` pins `sound: "off"` and `cfg_scale: 0.5`, and makes 720p.
+    - `kling_resolution` (shipped) pins `resolution: "1080p"` and `dynamic_range: "sdr"`, and takes an optional
+      end frame (`end_image_url`). It has no sound switch, and the FFmpeg editor uses only a clip's picture, so
+      any audio track is ignored.
+    - `kling_sound` pins `sound: "off"` and `cfg_scale: 0.5`, and makes 720p. No end frame.
+    - `seedance` (#138, `higgsfield_video_seedance`, Seedance 2.5, 4–30 s, $0.6518 a second at 1080p) pins
+      `resolution: "1080p"`, `bitrate_mode: "high"` and `generate_audio: false`, and takes an optional end frame.
   - **Cost:** $0.063 a 2k still and $0.1879 a second of 1080p SDR clip, the list prices on each model's API page
     (2026-12-01), recorded as `estimate` because Higgsfield reports no cost. A 30-second film of six ~5 s shots
     (6 s clips with their handles) costs about $7.14 before retakes. Before spending anything, the live smoke test
     (capped at $0.70; its shortest clip alone is $0.56) asks Higgsfield's free `/estimate` about every shape it
     checks, and fails listing each registry price that's too low
     ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)).
-    - `/estimate` answered `{"usd": …}` for Soul, but described Kling 3.0's per-second rates in words
-      (`"type": "description"`), so the test reads the 720p sound-off rate from that text. The wording for
-      Kling 4.0 hasn't been seen yet.
+    - `/estimate` answers `{"usd": …}` for stills (Soul, Kling Image, the edit models), but describes clip
+      rates in words (`"type": "description"`). Kling 4.0 and Seedance 2.5 (seen 2026-12-04) list a rate per
+      resolution ("1080p: $0.1879"), and the test reads the body's own resolution, SDR only. Kling 3.0 gave a
+      720p sound-off rate, read the same way for a body without a resolution
+      (`tests/providers/higgsfield/quotes.py`).
     - The earlier models were $0.006 a still and $0.0714 a second (720p, sound off), corrected from the published
       starting rates by the first runs.
     - The offline replays of the live recordings run on the models they were recorded with (Soul V2 and

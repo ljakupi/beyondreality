@@ -42,6 +42,7 @@ CLIP_PROMPT = "Slow push in on the rings. Camera: slow push in."
 SHIPPED = load_models()
 STILL_2K = MediaInfo(2560, 1440, None)  # a 2k still is larger than the 1920x1080 asked for
 CLIP_1080P = MediaInfo(1920, 1080, 5.0)
+END_URL = "https://cdn.example.com/input/end.png"
 
 
 @pytest.fixture
@@ -52,16 +53,17 @@ def harness(tmp_path: Path, fake_keyring: InMemoryKeyring) -> Harness:
 
 
 def _still(**extra: Any) -> ImageRequest:
+    extra.setdefault("model_key", "higgsfield_image")
     extra.setdefault("width", 1920)
     extra.setdefault("height", 1080)
-    return ImageRequest("higgsfield_image", STILL_PROMPT, production_id=PRODUCTION, **extra)
+    return ImageRequest(prompt=STILL_PROMPT, production_id=PRODUCTION, **extra)
 
 
 def _clip(harness: Harness, duration_s: float = 5.0, **extra: Any) -> VideoRequest:
+    extra.setdefault("model_key", "higgsfield_video")
     return VideoRequest(
-        "higgsfield_video",
-        CLIP_PROMPT,
-        duration_s,
+        prompt=CLIP_PROMPT,
+        duration_s=duration_s,
         keyframe=harness.keyframe,
         production_id=PRODUCTION,
         **extra,
@@ -184,6 +186,88 @@ async def test_shipped_video_estimate_cost_is_the_call_it_reserves(harness: Harn
     planned = video.estimate_cost(harness.config, _clip(harness))
     assert planned == harness.only_row().spec
     assert planned.estimate_usd == Decimal("0.9395")
+
+
+async def test_shipped_video_model_takes_an_end_frame(harness: Harness) -> None:
+    keyframe_upload, end_upload = _clip_flow()[:2], (upload_slot(END_URL), httpx.Response(200))
+    vendor = Vendor(*keyframe_upload, *end_upload, *_clip_flow()[2:])
+    end = harness.tmp_path / "end.png"
+    end.write_bytes(harness.keyframe.read_bytes() + b"\x00")
+
+    await harness.video(vendor.transport(), FakeProbe(CLIP_1080P)).generate(
+        _clip(harness, end_frame=end)
+    )
+
+    assert json.loads(vendor.requests[4].content)["end_image_url"] == END_URL
+
+
+# --- reference-image stills and Seedance clips (#138), beside the defaults -------------------
+
+
+@pytest.mark.parametrize(
+    ("key", "usd"),
+    [("higgsfield_image_references", "0.0630"), ("higgsfield_image_references_seedream", "0.1080")],
+)
+async def test_shipped_reference_image_models_submit_their_documented_2k_body(
+    harness: Harness, key: str, usd: str
+) -> None:
+    vendor = Vendor(upload_slot(), httpx.Response(200), *_still_flow())
+    request = _still(model_key=key, references=(harness.keyframe,))
+
+    await harness.image(vendor.transport(), FakeProbe(STILL_2K)).generate(request)
+
+    submit = vendor.requests[2]
+    assert submit.url == f"https://api.higgsfield.ai/{SHIPPED.get(key).model_id}"
+    assert json.loads(submit.content) == {
+        "prompt": STILL_PROMPT,
+        "image_urls": [PUBLIC_URL],
+        "resolution": "2k",
+        "aspect_ratio": "16:9",
+    }
+    assert harness.only_row().cost_usd == Decimal(usd)
+    assert image.estimate_cost(harness.config, request) == harness.only_row().spec
+
+
+@pytest.mark.parametrize(
+    "key", ["higgsfield_image_references", "higgsfield_image_references_seedream"]
+)
+def test_shipped_reference_image_models_take_at_most_ten_references(key: str) -> None:
+    assert SHIPPED.get(key).limits.max_images == 10
+
+
+async def test_shipped_seedance_model_submits_its_documented_1080p_body(harness: Harness) -> None:
+    vendor = Vendor(*_clip_flow())
+    request = _clip(harness, 4.0, model_key="higgsfield_video_seedance")
+
+    await harness.video(vendor.transport(), FakeProbe(CLIP_1080P)).generate(request)
+
+    submit = vendor.requests[2]
+    endpoint = SHIPPED.get("higgsfield_video_seedance").model_id
+    assert submit.url == f"https://api.higgsfield.ai/{endpoint}"
+    assert json.loads(submit.content) == {
+        "prompt": CLIP_PROMPT,
+        "image_url": PUBLIC_URL,
+        "duration": 4,
+        "resolution": "1080p",
+        "bitrate_mode": "high",
+        "generate_audio": False,
+    }
+    assert harness.only_row().cost_usd == Decimal("2.6072")
+    assert video.estimate_cost(harness.config, request) == harness.only_row().spec
+
+
+@pytest.mark.parametrize(("seconds", "problem"), [(3.0, "shorter"), (30.5, "longer")])
+async def test_shipped_seedance_model_refuses_a_length_outside_4_to_30_s(
+    harness: Harness, seconds: float, problem: str
+) -> None:
+    vendor = Vendor()
+
+    with pytest.raises(UnusableInputError, match=problem):
+        await harness.video(vendor.transport()).generate(
+            _clip(harness, seconds, model_key="higgsfield_video_seedance")
+        )
+
+    assert vendor.requests == []
 
 
 @pytest.mark.parametrize(("seconds", "problem"), [(2.0, "shorter"), (30.5, "longer")])

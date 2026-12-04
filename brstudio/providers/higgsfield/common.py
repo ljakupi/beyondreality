@@ -85,6 +85,14 @@ def require_prompt(key: str, spec: ModelSpec, prompt: str) -> None:
         )
 
 
+def require_references(key: str, spec: ModelSpec, count: int) -> None:
+    """Refuse more reference images than the model's `max_images` (unset: not checked here; the
+    body format refuses references a model can't take at all)."""
+    limit = spec.limits.max_images
+    if limit is not None and count > limit:
+        raise UnusableInputError(f"{count} reference images; {key!r} takes at most {limit}")
+
+
 def require_clip_length(key: str, spec: ModelSpec, seconds: int) -> None:
     """Refuse a clip length outside the model's `min_clip_s`/`max_clip_s`."""
     low, high = spec.limits.min_clip_s, spec.limits.max_clip_s

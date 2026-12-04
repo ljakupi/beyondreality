@@ -30,6 +30,7 @@ from brstudio.providers.priced import Pricing, priced_providers
 from brstudio.providers.request_hash import request_hash
 from tests.providers.elevenlabs.samples import ALIGN_TEXT, VOICE_ID, align_wav
 from tests.providers.higgsfield.harness import PNG_1X1
+from tests.providers.higgsfield.harness import REGISTRY as HIGGSFIELD_TEST_MODELS
 
 PRODUCTION = 7
 ASK = (Message("user", "Write about Saturn's rings."),)
@@ -234,6 +235,70 @@ async def test_priced_provider_notes_what_the_real_adapter_would_refuse(world: W
     [refusal] = world.plan.refusals
     assert (refusal.capability, world.plan.calls) == (Capability.MUSIC, [])
     assert "elevenlabs_music" in refusal.problem
+
+
+async def test_priced_image_lists_a_reference_the_model_cannot_take(world: World) -> None:
+    referenced = ImageRequest(
+        "higgsfield_image", "Rings over a city.", 1920, 1080, references=(world.files.keyframe,)
+    )
+
+    await world.providers.image.generate(referenced)
+
+    [refusal] = world.plan.refusals
+    assert (refusal.capability, world.plan.calls) == (Capability.IMAGE, [])
+    assert "takes no reference images" in refusal.problem
+
+
+async def test_priced_image_plans_a_reference_image_still(world: World) -> None:
+    referenced = ImageRequest(
+        "higgsfield_image_references",
+        "Rings over the city in @image_1.",
+        1920,
+        1080,
+        references=(world.files.keyframe,),
+    )
+
+    await world.providers.image.generate(referenced)
+
+    [planned] = world.plan.calls
+    assert (planned.capability, planned.estimate_usd) == (Capability.IMAGE, Decimal("0.0630"))
+
+
+async def test_priced_video_plans_a_clip_with_an_end_frame(world: World) -> None:
+    to_end = VideoRequest(
+        "higgsfield_video_seedance",
+        "The dome opens.",
+        4.0,
+        keyframe=world.files.keyframe,
+        end_frame=world.files.keyframe,
+    )
+
+    await world.providers.video.generate(to_end)
+
+    [planned] = world.plan.calls
+    assert (planned.capability, planned.estimate_usd) == (Capability.VIDEO, Decimal("2.6072"))
+
+
+async def test_priced_video_lists_an_end_frame_the_model_cannot_take(tmp_path: Path) -> None:
+    # No shipped clip model refuses an end frame, so this prices against the Higgsfield tests'
+    # registry, whose `higgsfield_video` is Kling 3.0's `kling_sound` body.
+    keyframe = tmp_path / "keyframe.png"
+    keyframe.write_bytes(PNG_1X1)
+    plan, media = CallPlan(), MediaStub(keyframe)
+    providers = priced_providers(
+        Providers(FakeTextLLM(), FakeCritic(), media, media, media, media, media, media),
+        Pricing(plan, Estimators(HIGGSFIELD_TEST_MODELS), ResponseCache(tmp_path / "_cache")),
+    )
+
+    await providers.video.generate(
+        VideoRequest(
+            "higgsfield_video", "Slow push in.", 5.0, keyframe=keyframe, end_frame=keyframe
+        )
+    )
+
+    [refusal] = plan.refusals
+    assert (refusal.capability, plan.calls) == (Capability.VIDEO, [])
+    assert "takes no end frame" in refusal.problem
 
 
 async def test_priced_provider_still_answers_a_request_it_could_not_price(world: World) -> None:

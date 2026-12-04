@@ -5,15 +5,17 @@
 #     provider: higgsfield       # openai | anthropic | elevenlabs | higgsfield
 #     model_id: "<vendor id>"    # exactly what the vendor's API expects
 #     request_format: soul       # optional: the body the adapter builds, for a vendor whose models
-#                                #   each take their own (Higgsfield stills: soul | kling_image;
-#                                #   clips: kling_sound | kling_resolution; ADR 0027)
+#                                #   each take their own (Higgsfield stills: soul | kling_image |
+#                                #   reference_image; clips: kling_sound | kling_resolution |
+#                                #   seedance; ADR 0027, ADR 0031)
 #     billing: metered           # metered | subscription (a monthly plan; recorded as notional cost)
 #     prices:                    # USD per unit: input_mtok, cached_input_mtok, cache_write_mtok,
 #       video_second: 0.042      #   output_mtok, video_second, audio_second, image, kchar, request,
 #                                #   web_search_call
 #     limits:                    # optional: min_clip_s, max_clip_s, max_output_tokens, max_chars,
 #                                #   max_images, max_image_tokens, min_speed + max_speed
-#                                #   (a speech model without them ignores voice speed)
+#                                #   (a speech model without them ignores voice speed; for a
+#                                #   reference-image model, max_images caps the references)
 #       max_clip_s: 10
 #     priced_at: "2026-11-29"    # when the price was read (quoted)
 #     source: "https://…"        # the vendor's pricing page
@@ -169,6 +171,59 @@ models:
       max_clip_s: 30
     priced_at: "2026-12-01"
     source: "https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video"
+  # Reference images and end frames (#138, ADR 0031): entries beside the defaults, for named looks
+  # (#139) and the style test (#140). Nothing in the pipeline uses them yet. Bodies and prices from
+  # each model's API contract, read 2026-12-04 at dash.higgsfield.ai/models/<model id>/llms.txt.
+  # Nano Banana Pro and GPT Image aren't on the API (ADR 0027); Cinema Studio 4.0 has no
+  # start-frame field and tops out at 720p, below gate 8's 1080 lines.
+  #
+  # Stills guided by reference images: Kling Image 4.0 edit takes `prompt` (up to 50,000
+  # characters, naming the references @image_1, @image_2…), `image_urls` (1-10, JPG or PNG, at
+  # least 300 px a side), `resolution` (2k, 4k, 8k) and `aspect_ratio`. No seed. References cost
+  # nothing extra: $0.063 a still at 2k ($0.094 at 4k, $0.157 at 8k).
+  higgsfield_image_references:
+    provider: higgsfield
+    model_id: "kling-image/v4.0/edit"
+    request_format: reference_image
+    billing: metered
+    prices:
+      image: 0.063
+    limits:
+      max_chars: 50000
+      max_images: 10
+    priced_at: "2026-12-04"
+    source: "https://open.higgsfield.ai/models/kling-image/v4.0/edit"
+  # Seedream 5.0 Pro edit: the same body (`image_urls` 1-10, `resolution` 1k, 1.5k or 2k), no
+  # documented prompt limit. $0.108 a still at 2k ($0.054 at 1k and 1.5k); references are free.
+  higgsfield_image_references_seedream:
+    provider: higgsfield
+    model_id: "bytedance/seedream/v5.0/pro/edit"
+    request_format: reference_image
+    billing: metered
+    prices:
+      image: 0.108
+    limits:
+      max_images: 10
+    priced_at: "2026-12-04"
+    source: "https://open.higgsfield.ai/models/bytedance/seedream/v5.0/pro/edit"
+  # Clips from a start and an optional end frame: Seedance 2.5 image-to-video takes `image_url`,
+  # `end_image_url`, `prompt`, `duration` (4-30 s), `resolution` (480p, 720p, 1080p),
+  # `bitrate_mode` and `generate_audio` (on by default; sent off). No seed or aspect ratio: the clip
+  # takes the start frame's shape. $0.6518 a second at 1080p ($0.1177 at 480p, $0.2647 at 720p).
+  # The shipped Kling 4.0 entry above takes an end frame too, at its own price.
+  # https://docs.higgsfield.ai/docs/models/seedance-2-5/image-to-video.md (API docs)
+  higgsfield_video_seedance:
+    provider: higgsfield
+    model_id: "bytedance/seedance-2.5/image-to-video"
+    request_format: seedance
+    billing: metered
+    prices:
+      video_second: 0.6518
+    limits:
+      min_clip_s: 4
+      max_clip_s: 30
+    priced_at: "2026-12-04"
+    source: "https://open.higgsfield.ai/models/bytedance/seedance-2.5/image-to-video"
 
 # Account limits per provider, across all its models. `max_concurrent` caps the calls in flight at
 # once (the visuals stage fans shots out behind it); a provider without an entry runs one call at a
