@@ -6,6 +6,7 @@ last one renders the master, so every run here makes an MP4 of the short offline
 
 import asyncio
 import re
+import shutil
 from pathlib import Path
 
 import httpx
@@ -334,6 +335,135 @@ def test_br_run_refuses_another_length_for_an_existing_production(
 
     assert code == 1
     assert "is 1.5 minutes, not 3" in stderr
+
+
+# --- looks and --stop-after (#139) ---------------------------------------------------------
+
+FLAT = "test-flat"
+REFERENCE_IMAGE = REPO / "tests" / "fixtures" / "media" / "reference_640x360.png"
+
+
+@pytest.fixture
+def flat_look(tmp_path: Path) -> str:
+    """The shipped brand bible with a second look on the reference-image model."""
+    folder = tmp_path / "brand"
+    folder.mkdir()
+    (folder / "br_cinematic.cube").symlink_to(REPO / "brand" / "br_cinematic.cube")
+    (folder / "looks" / FLAT).mkdir(parents=True)
+    shutil.copy(REFERENCE_IMAGE, folder / "looks" / FLAT / "style.png")
+    data = yaml.safe_load((REPO / "brand" / "brand_bible.yaml").read_text())
+    data["looks"][FLAT] = {
+        "style": "Flat vector shapes, soft gradients and glows",
+        "lead_in": "Flat vector illustration, in the style of @image_1:",
+        "references": [f"looks/{FLAT}/style.png"],
+        "motion": "animated",
+        "image_model": "higgsfield_image_references",
+        "video_model": "higgsfield_video",
+    }
+    bible = folder / "brand_bible.yaml"
+    bible.write_text(yaml.safe_dump(data, sort_keys=False))
+    return str(bible)
+
+
+def test_br_run_refuses_an_unknown_look_listing_the_known_ones(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        ["run", RINGS, "--minutes", "1.5", "--offline", "--look", "neon", "--brand", BRAND],
+        env={"BR_LIBRARY_ROOT": str(tmp_path / "library")},
+    )
+
+    assert result.exit_code == 1
+    assert result.stderr.splitlines()[-2:] == [
+        f"br: {BRAND} has no look 'neon':",
+        "  - known looks: cinematic-realism",
+    ]
+    assert not (tmp_path / "library").exists()
+
+
+def test_br_run_refuses_an_unknown_stage_to_stop_after(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        ["run", RINGS, "--minutes", "1.5", "--offline", "--stop-after", "clips"],
+        env={"BR_LIBRARY_ROOT": str(tmp_path / "library")},
+    )
+
+    assert result.exit_code == 2
+    assert "no stage 'clips'" in result.stderr
+
+
+@pytest.mark.integration
+def test_br_run_stop_after_keyframes_writes_stills_and_requests_no_clips(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    args = ("run", RINGS, "--minutes", "1.5", "--offline", "--stop-after", "keyframes")
+
+    code, stdout, stderr = _run(fresh_database_migrated, library, *args)
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    keyframes = Keyframes.model_validate_json((folder / "images/keyframes.v1.json").read_bytes())
+    assert all(sha256_file(folder / s.keyframe.path) == s.keyframe.sha256 for s in keyframes.shots)
+    kinds = _query(fresh_database_migrated, "SELECT kind FROM artifacts ORDER BY id")
+    assert kinds == [("script",), ("storyboard",), ("keyframes",)]
+    assets = _query(fresh_database_migrated, "SELECT DISTINCT kind::text FROM assets")
+    assert assets == [("image",)]
+    assert list((folder / "video").iterdir()) == []
+    assert "Stopped after keyframes." in stdout
+
+
+@pytest.mark.integration
+def test_br_run_after_stopping_at_keyframes_makes_the_clips_from_the_saved_stills(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    args = ("run", RINGS, "--minutes", "1.5", "--offline")
+    _run(fresh_database_migrated, library, *args, "--stop-after", "keyframes")
+    stills = _query(fresh_database_migrated, "SELECT path FROM assets WHERE kind = 'image'")
+
+    code, stdout, stderr = _run(fresh_database_migrated, library, *args)
+
+    assert code == 0, stderr
+    assert "keyframes: images/keyframes.v1.json (reused)" in stdout
+    assert _query(fresh_database_migrated, "SELECT path FROM assets WHERE kind = 'image'") == stills
+    folder = library / FOLDER
+    keyframes = Keyframes.model_validate_json((folder / "images/keyframes.v1.json").read_bytes())
+    visuals = Visuals.model_validate_json((folder / "video/visuals.v1.json").read_bytes())
+    assert [v.keyframe for v in visuals.shots] == [k.keyframe for k in keyframes.shots]
+    assert (folder / "renders").is_dir()
+
+
+@pytest.mark.integration
+def test_br_run_records_the_look_and_a_rerun_keeps_it(
+    fresh_database_migrated: URL, tmp_path: Path, flat_look: str
+) -> None:
+    library = tmp_path / "library"
+    args = ("run", RINGS, "--minutes", "1.5", "--offline", "--stop-after", "keyframes")
+    _run(fresh_database_migrated, library, *args, "--look", FLAT, brand=flat_look)
+
+    code, _, stderr = _run(fresh_database_migrated, library, *args, brand=flat_look)
+
+    assert code == 0, stderr
+    assert _query(fresh_database_migrated, "SELECT look FROM productions") == [(FLAT,)]
+    folder = library / FOLDER
+    keyframes = Keyframes.model_validate_json((folder / "images/keyframes.v1.json").read_bytes())
+    assert keyframes.look == FLAT
+
+
+@pytest.mark.integration
+def test_br_run_refuses_another_look_for_an_existing_production(
+    fresh_database_migrated: URL, tmp_path: Path, flat_look: str
+) -> None:
+    library = tmp_path / "library"
+    args = ("run", RINGS, "--minutes", "1.5", "--offline", "--stop-after", "keyframes")
+    _run(fresh_database_migrated, library, *args, "--look", FLAT, brand=flat_look)
+
+    code, _, stderr = _run(
+        fresh_database_migrated, library, *args, "--look", "cinematic-realism", brand=flat_look
+    )
+
+    assert code == 1
+    assert "was made in the test-flat look, not cinematic-realism" in stderr
 
 
 @pytest.mark.integration

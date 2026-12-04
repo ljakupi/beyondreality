@@ -19,7 +19,7 @@ from brstudio.contracts.storyboard import Storyboard
 from brstudio.db.models import ArtifactRecord, Asset, Production, ProviderName
 from brstudio.errors import GatesConfigError, LibraryIntegrityError, StageGateError
 from brstudio.hashing import sha256_file
-from brstudio.orchestrator.run import PIPELINE, run_production
+from brstudio.orchestrator.run import PIPELINE, run_production, stages_through
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.base import GeneratedMedia, SpeechRequest
 from brstudio.providers.fakes import FakeProviders
@@ -114,6 +114,58 @@ async def test_run_production_twice_makes_no_provider_requests_the_second_time(
     assert [row[:2] for row in await _artifact_rows(sessions)] == [
         (stage.output.kind, 1) for stage in PIPELINE
     ]
+
+
+async def test_run_production_stopped_after_keyframes_saves_stills_and_requests_no_clips(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    fakes = new_fakes()
+
+    report = await run_production(make_setup(fakes), RINGS, stages_through("keyframes"))
+
+    assert [o.stage for o in report.outcomes] == ["script", "storyboard", "keyframes"]
+    assert (len(fakes.image.requests) > 0, fakes.video.requests, fakes.speech.requests) == (
+        True,
+        [],
+        [],
+    )
+    assert [row[0] for row in await _artifact_rows(sessions)] == [
+        "script",
+        "storyboard",
+        "keyframes",
+    ]
+
+
+async def test_run_production_after_keyframes_makes_the_clips_with_no_image_calls(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    await run_production(make_setup(new_fakes()), RINGS, stages_through("keyframes"))
+    rest = new_fakes()
+
+    report = await run_production(make_setup(rest), RINGS)
+
+    keyframes = next(o for o in report.outcomes if o.stage == "keyframes")
+    assert keyframes.reused
+    assert (rest.image.requests, len(rest.video.requests) > 0) == ([], True)
+
+
+def test_stages_through_stops_after_the_named_stage() -> None:
+    assert [stage.name for stage in stages_through("keyframes")] == [
+        "script",
+        "storyboard",
+        "keyframes",
+    ]
+
+
+def test_stages_through_runs_every_stage_without_a_name() -> None:
+    assert stages_through(None) == PIPELINE
+
+
+def test_stages_through_refuses_an_unknown_stage_naming_the_stages() -> None:
+    with pytest.raises(ValueError, match="no stage 'clips'; the stages are script, storyboard"):
+        stages_through("clips")
 
 
 async def test_run_production_refuses_a_saved_artifact_whose_file_changed(
