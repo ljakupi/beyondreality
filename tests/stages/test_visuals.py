@@ -1,6 +1,7 @@
 import asyncio
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -19,7 +20,7 @@ from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import visuals
 from brstudio.stages.base import Made, StageContext, Upstream
 from brstudio.stages.shot_prompts import clip_prompt
-from tests.stages.conftest import FLAT, RINGS, MakeContext
+from tests.stages.conftest import FLAT, FLAT_LOOK, RINGS, MakeContext
 
 NARRATION = load_sample(Narration)
 STYLE = "Kodak Portra 400 look, natural colour, fine grain"
@@ -375,6 +376,65 @@ async def test_visuals_retry_redoes_only_the_shot_that_failed_its_spec(
         retaken.clip.path,
         first.artifact.shots[2].clip.path,
     ]
+
+
+async def test_visuals_retry_takes_a_still_unlike_one_a_keyframes_retry_saved(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    board_and_narration = _setup(*THREE)
+    saved = board_and_narration.require(Keyframes)
+    retaken = tuple(entry.model_copy(update={"seed": 2}) for entry in saved.shots)
+    upstream = board_and_narration.adding(saved.model_copy(update={"shots": retaken}))
+    first = await _run(_context(make_context, upstream))
+    ctx = replace(
+        _context(
+            make_context,
+            upstream,
+            attempt=2,
+            feedback=("fps",),
+            previous=_with_spec(first.artifact, 1, fps=12.0),
+        ),
+        previous_media=first.media,
+    )
+
+    made = await _run(ctx)
+
+    assert [r.seed for r in fakes.image.requests] == [4]
+    assert made.artifact.shots[1].keyframe_seed == 4
+
+
+async def test_visuals_retry_asks_the_looks_image_model_and_references_for_a_new_still(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    upstream = _setup(*THREE)
+    first = await _run(_context(make_context, upstream, look=FLAT))
+    ctx = replace(
+        _context(
+            make_context,
+            upstream,
+            attempt=2,
+            feedback=("fps",),
+            previous=_with_spec(first.artifact, 1, fps=12.0),
+            look=FLAT,
+        ),
+        previous_media=first.media,
+    )
+
+    await _run(ctx)
+
+    (still,) = fakes.image.requests
+    assert (still.model_key, still.references) == (
+        "higgsfield_image_references",
+        (brand_dir / "looks" / FLAT / "style.png",),
+    )
+    assert still.prompt.startswith(FLAT_LOOK.lead_in)
+
+
+@pytest.mark.parametrize(("saved", "attempt", "seed"), [(None, 2, 2), (2, 2, 4), (0, 2, 2)])
+def test_retake_seed_never_repeats_the_saved_stills(
+    saved: int | None, attempt: int, seed: int
+) -> None:
+    assert visuals.retake_seed(saved, attempt) == seed
 
 
 async def test_visuals_retry_redoes_a_kept_shot_whose_files_it_wasnt_given(

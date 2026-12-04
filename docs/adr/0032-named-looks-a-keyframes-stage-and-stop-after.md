@@ -94,6 +94,9 @@ Options 2, 4 and 6.
   - A production finished before this change has no keyframes artifact. Rerunning it makes its stills again (the
     lead-in now comes from code, so the requests differ from the cached ones). The estimate shows that cost
     before anything is spent.
+  - A production started before this change whose v3 storyboard is saved but whose visuals aren't reuses that
+    storyboard ungated. Its prompts already open with the old lead-in, so its stills would carry the lead-in twice.
+    Run such a topic under a new `--slug`.
   - Realism's lead-in is now fixed ("… shot on ARRI Alexa 65:"). v3 let the model change the camera for each shot.
     v4 lets the model name a lens and vantage right after it.
 - Revisit when:

@@ -1028,7 +1028,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
     - If the new scenes still don't fit (the narration out of order), the same attempt rewrites the whole
       storyboard instead.
-- **Keyframes** (`stages/keyframes.py`, `stages/shot_prompts.py`), no prompt template, between the storyboard
+- **Keyframes** (`stages/keyframes.py`, `stages/stills.py`, `stages/shot_prompts.py`), no prompt template, between the storyboard
   and narration ([ADR 0032](adr/0032-named-looks-a-keyframes-stage-and-stop-after.md)):
   - one still per storyboard shot on the look's `image_model`, at 1920×1080, carrying the look's reference
     images (resolved against the brand folder, and refused before any call if one is missing)
@@ -1083,8 +1083,9 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     retry can make a longer clip: split it in the storyboard. `inputs()` refuses such a shot first (anything longer
     than the longest whole-second clip), before any call is paid for, so the gate's check is a backstop only.
     Score: `clips_within_spec`.
-  - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a new still with the
-    attempt number as its seed, on the look's image model (Higgsfield's video endpoints take no seed, so a new
+  - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a new still on the look's
+    image model, seeded with the saved still's seed plus the attempt number so it never asks for the saved still
+    again (`retake_seed`) (Higgsfield's video endpoints take no seed, so a new
     clip needs a new still; a seedless image model hashes it as the take, ADR 0027).
     A clip that came back shorter than its shot is asked for a second more, within the longest clip. The other
     shots keep their entries and files from `previous_media`, with no provider call.

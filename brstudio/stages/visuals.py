@@ -29,8 +29,8 @@ from brstudio.media.video import probe_clip
 from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoRequest
 from brstudio.stages.base import Made, NamedMedia, StageContext, StageSpec, Upstream, schema_gate
 from brstudio.stages.fanout import ProviderSemaphores, fan_out
-from brstudio.stages.keyframes import StillSpec, make_stills, named_still, still_request, still_spec
 from brstudio.stages.shot_prompts import clip_prompt
+from brstudio.stages.stills import StillSpec, make_stills, named_still, still_request, still_spec
 from brstudio.stages.visual_checks import (
     LENGTH_TOLERANCE_S,
     SpecLimits,
@@ -153,8 +153,8 @@ async def run(ctx: StageContext, inputs: VisualsInputs) -> Made[Visuals]:
     """Animate each shot's still; on a retry, only the shots with problems, from a new still."""
     previous = ctx.previous_as(Visuals) if ctx.attempt > 1 else None
     kept, todo = _split(ctx, inputs, previous)
-    seed = ctx.attempt if previous is not None else None
-    made = await _make(ctx, inputs, todo, seed) if todo else {}
+    retake = ctx.attempt if previous is not None else None
+    made = await _make(ctx, inputs, todo, retake) if todo else {}
     entries: list[ShotVisual] = []
     media: list[NamedMedia] = []
     for plan in inputs.plans:
@@ -162,7 +162,7 @@ async def run(ctx: StageContext, inputs: VisualsInputs) -> Made[Visuals]:
         entries.append(entry)
         media.extend(files)
     ctx.log.info(
-        "visuals.made", shots=len(entries), regenerated=[p.shot.id for p in todo], seed=seed
+        "visuals.made", shots=len(entries), regenerated=[p.shot.id for p in todo], retake=retake
     )
     return Made(Visuals(schema_version="1.0", shots=tuple(entries)), tuple(media))
 
@@ -218,10 +218,10 @@ class _Still:
 
 
 async def _make(
-    ctx: StageContext, inputs: VisualsInputs, plans: list[ShotPlan], seed: int | None
+    ctx: StageContext, inputs: VisualsInputs, plans: list[ShotPlan], retake: int | None
 ) -> dict[str, Made1]:
     """Each plan's still (saved, or a new take on a retry), then its clip; then each spec."""
-    stills = await _stills(ctx, inputs, plans, seed)
+    stills = await _stills(ctx, inputs, plans, retake)
     clips = {
         plan.shot.id: VideoRequest(
             model_key=inputs.video_model,
@@ -245,16 +245,17 @@ async def _make(
 
 
 async def _stills(
-    ctx: StageContext, inputs: VisualsInputs, plans: list[ShotPlan], seed: int | None
+    ctx: StageContext, inputs: VisualsInputs, plans: list[ShotPlan], retake: int | None
 ) -> dict[str, _Still]:
-    """The saved still for each plan; on a retry (a seed), a new take of it instead."""
-    if seed is None:
+    """The saved still for each plan; on a retry (`retake`, the attempt), a new take of it."""
+    if retake is None:
         return {
             p.shot.id: _Still(inputs.folder / p.keyframe.path, p.keyframe, p.keyframe_seed, None)
             for p in plans
         }
     spec = inputs.stills
-    requests = {p.shot.id: still_request(ctx, p.shot, spec, seed) for p in plans}
+    seeds = {p.shot.id: retake_seed(p.keyframe_seed, retake) for p in plans}
+    requests = {p.shot.id: still_request(ctx, p.shot, spec, seeds[p.shot.id]) for p in plans}
     made: Mapping[ImageRequest, GeneratedMedia] = await make_stills(
         ctx, requests, spec.look.image_model
     )
@@ -262,8 +263,14 @@ async def _stills(
     for shot_id, request in requests.items():
         named = named_still(shot_id, request, made[request])
         ref = FileRef(path=named.name, sha256=named.media.sha256)
-        stills[shot_id] = _Still(named.media.path, ref, seed, named)
+        stills[shot_id] = _Still(named.media.path, ref, seeds[shot_id], named)
     return stills
+
+
+def retake_seed(saved: int | None, attempt: int) -> int:
+    """A retake's seed, never the saved still's: a keyframes retry saves stills at its attempt
+    number, so the attempt alone could ask for the same still, and so the same cached clip."""
+    return (saved or 0) + attempt
 
 
 def _entry(
