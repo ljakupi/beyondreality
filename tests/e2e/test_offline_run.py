@@ -543,6 +543,26 @@ def test_br_run_dry_run_checks_the_estimate_against_the_budget_asked_for(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("no_network")
+def test_br_run_live_warns_against_the_budget_asked_for_and_declining_keeps_none(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
+) -> None:
+    code, stdout, stderr = _run(
+        fresh_database_migrated,
+        tmp_path / "library",
+        *("run", RINGS, "--minutes", "1.5", "--budget", "0.01"),
+        brand=chosen_voices,
+        answer="n\n",
+    )
+
+    assert code == 1
+    assert "(budget $0.0100, $0.0000 spent)" in stdout
+    assert "Warning: that's over the budget left" in stdout
+    assert "Nothing was spent." in stderr
+    assert _query(fresh_database_migrated, "SELECT count(*) FROM productions") == [(0,)]
+
+
+@pytest.mark.integration
 def test_br_run_changes_an_existing_productions_budget(
     fresh_database_migrated: URL, tmp_path: Path
 ) -> None:

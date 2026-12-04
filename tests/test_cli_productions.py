@@ -201,7 +201,7 @@ def test_cli_new_sets_the_budget_asked_for(fresh_database_migrated: URL, tmp_pat
     assert "budget $35.5000" in status.stdout
 
 
-@pytest.mark.parametrize("budget", ["-1", "lots", "nan", "inf"])
+@pytest.mark.parametrize("budget", ["-1", "lots", "nan", "inf", "1e8", "1e30"])
 def test_cli_new_refuses_a_budget_that_isnt_an_amount(tmp_path: Path, budget: str) -> None:
     result = runner.invoke(
         app,
@@ -211,3 +211,16 @@ def test_cli_new_refuses_a_budget_that_isnt_an_amount(tmp_path: Path, budget: st
 
     assert result.exit_code == 2
     assert "must be an amount in US dollars, 0 or more" in result.stderr
+
+
+@pytest.mark.integration
+def test_cli_new_stores_a_negative_zero_budget_as_zero(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    env = _env(fresh_database_migrated, tmp_path / "library")
+
+    runner.invoke(app, ["new", RINGS, "--minutes", "0.5", "--budget", "-0"], env=env)
+
+    assert _query(fresh_database_migrated, "SELECT budget_usd::text FROM productions") == [
+        ("0.0000",)
+    ]

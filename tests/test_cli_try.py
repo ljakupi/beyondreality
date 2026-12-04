@@ -131,6 +131,9 @@ def test_br_try_still_reads_the_prompt_from_a_file(
         pytest.param(("still", "--prompt", PROMPT, "--prompt-file", "p.txt"), id="both"),
         pytest.param(("still", "--prompt", "   "), id="blank"),
         pytest.param(("still", "--prompt", PROMPT, "--size", "1920"), id="bad-size"),
+        pytest.param((*CLIP, "--seconds", "nan"), id="nan-seconds"),
+        pytest.param((*CLIP, "--seconds", "inf"), id="inf-seconds"),
+        pytest.param((*CLIP, "--seconds", "0"), id="no-seconds"),
     ],
 )
 def test_br_try_refuses_a_bad_option(tmp_path: Path, args: tuple[str, ...]) -> None:

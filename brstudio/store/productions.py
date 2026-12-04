@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from brstudio.db.models import Idea, IdeaStatus, Pillar, Production
-from brstudio.db.productions import find_production
+from brstudio.db.productions import find_production, lock_production
 from brstudio.errors import LibraryError
 from brstudio.library import (
     check_slug,
@@ -139,14 +139,21 @@ async def find_or_create_production(
 
 async def set_budget(session: AsyncSession, production: Production, budget_usd: Decimal) -> None:
     """Change `production`'s budget (red line 5), and commit. A budget below what the ledger says
-    is already spent is refused, since every later call would be refused anyway."""
+    is already spent is refused, since every later call would be refused anyway. The production
+    is locked first, as a budget reservation locks it (ADR 0010), so no call can reserve between
+    reading the spend and writing the budget."""
+    locked = await lock_production(session, production.id)
+    if locked is None:
+        raise LibraryError(f"production {production.slug!r} no longer exists")
     spent = await CostLedger(session).spent(production.id)
     if budget_usd < spent:
-        raise LibraryError(
-            f"${spent:.4f} is already spent on {production.slug!r}, so its budget can't go below "
+        problem = (
+            f"${spent:.4f} is already spent on {locked.slug!r}, so its budget can't go below "
             f"that (asked for ${budget_usd:.4f})"
         )
-    production.budget_usd = budget_usd
+        await session.rollback()  # releases the lock
+        raise LibraryError(problem)
+    locked.budget_usd = production.budget_usd = budget_usd
     await session.commit()
     get_logger().info(
         "production.budget_set", production_id=production.id, budget_usd=str(budget_usd)

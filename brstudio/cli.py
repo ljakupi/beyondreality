@@ -320,6 +320,7 @@ def cost(
 
 
 CENTI_CENT = Decimal("0.0001")  # productions.budget_usd is NUMERIC(12, 4)
+MAX_BUDGET = Decimal(10) ** 8  # NUMERIC(12, 4) holds up to 99,999,999.9999
 BUDGET_HELP = "The production's budget in US dollars (default $20); no call may pass it."
 
 
@@ -331,14 +332,16 @@ def _budget(value: str | None) -> str | None:
         amount = Decimal(value)
     except InvalidOperation:
         amount = Decimal(-1)
-    if not amount.is_finite() or amount < 0:
-        raise typer.BadParameter(f"must be an amount in US dollars, 0 or more, got {value!r}")
+    if not amount.is_finite() or not 0 <= amount < MAX_BUDGET:
+        raise typer.BadParameter(
+            f"must be an amount in US dollars, 0 or more and under {MAX_BUDGET:,}, got {value!r}"
+        )
     return value
 
 
 def _budget_usd(value: str | None) -> Decimal | None:
-    """A `--budget` the callback checked, to the ledger's 4 decimal places."""
-    return None if value is None else Decimal(value).quantize(CENTI_CENT)
+    """A `--budget` the callback checked, to the ledger's 4 decimal places (-0 as 0)."""
+    return None if value is None else abs(Decimal(value)).quantize(CENTI_CENT)
 
 
 def _positive_minutes(value: float) -> float:
@@ -692,21 +695,29 @@ OFFLINE_HELP = "Use fake providers; never call a paid API."
 
 def _prompt_text(prompt: str | None, prompt_file: Path | None) -> str:
     """The prompt from --prompt or --prompt-file: exactly one of them, and not blank."""
-    if (prompt is None) == (prompt_file is None):
+    if prompt is not None and prompt_file is None:
+        text = prompt
+    elif prompt_file is not None and prompt is None:
+        text = _read_prompt_file(prompt_file)
+    else:
         raise typer.BadParameter("give exactly one of --prompt and --prompt-file")
-    text = prompt if prompt is not None else _read_prompt_file(prompt_file)
     if not text.strip():
         raise typer.BadParameter("the prompt is empty")
     return text.strip()
 
 
-def _read_prompt_file(path: Path | None) -> str:
-    if path is None:
-        raise typer.BadParameter("give --prompt or --prompt-file")
+def _read_prompt_file(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except OSError as error:
         raise typer.BadParameter(f"can't read {path}: {error.strerror}") from error
+
+
+def _positive_seconds(value: float) -> float:
+    """Typer callback: a clip's length is a finite number of seconds above 0."""
+    if not math.isfinite(value) or value <= 0:
+        raise typer.BadParameter(f"must be a number of seconds above 0, got {value}")
+    return value
 
 
 def _size(value: str) -> str:
@@ -837,7 +848,9 @@ def try_clip(  # noqa: PLR0913, PLR0917
             "--end-frame", dir_okay=False, help="The clip's last frame, on a model that takes one."
         ),
     ] = None,
-    seconds: Annotated[float, typer.Option(min=0.1, help="The clip's length.")] = 5.0,
+    seconds: Annotated[
+        float, typer.Option(callback=_positive_seconds, help="The clip's length in seconds.")
+    ] = 5.0,
     slug: Annotated[str, typer.Option(help=SLUG_HELP)] = DEFAULT_SLUG,
     budget: Annotated[
         str | None, typer.Option("--budget", callback=_budget, help=BUDGET_HELP)
