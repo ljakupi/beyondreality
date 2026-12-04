@@ -12,6 +12,7 @@ long an uploaded file's URL lasts (ADR 0031).
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from brstudio.config.secrets import Secret
 from brstudio.errors import UnusableInputError
@@ -24,6 +25,9 @@ from brstudio.providers.higgsfield.wire import (
     Body,
     image_content_type,
 )
+
+# The body fields that carry input files, by URL (bodies.py).
+INPUT_FIELDS: Final = frozenset({"image_url", "end_image_url", "image_urls"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,9 +77,15 @@ async def upload_inputs(
     return urls
 
 
-def with_urls(body: Body, urls: Mapping[str, str]) -> Body:
-    """`body` with each `input:<role>` it names replaced by that role's uploaded URL."""
-    return {key: _with_url(value, urls) for key, value in body.items()}
+def with_urls(body: Mapping[str, object], urls: Mapping[str, str]) -> Body:
+    """`body` with each input field's `input:<role>` replaced by that role's uploaded URL.
+
+    Only the documented input fields are touched, so a prompt that happens to read `input:…` is
+    sent as written. A placeholder without an uploaded file is refused rather than sent.
+    """
+    return {
+        key: _with_url(value, urls) if key in INPUT_FIELDS else value for key, value in body.items()
+    }
 
 
 def _with_url(value: object, urls: Mapping[str, str]) -> object:
@@ -83,6 +93,7 @@ def _with_url(value: object, urls: Mapping[str, str]) -> object:
         return [_with_url(item, urls) for item in value]
     if isinstance(value, str) and value.startswith(INPUT_PREFIX):
         role = value.removeprefix(INPUT_PREFIX)
-        if role in urls:
-            return urls[role]
+        if role not in urls:
+            raise UnusableInputError(f"the request names the {describe(role)} but carries none")
+        return urls[role]
     return value

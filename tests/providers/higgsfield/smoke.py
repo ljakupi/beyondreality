@@ -12,9 +12,10 @@ GENERATE_CASSETTE: Final = "still_and_clip.yaml"
 # The reference-image and end-frame smoke (#138).
 REFERENCE_QUOTES_CASSETTE: Final = "reference_estimates.yaml"
 REFERENCE_CASSETTE: Final = "reference_still_and_end_frame_clip.yaml"
-# A 320x320 deep-blue PNG, committed so a replay uploads exactly the recorded bytes (the
-# reference-image model wants at least 300 pixels a side).
-REFERENCE_IMAGE: Final = Path(__file__).parents[2] / "fixtures" / "media" / "reference_320.png"
+# A 640x360 deep-blue PNG, committed so a replay uploads exactly the recorded bytes. The
+# reference-image model wants at least 300 pixels a side, and as the clip's end frame it's 16:9
+# like the clip's first frame.
+REFERENCE_IMAGE: Final = Path(__file__).parents[2] / "fixtures" / "media" / "reference_640x360.png"
 REFERENCE_PROMPT: Final = (
     "A lone observatory on a mountain ridge at night, its sky the deep blue of @image_1, "
     "editorial illustration."

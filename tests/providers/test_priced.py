@@ -30,6 +30,7 @@ from brstudio.providers.priced import Pricing, priced_providers
 from brstudio.providers.request_hash import request_hash
 from tests.providers.elevenlabs.samples import ALIGN_TEXT, VOICE_ID, align_wav
 from tests.providers.higgsfield.harness import PNG_1X1
+from tests.providers.higgsfield.harness import REGISTRY as HIGGSFIELD_TEST_MODELS
 
 PRODUCTION = 7
 ASK = (Message("user", "Write about Saturn's rings."),)
@@ -276,6 +277,28 @@ async def test_priced_video_plans_a_clip_with_an_end_frame(world: World) -> None
 
     [planned] = world.plan.calls
     assert (planned.capability, planned.estimate_usd) == (Capability.VIDEO, Decimal("2.6072"))
+
+
+async def test_priced_video_lists_an_end_frame_the_model_cannot_take(tmp_path: Path) -> None:
+    # No shipped clip model refuses an end frame, so this prices against the Higgsfield tests'
+    # registry, whose `higgsfield_video` is Kling 3.0's `kling_sound` body.
+    keyframe = tmp_path / "keyframe.png"
+    keyframe.write_bytes(PNG_1X1)
+    plan, media = CallPlan(), MediaStub(keyframe)
+    providers = priced_providers(
+        Providers(FakeTextLLM(), FakeCritic(), media, media, media, media, media, media),
+        Pricing(plan, Estimators(HIGGSFIELD_TEST_MODELS), ResponseCache(tmp_path / "_cache")),
+    )
+
+    await providers.video.generate(
+        VideoRequest(
+            "higgsfield_video", "Slow push in.", 5.0, keyframe=keyframe, end_frame=keyframe
+        )
+    )
+
+    [refusal] = plan.refusals
+    assert (refusal.capability, plan.calls) == (Capability.VIDEO, [])
+    assert "takes no end frame" in refusal.problem
 
 
 async def test_priced_provider_still_answers_a_request_it_could_not_price(world: World) -> None:

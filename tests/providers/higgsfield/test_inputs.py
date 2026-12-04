@@ -7,10 +7,14 @@ from typing import Any
 import httpx
 import pytest
 
-from brstudio.errors import UnusableInputError
+from brstudio.errors import BudgetExceededError, UnusableInputError
 from brstudio.providers.base import ImageRequest, VideoRequest
+from brstudio.providers.calls import CallSpec
 from brstudio.providers.higgsfield import image, video
+from brstudio.providers.higgsfield.inputs import with_urls
 from brstudio.providers.probe import MediaInfo
+from brstudio.providers.request_hash import request_hash
+from tests.fakes.keyring import InMemoryKeyring
 from tests.providers.higgsfield.harness import (
     END_FRAME_ENDPOINT,
     IMAGE_BYTES,
@@ -80,6 +84,13 @@ def _clip_flow(*urls: str) -> tuple[httpx.Response, ...]:
     return *_uploads(*urls), accepted(), video_done(), file(VIDEO_BYTES)
 
 
+def _hash(call: CallSpec) -> str:
+    """The request hash the pipeline keys the call's cache entry and ledger row by."""
+    return request_hash(
+        provider=call.provider, model=call.model, params=call.params, inputs=call.inputs
+    )
+
+
 def _submitted(vendor: Vendor) -> dict[str, Any]:
     [submit] = [r for r in vendor.requests if r.url.path.startswith("/example/")]
     body: dict[str, Any] = json.loads(submit.content)
@@ -138,24 +149,30 @@ async def test_reference_image_same_files_are_a_cache_hit(harness: Harness) -> N
     ],
     ids=["changed-file", "added-file"],
 )
-async def test_reference_image_changed_references_are_a_new_request(
-    harness: Harness, other: Any
-) -> None:
+def test_reference_image_changed_references_are_a_new_request(harness: Harness, other: Any) -> None:
     first = image.estimate_cost(harness.config, _still((_png(harness, "style.png"),)))
 
     second = image.estimate_cost(harness.config, _still(other(harness)))
 
-    assert (first.params, first.inputs) != (second.params, second.inputs)
+    assert _hash(first) != _hash(second)
 
 
-async def test_reference_image_hashes_each_reference_by_role(harness: Harness) -> None:
+def test_reference_image_same_bytes_under_another_name_hash_the_same(harness: Harness) -> None:
+    first = image.estimate_cost(harness.config, _still((_png(harness, "style.png"),)))
+
+    second = image.estimate_cost(harness.config, _still((_png(harness, "copy.png"),)))
+
+    assert _hash(first) == _hash(second)
+
+
+def test_reference_image_hashes_each_reference_by_role(harness: Harness) -> None:
     style, subject = _png(harness, "style.png"), _png(harness, "subject.png", b"\x00")
 
     planned = image.estimate_cost(harness.config, _still((subject, style)))
     swapped = image.estimate_cost(harness.config, _still((style, subject)))
 
     assert set(planned.inputs) == {"reference_1", "reference_2"}
-    assert planned.inputs != swapped.inputs  # order is meaning: @image_1 is the first
+    assert _hash(planned) != _hash(swapped)  # order is meaning: @image_1 is the first
 
 
 async def test_reference_image_estimate_cost_is_the_call_it_reserves(harness: Harness) -> None:
@@ -251,15 +268,14 @@ async def test_end_frame_same_as_the_keyframe_is_uploaded_once(harness: Harness)
     assert body["image_url"] == body["end_image_url"] == FIRST_URL
 
 
-async def test_end_frame_changes_the_request_hash(harness: Harness) -> None:
+def test_end_frame_changes_the_request_hash(harness: Harness) -> None:
     without = video.estimate_cost(harness.config, _clip(harness, None))
     first = video.estimate_cost(harness.config, _clip(harness, _png(harness, "a.png", b"\x01")))
     second = video.estimate_cost(harness.config, _clip(harness, _png(harness, "b.png", b"\x02")))
     same = video.estimate_cost(harness.config, _clip(harness, _png(harness, "c.png", b"\x02")))
 
-    assert "end_frame" not in without.inputs
-    assert first.inputs != second.inputs
-    assert second == same
+    assert len({_hash(without), _hash(first), _hash(second)}) == 3
+    assert _hash(second) == _hash(same)
 
 
 async def test_end_frame_estimate_cost_is_the_call_it_reserves(harness: Harness) -> None:
@@ -292,3 +308,49 @@ async def test_end_frame_refused_when_unreadable(harness: Harness) -> None:
         )
 
     assert harness.ledger.rows == {}
+
+
+# --- nothing is uploaded before the budget is reserved ----------------------------------------
+
+
+async def test_reference_image_over_budget_uploads_nothing(
+    tmp_path: Path, fake_keyring: InMemoryKeyring
+) -> None:
+    harness = Harness(tmp_path, fake_keyring, budget="0.01")
+    vendor = Vendor()
+
+    with pytest.raises(BudgetExceededError):
+        await harness.image(vendor.transport()).generate(_still((_png(harness, "style.png"),)))
+
+    assert vendor.requests == []
+
+
+async def test_end_frame_clip_over_budget_uploads_nothing(
+    tmp_path: Path, fake_keyring: InMemoryKeyring
+) -> None:
+    harness = Harness(tmp_path, fake_keyring, budget="0.01")
+    vendor = Vendor()
+
+    with pytest.raises(BudgetExceededError):
+        await harness.video(vendor.transport()).generate(
+            _clip(harness, _png(harness, "end.png", b"\x02"))
+        )
+
+    assert vendor.requests == []
+
+
+# --- swapping placeholders for upload URLs ----------------------------------------------------
+
+
+def test_with_urls_leaves_a_prompt_that_reads_like_a_placeholder_alone() -> None:
+    body = {"prompt": "input:keyframe", "image_url": "input:keyframe"}
+
+    assert with_urls(body, {"keyframe": FIRST_URL}) == {
+        "prompt": "input:keyframe",
+        "image_url": FIRST_URL,
+    }
+
+
+def test_with_urls_refuses_a_placeholder_without_an_upload() -> None:
+    with pytest.raises(UnusableInputError, match="names the end frame but carries none"):
+        with_urls({"end_image_url": "input:end_frame"}, {"keyframe": FIRST_URL})

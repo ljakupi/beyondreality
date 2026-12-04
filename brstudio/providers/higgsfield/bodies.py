@@ -236,13 +236,13 @@ def video_body(
     return {**body, "resolution": CLIP_RESOLUTION, "dynamic_range": DYNAMIC_RANGE}
 
 
-def video_params(
+def video_request(
     fmt: VideoFormat, *, endpoint: str, prompt: str, duration_s: int, end_frame: bool = False
-) -> Body:
-    """What the request hash covers: the body with each input file named by its role.
+) -> tuple[Body, Body]:
+    """The body to submit, with each input file named by its role, and what the hash covers.
 
     Upload URLs differ on every upload, so the files' SHA-256s (the call's `inputs`) stand for
-    them instead; the adapter swaps in the URLs when it submits.
+    them in the hash; the adapter swaps in the URLs when it submits.
     """
     body = video_body(
         fmt,
@@ -251,4 +251,13 @@ def video_params(
         duration_s=duration_s,
         end_image_url=placeholder(END_FRAME_ROLE) if end_frame else None,
     )
-    return {"endpoint": endpoint, "body": body}
+    return body, {"endpoint": endpoint, "body": body}
+
+
+def video_params(
+    fmt: VideoFormat, *, endpoint: str, prompt: str, duration_s: int, end_frame: bool = False
+) -> Body:
+    """What the request hash covers for a clip (`video_request`'s second half)."""
+    return video_request(
+        fmt, endpoint=endpoint, prompt=prompt, duration_s=duration_s, end_frame=end_frame
+    )[1]

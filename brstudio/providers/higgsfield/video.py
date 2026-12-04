@@ -24,10 +24,7 @@ from brstudio.errors import UnusableInputError
 from brstudio.providers.base import GeneratedMedia, VideoRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.calls import CallOutcome, CallSpec
-from brstudio.providers.higgsfield.bodies import (
-    video_format,
-    video_params,
-)
+from brstudio.providers.higgsfield.bodies import video_format, video_request
 from brstudio.providers.higgsfield.client import (
     HiggsfieldClient,
     cached_media_path,
@@ -165,7 +162,7 @@ def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
     require_clip_length(request.model_key, spec, seconds)
     if request.keyframe is None:
         raise UnusableInputError("a Higgsfield clip animates a keyframe; the request has none")
-    params = video_params(
+    body, params = video_request(
         fmt,
         endpoint=spec.model_id,
         prompt=request.prompt,
@@ -183,7 +180,4 @@ def _plan(config: HiggsfieldConfig, request: VideoRequest) -> _Planned:
         production_id=request.production_id,
         inputs=input_hashes(frames),
     )
-    body = params["body"]
-    if not isinstance(body, dict):  # video_params always builds a dict; kept for the types
-        raise TypeError("video_params built no body")
     return _Planned(body, tuple(frames), call)

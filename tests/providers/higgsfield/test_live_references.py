@@ -6,9 +6,9 @@ It asks Higgsfield's free `/estimate` first: the reference-image stills (Kling I
 lower, it fails listing them, having spent nothing (ADR 0016). Seedance's first real clip comes in
 the style test (#140); a 4 s one at 1080p costs $2.61.
 
-Then it pays for one 1280x720 still guided by a reference image ($0.063) and a 3 s Kling 4.0 clip
-from that still to the reference image as its end frame ($0.56): $0.63, above the usual $0.50
-for the same reason as `test_live.py` (ADR 0027). Run it only on request:
+Then it pays for one 1280x720 still guided by a 640x360 reference image ($0.063) and a 3 s Kling
+4.0 clip from that still to the reference image, also 16:9, as its end frame ($0.56): $0.63,
+above the usual $0.50 for the same reason as `test_live.py` (ADR 0027). Run it only on request:
 
     uv run pytest -m live --budget-usd 0.7 tests/providers/higgsfield/test_live_references.py
 
