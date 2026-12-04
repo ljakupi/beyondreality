@@ -165,7 +165,7 @@ spells out the geometry comes back right.
   reflects.
 - **The usual mistakes in `negative_prompt`.** Name the mistakes image models make with this
   subject in the shot's `negative_prompt`. For rings seen along the ring: "a rainbow, a curved
-  band, a fan of streaks".
+  band, a spiral, a fan of streaks".
 - **Earth stays Earth.** In any view from space, Earth in daylight shows blue ocean, white cloud
   and recognisable continents; its night side shows a thin blue limb of atmosphere and city
   lights. Never a tan, banded or glassy globe that reads as Saturn or a marble.
@@ -175,19 +175,19 @@ spells out the geometry comes back right.
   material reads as ice and rock, never foam or plastic.
 - **The narrated phenomenon stays visible.** When the line is about something you can see (a
   shadow, a gap, an eclipse, a glow), keep it in the frame and word it as what the eye sees: "the
-  arch fades into darkness on either side of a dark gap where Earth's shadow falls".
+  band of rings fades into darkness on either side of a dark gap high in the sky".
 
 **Worked example: Earth's rings.** This shows how to work out the geometry, not a shot to reuse;
 do the same working for whatever your film shows.
 
-- The rings lie in the plane of the equator. From the ground the band touches the horizon due
-  east and due west and arcs across the sky toward the equator.
+- The rings lie in the plane of the equator. From the ground the band meets the horizon low in
+  the east and the west, a little toward the equator, and crosses the sky on the equator's side.
 - Looking east or west along the ring from near the equator, you see the rings almost edge-on: a
   slim, straight-edged wedge that starts as a fine point on the horizon, climbs in a straight
   line, nearly upright and tilted slightly toward the equator (by about the latitude), and widens
   steadily toward the top of the frame. Its two straight edges meet at that horizon point like
   railway tracks seen from between the rails. No curve, no fan.
-- Looking toward the equator you see the middle of the arch broadside: a vast band crossing the
+- Looking toward the equator you see the middle of the band broadside: a vast band crossing the
   whole frame, both ends out of frame. The farther from the equator, the lower and broader it
   sits.
 - Never a rainbow: never a small semicircle of even width with both feet in view. That is what a

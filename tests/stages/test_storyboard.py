@@ -535,7 +535,7 @@ PHYSICS = [
         id="level-and-reflections",
     ),
     pytest.param(
-        'For rings seen along the ring: "a rainbow, a curved band, a fan of streaks"',
+        'For rings seen along the ring: "a rainbow, a curved band, a spiral, a fan of streaks"',
         id="usual-mistakes-named",
     ),
     pytest.param(
@@ -543,7 +543,7 @@ PHYSICS = [
     ),
     pytest.param("like railway tracks seen from between the rails", id="rings-converge"),
     pytest.param(
-        "you see the middle of the arch broadside: a vast band crossing the whole frame, both "
+        "you see the middle of the band broadside: a vast band crossing the whole frame, both "
         "ends out of frame",
         id="rings-broadside",
     ),
@@ -572,7 +572,7 @@ PHYSICS = [
     pytest.param("falling things fall, orbits are steady and keep their direction", id="motion"),
     pytest.param("The narrated phenomenon stays visible.", id="phenomenon-visible"),
     pytest.param(
-        "the arch fades into darkness on either side of a dark gap where Earth's shadow falls",
+        "the band of rings fades into darkness on either side of a dark gap high in the sky",
         id="phenomenon-seen",
     ),
 ]
@@ -587,7 +587,7 @@ RESTRAINED_ONLY = [
     "Stillness is a direction too.",
     "This look is photographic",
     'Leave out "render", "CGI", "digital art", "4K" and "8K"',
-    "IMAX 65 mm footage from a spacecraft",
+    "IMAX 65 mm footage shot from orbit",
     "The spacecraft is only the vantage: leave it out of the frame unless the narration names one.",
 ]
 # The animated look's: action and performance, travel, secondary motion, characters (#139).
@@ -630,6 +630,31 @@ def test_storyboard_scenes_prompt_v5_carries_the_physics_rules(
     rules = [str(rule.values[0]) for rule in PHYSICS]
 
     assert [rule for rule in rules if rule not in text] == []
+
+
+@pytest.mark.parametrize(
+    ("example", "mistake"),
+    [
+        pytest.param(0, "a tail pointing at the horizon", id="comet-tail-away-from-the-sun"),
+        pytest.param(1, "shadows in two directions", id="one-light"),
+        pytest.param(2, "a banded or glassy planet", id="earth-stays-earth"),
+    ],
+)
+def test_storyboard_prompt_v5_examples_name_their_physics_mistakes(
+    make_context: MakeContext, example: int, mistake: str
+) -> None:
+    text = _storyboard_prompt(make_context)
+    negatives = re.findall(r"^negative_prompt: (.*)$", text, re.MULTILINE)
+
+    assert mistake in negatives[example]
+
+
+def test_storyboard_prompt_v5_keeps_explanations_out_of_its_quoted_wording(
+    make_context: MakeContext,
+) -> None:
+    text = _flat(_storyboard_prompt(make_context))
+
+    assert "where Earth's shadow falls" not in text
 
 
 @pytest.mark.parametrize("rule", RESTRAINED_ONLY)
