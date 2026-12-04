@@ -1,5 +1,6 @@
-"""What the Higgsfield live smoke test asks for, shared with the test that replays it."""
+"""What the Higgsfield live smoke tests ask for, shared with the tests that replay them."""
 
+from pathlib import Path
 from typing import Final
 
 from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoRequest
@@ -8,6 +9,17 @@ from brstudio.providers.higgsfield.video import HiggsfieldVideo
 
 QUOTES_CASSETTE: Final = "estimates.yaml"
 GENERATE_CASSETTE: Final = "still_and_clip.yaml"
+# The reference-image and end-frame smoke (#138).
+REFERENCE_QUOTES_CASSETTE: Final = "reference_estimates.yaml"
+REFERENCE_CASSETTE: Final = "reference_still_and_end_frame_clip.yaml"
+# A 320x320 deep-blue PNG, committed so a replay uploads exactly the recorded bytes (the
+# reference-image model wants at least 300 pixels a side).
+REFERENCE_IMAGE: Final = Path(__file__).parents[2] / "fixtures" / "media" / "reference_320.png"
+REFERENCE_PROMPT: Final = (
+    "A lone observatory on a mountain ridge at night, its sky the deep blue of @image_1, "
+    "editorial illustration."
+)
+END_FRAME_PROMPT: Final = "The dome turns slowly as the night sky deepens to the final blue."
 IMAGE_PROMPT: Final = (
     "A lone observatory on a mountain ridge under a starry sky, editorial photograph."
 )
@@ -27,6 +39,36 @@ async def still_and_clip(
     clip = await videos.generate(
         VideoRequest(
             "higgsfield_video", VIDEO_PROMPT, CLIP_SECONDS, still.path, None, production_id
+        )
+    )
+    return still, clip
+
+
+async def reference_still_and_end_frame_clip(
+    images: HiggsfieldImage, videos: HiggsfieldVideo, production_id: int
+) -> tuple[GeneratedMedia, GeneratedMedia]:
+    """A 1280x720 still guided by the reference image, then a short clip from it that ends on
+    the reference image (the shipped clip model takes an end frame)."""
+    still = await images.generate(
+        ImageRequest(
+            "higgsfield_image_references",
+            REFERENCE_PROMPT,
+            WIDTH,
+            HEIGHT,
+            None,
+            production_id,
+            references=(REFERENCE_IMAGE,),
+        )
+    )
+    clip = await videos.generate(
+        VideoRequest(
+            "higgsfield_video",
+            END_FRAME_PROMPT,
+            CLIP_SECONDS,
+            still.path,
+            None,
+            production_id,
+            end_frame=REFERENCE_IMAGE,
         )
     )
     return still, clip

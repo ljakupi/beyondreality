@@ -7,6 +7,8 @@ the models the recording was made with, which models.yaml may no longer name (`r
 
 from pathlib import Path
 
+import pytest
+
 from brstudio.config.models import load_models
 from brstudio.providers.higgsfield.common import HiggsfieldConfig
 from brstudio.providers.probe import MediaInfo
@@ -30,6 +32,30 @@ async def test_recorded_higgsfield_still_and_clip_replay_offline(
 
     with REPLAY.use_cassette(smoke.GENERATE_CASSETTE):
         still, clip = await smoke.still_and_clip(
+            harness.image(probe=FakeProbe(STILL)),
+            harness.video(probe=FakeProbe(CLIP)),
+            PRODUCTION,
+        )
+
+    smoke.check(still, clip)
+
+
+REFERENCE_RECORDING = CASSETTES / "higgsfield" / "live" / smoke.REFERENCE_CASSETTE
+
+
+@pytest.mark.skipif(
+    not REFERENCE_RECORDING.exists(),
+    reason="record it with: uv run pytest -m live --budget-usd 0.7 "
+    "tests/providers/higgsfield/test_live_references.py",
+)
+async def test_recorded_higgsfield_reference_still_and_end_frame_clip_replay_offline(
+    tmp_path: Path, fake_keyring: InMemoryKeyring
+) -> None:
+    harness = Harness(tmp_path, fake_keyring)
+    harness.config = HiggsfieldConfig(registry=load_models())
+
+    with REPLAY.use_cassette(smoke.REFERENCE_CASSETTE):
+        still, clip = await smoke.reference_still_and_end_frame_clip(
             harness.image(probe=FakeProbe(STILL)),
             harness.video(probe=FakeProbe(CLIP)),
             PRODUCTION,
