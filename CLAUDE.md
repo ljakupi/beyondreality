@@ -34,6 +34,7 @@ Toolchain: Python 3.12 managed by `uv`. Always use `uv run …`, never bare `pyt
 | Environment check | `uv run br doctor` (`--json` for scripts). Exits 1 only on a failure; a missing key is a warning. Ends with a free auth check per vendor (skipped offline). |
 | Start a production | `uv run br new "<topic>" --minutes N [--pillar science] [--slug x]` (rows + `library/NNNN-<slug>/`) |
 | Run the pipeline | `uv run br run "<topic>" --minutes N [--offline]` (finds or starts the production, runs each stage, prints the cost; a rerun reuses saved stages, ADR 0019). A live run prints the estimate and asks first (`--yes` skips the question, ADR 0025). |
+| Pick a look, review stills first | `uv run br run "<topic>" --minutes N --look <name> --stop-after keyframes` (looks are in the brand bible; the production keeps its look; rerun without `--stop-after` to make the clips from the saved stills at $0 for them, ADR 0032) |
 | Estimate a run | `uv run br run "<topic>" --minutes N --dry-run` (planned calls per provider and model, priced like the real adapters; fakes, no keys, nothing kept; exits 1 listing what a live run would stop at) |
 | Production status | `uv run br status <slug>` (folder, saved artifact versions, asset count) |
 | Spending per production | `uv run br cost <slug>` (reads the `provider_calls` ledger) |

@@ -197,7 +197,8 @@ and in this section together.
     - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
     - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
   - `storyboard.py`: `Storyboard` 2.0 (stage 6, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md))
-    holds the film's `style` (one look phrase, added to every keyframe prompt) and `scenes`, each made of `shots`.
+    holds the film's `style` (the look's style line, added to every keyframe prompt) and `scenes`, each made of
+    `shots`.
     - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt` (the keyframe), `negative_prompt`
       (what must not appear, or null; added to the keyframe and clip prompts), a `camera_move` (a `CameraMove`
       enum), `atmosphere`, `motion` (what moves in the clip and what stays still) and a `tier` (`ShotTier`: hero,
@@ -228,6 +229,9 @@ and in this section together.
       ([ADR 0023](adr/0023-narration-writes-alignment-files-handed-to-the-runner.md)). A 1.0 narration no
       longer loads, so its production needs a new slug.
     - `FileRef` lives in `contracts/base.py`, shared with the edit plan.
+  - `keyframes.py`: `Keyframes` 1.0 (stage 7a, [ADR 0032](adr/0032-named-looks-a-keyframes-stage-and-stop-after.md))
+    holds the `look` the stills were made in and one entry per storyboard shot, in screen order: its `keyframe`
+    (`FileRef`) and `seed`. Shot ids are unique. It's saved as `images/keyframes.v<N>.json`.
   - `visuals.py`: `Visuals` 1.0 (stage 8) holds one entry per fitted shot, in screen order: the `keyframe` and
     `clip` (`FileRef`s), the `keyframe_seed`, the clip length asked for (`requested_s`), and the clip's `spec`
     (`resolution`, `fps`, `duration_s`) as FFprobe read it. Shot ids are unique.
@@ -303,11 +307,20 @@ and in this section together.
 ## Brand bible
 
 `brand/brand_bible.yaml` holds the channel's identity in one file. Generators follow it and critics grade against it.
-Its contract is `BrandBible` 1.1 (`contracts/brand.py`, exported to `schemas/brand_bible.v1.json`). It covers:
+Its contract is `BrandBible` 2.0 (`contracts/brand.py`, exported to `schemas/brand_bible.v2.json`). It covers:
 
 - the narrator: a primary and a backup ElevenLabs voice, each with pinned settings
-- the look: the grading LUT, the palette, fonts and title styles, and the channel's colour grade (`look.style`),
-  which every keyframe prompt carries ([ADR 0030](adr/0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md))
+- the look: the grading LUT, the palette, fonts and title styles
+- the named `looks` a film can be made in, and the `default_look`
+  ([ADR 0032](adr/0032-named-looks-a-keyframes-stage-and-stop-after.md)). Each `FilmLook` has:
+  - `style`, the grade or style line added to every keyframe prompt;
+  - `lead_in`, the opening words of every keyframe prompt, added in code;
+  - `references`, images under `looks/<name>/` that guide every still, named `@image_1`… in the lead-in or style;
+  - `motion` (`restrained` or `animated`), which picks the storyboard's motion rules;
+  - `image_model` and `video_model`, keys in `models.yaml`.
+
+  The shipped look is `cinematic-realism`, ADR 0030's grade and cinema-still lead-in. A production keeps the look
+  it was started in (`productions.look`).
 - pacing: words per minute, the shot length range, and the hook windows (15 s, or 2 s for shorts)
 - loudness (−14 LUFS)
 - the pillar mix (40/35/25). How far it may drift is a gate-1 threshold, so it belongs in `config/gates.yaml`.
@@ -319,17 +332,22 @@ Cross-field rules catch mistakes a reader would miss:
 - Title styles may only use fonts and colours that are defined.
 - Every pillar must appear, and the shares must add up to 1.
 - No banned item may appear twice.
+- The default look is one of the looks. A look's references sit in its own folder and aren't repeated, and an
+  `@image_N` in its words never points past them.
 
 - `brstudio/brand/bible.py` loads it.
   - The YAML loader rejects duplicate keys. The parsed data then goes through JSON and `model_validate_json`, so the
     contract stays strict (ADR 0008) and YAML lists become arrays.
   - Values that JSON can't hold, such as unquoted dates or `.inf`, are rejected. `schema_version` must be quoted.
   - Paths (the LUT, and font files) are relative to the bible's folder. They can't be absolute or contain `..`.
-- `br brand check [PATH]` validates the file, then checks that every file it refers to exists. The default path is
-  `brand/brand_bible.yaml`, relative to the working directory.
+- `br brand check [PATH]` validates the file, then checks that every file it refers to exists (the looks'
+  references included). It also checks each look's models against `models.yaml`: each must be there and make the
+  right kind of media. Only a reference-image model (one with `max_images`) takes references: at least one, and
+  no more than its cap. The default path is `brand/brand_bible.yaml`, relative to the working directory.
   - It exits 1 with one `  - where: what` line per problem, and 2 if the bible file itself doesn't exist.
   - Placeholder voices (`placeholder-…`) are warnings, so it still exits 0. The voice has to be chosen and its
-    commercial terms checked before video #1.
+    commercial terms checked before video #1. A reference that neither the look's lead-in nor its style names is a
+    warning too.
 - `brand/br_cinematic.cube` is a 2×2×2 identity LUT standing in for the real grade. An integration test runs it
   through FFmpeg's `lut3d` filter.
 - `contracts.brand.Pillar` repeats `db.models.enums.Pillar`, because `contracts` can't import `db`. A test keeps them
@@ -937,9 +955,14 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 
   Sessions are short, so no transaction stays open across a provider call. Full retry budgets, fallbacks,
   escalation and `stage_runs` are M5 (#35–#37).
-- **`br run "<topic>" --minutes N [--pillar] [--slug] [--offline] [--dry-run] [--yes] [--brand]`**:
+- **`br run "<topic>" --minutes N [--pillar] [--slug] [--look] [--stop-after] [--offline] [--dry-run] [--yes] [--brand]`**:
   - finds the production by slug or starts it (`find_or_create_production`); an existing slug with another
-    topic, length or pillar is refused. Every stage's `gates.yaml` entry is checked before that.
+    topic, length, pillar or look is refused. Every stage's `gates.yaml` entry is checked before that.
+  - `--look <name>` picks a brand-bible look; an unknown one is refused with the known looks listed. A new
+    production records it (or the default look), and a rerun keeps it
+    ([ADR 0032](adr/0032-named-looks-a-keyframes-stage-and-stop-after.md)).
+  - `--stop-after <stage>` runs the pipeline up to and including that stage, the estimate too. `--stop-after
+    keyframes` saves the stills and pays for nothing after them; a rerun without it reuses them at $0.
   - **estimate first** (`orchestrator/dry_run.py`, [ADR 0025](adr/0025-br-run-estimates-on-priced-fakes-in-a-rolled-back-rehearsal.md)):
     unless `--offline`, it rehearses the run on the fakes wrapped by `providers/priced.py`, so every request is
     priced by the real adapter's pure `estimate_cost` (`providers/estimates.py`; $0 when the response cache
@@ -961,8 +984,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v3`), with the brand bible's shot
-    lengths kept inside the video model's clip limits
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v4`), with the brand bible's shot
+    lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
       lens, real light, daylight or twilight where the narration allows
@@ -979,24 +1002,43 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       ARRI Alexa 65 …"), and describes what the eye sees rather than the physics behind it
     - when the brand bible sets `look.style`, the prompt gives it as the fixed look and the stage writes it
       into `style` (`with_look`), so every video shares the channel's grade
+  - v4 (#139, [ADR 0032](adr/0032-named-looks-a-keyframes-stage-and-stop-after.md)) follows the production's look:
+    - the lead-in leaves the prompt: the model is shown it, and writes what follows (50 to 90 words); code adds it
+    - the look's style is always fixed, and written into `style` by `with_look`
+    - a `restrained` look keeps v2's motion rules; an `animated` one directs action and performance (subjects
+      act, things travel through the frame, secondary motion, characters and vehicles when the topic needs them)
+    - every look varies its scale cues (a person only where it serves the shot), and the medium follows the look's
+      lead-in and style rather than fixed photographic wording
   - **gate:** `find_problems` checks, deterministically:
     - every script line is shown by a shot, in the script's order, using only the script's line ids
-    - each shot fits `higgsfield_video`'s `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes every
-      shot a clip on that model, until the cost router (#45) routes tiers
+    - each shot fits the look's video model's `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes
+      every shot a clip on that model, until the cost router (#45) routes tiers
     - the shots add up to the script's estimated narration length within `duration_tolerance` (15%); the
       narration stage (#25) fits shots to the real audio later
-    - each keyframe `prompt` runs at most `max_prompt_words` (90) words; the style and the exclusions are added
-      later and don't count
+    - each keyframe `prompt` runs at most `max_prompt_words` (90) words; the look's lead-in, the style and the
+      exclusions are added later and don't count
+    - no `prompt` opens with the look's lead-in, which code adds in front of it
 
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
     order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v3`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v4`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
     - If the new scenes still don't fit (the narration out of order), the same attempt rewrites the whole
       storyboard instead.
+- **Keyframes** (`stages/keyframes.py`, `stages/shot_prompts.py`), no prompt template, between the storyboard
+  and narration ([ADR 0032](adr/0032-named-looks-a-keyframes-stage-and-stop-after.md)):
+  - one still per storyboard shot on the look's `image_model`, at 1920×1080, carrying the look's reference
+    images (resolved against the brand folder, and refused before any call if one is missing)
+  - the prompt: the look's lead-in, the shot's prompt, its atmosphere, the film's style and its "Must not
+    appear" list
+  - stills fan out behind the provider's semaphore, one request per distinct still; the media go to the runner
+    as `images/kf-<shot>-<sha8>.<png|jpg|webp>`
+  - **gate:** the schema, and a still for every storyboard shot in order (keyframe QC is #124). Score:
+    `shots_with_a_still`
+  - **retry** (L2, `max_attempts: 2`): every shot again, with the attempt number as its seed
 - **Narration v0** (`stages/narration.py`, `stages/retime.py`), no prompt:
   - speaks the hook and each chapter as one track, one after another, in the brand's primary voice
     (`elevenlabs_tts`, the voice's settings), then aligns it (`elevenlabs_align`)
@@ -1023,27 +1065,27 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     track is taken again with the attempt number as its `seed` (`SpeechRequest.seed`, sent to ElevenLabs only
     when set). Unchanged takes repeat their request, so the cache answers them.
 - **Visuals v0** (`stages/visuals.py`, `stages/visual_checks.py`, `stages/fanout.py`), no prompt template:
-  - every fitted shot (the narration's `shots`, joined to the storyboard's by id) is an image-to-video clip on
-    `higgsfield_video` until tiers arrive (M7)
-  - keyframes first (`higgsfield_image`, 1920×1080: the shot's prompt, its atmosphere, the film's style and its
-    "Must not appear" list), then clips from them (the shot's `motion`, its camera move and the same list; not
-    the scene again, which let the video model invent motion, #123). A clip is asked for the fitted length plus a 0.5 s crossfade handle
-    (ADR 0009), in whole seconds within the model's `min_clip_s`/`max_clip_s` (3–30 s)
+  - every fitted shot (the narration's `shots`, joined to the storyboard's and to its saved still by id) is an
+    image-to-video clip on the look's `video_model` until tiers arrive (M7)
+  - clips start from the stills the keyframes stage saved, so a first attempt makes no image call (the shot's
+    `motion`, its camera move and its "Must not appear" list; not the scene again, which let the video model
+    invent motion, #123). A clip is asked for the fitted length plus a 0.5 s crossfade handle (ADR 0009), in
+    whole seconds within the model's `min_clip_s`/`max_clip_s` (3–30 s on Kling 4.0)
   - **fan-out** ([ADR 0021](adr/0021-provider-concurrency-in-the-registry-and-fan-outs-send-each-request-once.md)): each phase runs in a `TaskGroup` behind the provider's semaphore (`models.yaml`
     `max_concurrent`, shared by image and video since both are Higgsfield). `fan_out` sends each distinct
     request once and hands every shot that asked for it the same result, so identical shots make one submit
     and pay once (the race #14 found in `CallPipeline.run_job`)
-  - `run` reads each clip's spec with FFprobe (`probe_clip`) into the artifact; the media goes to the runner in a
-    `Made`, as `images/kf-<shot>-<sha8>.<png|jpg|webp>` and `video/<shot>-<sha8>.mp4`
+  - `run` reads each clip's spec with FFprobe (`probe_clip`) into the artifact; the clips go to the runner in a
+    `Made`, as `video/<shot>-<sha8>.mp4` (with a retry's new still, `images/kf-<shot>-<sha8>.<ext>`)
   - **gate** (`find_problems`): every fitted shot has a clip, in order; each clip is 16:9 within
     `aspect_tolerance`, at least `min_height` (1080p, the master's and the clip model's) and `min_fps`–`max_fps` (23.9–60), and at
     least as long as its shot is on screen. A shot longer than the model's longest clip **escalates**, since no
     retry can make a longer clip: split it in the storyboard. `inputs()` refuses such a shot first (anything longer
     than the longest whole-second clip), before any call is paid for, so the gate's check is a backstop only.
     Score: `clips_within_spec`.
-  - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a keyframe with the
-    attempt number as its seed (Higgsfield's video endpoint takes no seed, so a new clip needs a new keyframe;
-    a seedless image model hashes it as the take, ADR 0027).
+  - **retry** (L2, `max_attempts: 2`): only the shots with problems are made again, from a new still with the
+    attempt number as its seed, on the look's image model (Higgsfield's video endpoints take no seed, so a new
+    clip needs a new still; a seedless image model hashes it as the take, ADR 0027).
     A clip that came back shorter than its shot is asked for a second more, within the longest clip. The other
     shots keep their entries and files from `previous_media`, with no provider call.
   - when every failure in a fan-out is a typed error (a budget pause, a provider failure, FFprobe missing), the
