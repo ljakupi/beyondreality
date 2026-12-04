@@ -756,9 +756,11 @@ request hash → cache lookup → reserve (budget check) → call with retries �
     (capped at $0.70; its shortest clip alone is $0.56) asks Higgsfield's free `/estimate` about every shape it
     checks, and fails listing each registry price that's too low
     ([ADR 0016](adr/0016-higgsfield-starting-rates-checked-against-estimate.md)).
-    - `/estimate` answered `{"usd": …}` for Soul, but described Kling 3.0's per-second rates in words
-      (`"type": "description"`), so the test reads the 720p sound-off rate from that text. The wording for
-      Kling 4.0 hasn't been seen yet.
+    - `/estimate` answers `{"usd": …}` for stills (Soul, Kling Image, the edit models), but describes clip
+      rates in words (`"type": "description"`). Kling 4.0 and Seedance 2.5 (seen 2026-12-04) list a rate per
+      resolution ("1080p: $0.1879"), and the test reads the body's own resolution, SDR only. Kling 3.0 gave a
+      720p sound-off rate, read the same way for a body without a resolution
+      (`tests/providers/higgsfield/quotes.py`).
     - The earlier models were $0.006 a still and $0.0714 a second (720p, sound off), corrected from the published
       starting rates by the first runs.
     - The offline replays of the live recordings run on the models they were recorded with (Soul V2 and
