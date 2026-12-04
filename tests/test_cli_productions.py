@@ -188,3 +188,26 @@ def test_cli_status_unknown_slug_exits_1(migrated_database: URL, tmp_path: Path,
 
     assert result.exit_code == 1
     assert "No production with slug" in result.stderr
+
+
+@pytest.mark.integration
+def test_cli_new_sets_the_budget_asked_for(fresh_database_migrated: URL, tmp_path: Path) -> None:
+    env = _env(fresh_database_migrated, tmp_path / "library")
+
+    result = runner.invoke(app, ["new", RINGS, "--minutes", "0.5", "--budget", "35.5"], env=env)
+    status = runner.invoke(app, ["status", "what-if-earth-had-rings"], env=env)
+
+    assert result.exit_code == 0, result.stderr
+    assert "budget $35.5000" in status.stdout
+
+
+@pytest.mark.parametrize("budget", ["-1", "lots", "nan", "inf"])
+def test_cli_new_refuses_a_budget_that_isnt_an_amount(tmp_path: Path, budget: str) -> None:
+    result = runner.invoke(
+        app,
+        ["new", RINGS, "--minutes", "0.5", "--budget", budget],
+        env={"BR_LIBRARY_ROOT": str(tmp_path / "library")},
+    )
+
+    assert result.exit_code == 2
+    assert "must be an amount in US dollars, 0 or more" in result.stderr

@@ -5,7 +5,7 @@ import json
 import math
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from decimal import ROUND_UP, Decimal
+from decimal import ROUND_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated
 
@@ -303,6 +303,28 @@ def cost(
         typer.echo(line)
 
 
+CENTI_CENT = Decimal("0.0001")  # productions.budget_usd is NUMERIC(12, 4)
+BUDGET_HELP = "The production's budget in US dollars (default $20); no call may pass it."
+
+
+def _budget(value: str | None) -> str | None:
+    """Typer callback: a budget is a finite amount in US dollars, 0 or more."""
+    if value is None:
+        return None
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        amount = Decimal(-1)
+    if not amount.is_finite() or amount < 0:
+        raise typer.BadParameter(f"must be an amount in US dollars, 0 or more, got {value!r}")
+    return value
+
+
+def _budget_usd(value: str | None) -> Decimal | None:
+    """A `--budget` the callback checked, to the ledger's 4 decimal places."""
+    return None if value is None else Decimal(value).quantize(CENTI_CENT)
+
+
 def _positive_minutes(value: float) -> float:
     """Typer callback: a target length must be a finite number of minutes above 0."""
     if not math.isfinite(value) or value <= 0:
@@ -311,7 +333,8 @@ def _positive_minutes(value: float) -> float:
 
 
 @app.command("new")
-def new(
+# Each parameter is a command-line option.
+def new(  # noqa: PLR0913, PLR0917
     ctx: typer.Context,
     topic: Annotated[
         str,
@@ -325,10 +348,13 @@ def new(
     slug: Annotated[
         str | None, typer.Option(help="The slug; made from the topic when left out.")
     ] = None,
+    budget: Annotated[
+        str | None, typer.Option("--budget", callback=_budget, help=BUDGET_HELP)
+    ] = None,
 ) -> None:
     """Start a production: its idea and production rows, and library/NNNN-<slug>/."""
     settings = _settings(ctx)
-    request = NewProduction(topic, minutes, pillar, slug)
+    request = NewProduction(topic, minutes, pillar, slug, budget_usd=_budget_usd(budget))
     try:
         production = _with_database(
             str(settings.database_url),
@@ -577,6 +603,14 @@ def run(  # noqa: PLR0913, PLR0917
             "look without it; an existing one keeps its own.",
         ),
     ] = None,
+    budget: Annotated[
+        str | None,
+        typer.Option(
+            "--budget",
+            callback=_budget,
+            help=f"{BUDGET_HELP} Changes an existing production's, never below its spend.",
+        ),
+    ] = None,
     stop_after: Annotated[
         str | None,
         typer.Option(
@@ -599,7 +633,7 @@ def run(  # noqa: PLR0913, PLR0917
     if look is not None and look not in bible.looks:
         known = ", ".join(sorted(bible.looks))
         raise _problems_found(f"{brand} has no look {look!r}", [f"known looks: {known}"])
-    new = NewProduction(topic, minutes, pillar, slug, look)
+    new = NewProduction(topic, minutes, pillar, slug, look, _budget_usd(budget))
     url = str(settings.database_url)
     try:
         config = PipelineConfig(

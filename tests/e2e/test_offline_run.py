@@ -523,6 +523,43 @@ def test_br_run_dry_run_prints_planned_calls_and_an_estimate_without_network(
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("no_network")
+@pytest.mark.parametrize(
+    ("budget", "warned"), [pytest.param("0.01", True, id="too-small"), ("100", False)]
+)
+def test_br_run_dry_run_checks_the_estimate_against_the_budget_asked_for(
+    fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str, budget: str, warned: bool
+) -> None:
+    code, stdout, stderr = _run(
+        fresh_database_migrated,
+        tmp_path / "library",
+        *("run", RINGS, "--minutes", "1.5", "--dry-run", "--budget", budget),
+        brand=chosen_voices,
+    )
+
+    assert code == 0, stderr
+    assert f"(budget ${float(budget):.4f}, $0.0000 spent)" in stdout
+    assert ("Warning: that's over the budget left" in stdout) is warned
+
+
+@pytest.mark.integration
+def test_br_run_changes_an_existing_productions_budget(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    args = ("run", RINGS, "--minutes", "1.5", "--offline", "--stop-after", "script")
+    _run(fresh_database_migrated, library, *args)
+
+    code, stdout, stderr = _run(fresh_database_migrated, library, *args, "--budget", "45")
+
+    assert code == 0, stderr
+    assert "of $45.0000 spent" in stdout
+    assert _query(fresh_database_migrated, "SELECT budget_usd::text FROM productions") == [
+        ("45.0000",)
+    ]
+
+
+@pytest.mark.integration
 def test_br_run_dry_run_keeps_no_production_and_spends_nothing(
     fresh_database_migrated: URL, tmp_path: Path, chosen_voices: str
 ) -> None:

@@ -4,6 +4,7 @@ import re
 import shutil
 import unicodedata
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -20,6 +21,7 @@ from brstudio.library import (
     numbered_folder_name,
 )
 from brstudio.logging import get_logger
+from brstudio.providers.ledger import CostLedger
 
 MAX_SLUG = 120  # productions.slug is VARCHAR(120)
 _NOT_ALNUM = re.compile(r"[^a-z0-9]+")
@@ -48,13 +50,15 @@ def production_folder(library_root: Path, production: Production) -> Path:
 class NewProduction:
     """What `br new` or `br run` asks for. `slug` defaults to one made from the title. `look` is
     the brand-bible look asked for (`--look`); None leaves an existing production's look as it is
-    and gives a new one the bible's default."""
+    and gives a new one the bible's default. `budget_usd` (`--budget`) sets a new production's
+    budget, or changes an existing one's."""
 
     title: str
     target_minutes: float
     pillar: Pillar = Pillar.SCIENCE
     slug: str | None = None
     look: str | None = None
+    budget_usd: Decimal | None = None  # None keeps the column default ($20) or the current budget
 
 
 def production_slug(new: NewProduction) -> str:
@@ -88,6 +92,8 @@ async def create_production(
             folder_number=folder_number(folder),
             look=new.look,
         )
+        if new.budget_usd is not None:
+            production.budget_usd = new.budget_usd
         session.add(production)
         await session.commit()
     except BaseException as error:
@@ -126,7 +132,25 @@ async def find_or_create_production(
     if existing.look is None:
         existing.look = new.look or default_look
         await session.commit()
+    if new.budget_usd is not None and new.budget_usd != existing.budget_usd:
+        await set_budget(session, existing, new.budget_usd)
     return existing, False
+
+
+async def set_budget(session: AsyncSession, production: Production, budget_usd: Decimal) -> None:
+    """Change `production`'s budget (red line 5), and commit. A budget below what the ledger says
+    is already spent is refused, since every later call would be refused anyway."""
+    spent = await CostLedger(session).spent(production.id)
+    if budget_usd < spent:
+        raise LibraryError(
+            f"${spent:.4f} is already spent on {production.slug!r}, so its budget can't go below "
+            f"that (asked for ${budget_usd:.4f})"
+        )
+    production.budget_usd = budget_usd
+    await session.commit()
+    get_logger().info(
+        "production.budget_set", production_id=production.id, budget_usd=str(budget_usd)
+    )
 
 
 def _check_same_request(existing: Production, new: NewProduction) -> None:
