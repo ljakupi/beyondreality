@@ -460,11 +460,11 @@ LOOKS = [pytest.param(None, id="restrained"), pytest.param(FLAT, id="animated")]
 @pytest.mark.parametrize(
     ("look", "fixture"),
     [
-        pytest.param(None, "storyboard.v4.rings.txt", id="restrained"),
-        pytest.param(FLAT, "storyboard.v4.animated.rings.txt", id="animated"),
+        pytest.param(None, "storyboard.v5.rings.txt", id="restrained"),
+        pytest.param(FLAT, "storyboard.v5.animated.rings.txt", id="animated"),
     ],
 )
-def test_storyboard_prompt_v4_renders_as_its_fixture(
+def test_storyboard_prompt_v5_renders_as_its_fixture(
     make_context: MakeContext, look: str | None, fixture: str
 ) -> None:
     text = _storyboard_prompt(make_context, look)
@@ -472,14 +472,14 @@ def test_storyboard_prompt_v4_renders_as_its_fixture(
     assert text == (FIXTURES / fixture).read_text(encoding="utf-8")
 
 
-def test_storyboard_scenes_prompt_v4_renders_as_its_fixture(make_context: MakeContext) -> None:
+def test_storyboard_scenes_prompt_v5_renders_as_its_fixture(make_context: MakeContext) -> None:
     text = _scenes_prompt(make_context)
 
-    assert text == (FIXTURES / "scenes.v4.rings.txt").read_text(encoding="utf-8")
+    assert text == (FIXTURES / "scenes.v5.rings.txt").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_scenes_prompt_v4_carries_the_same_shot_rules(
+def test_storyboard_scenes_prompt_v5_carries_the_same_shot_rules(
     make_context: MakeContext, look: str | None
 ) -> None:
     whole, scenes = _storyboard_prompt(make_context, look), _scenes_prompt(make_context, look)
@@ -512,6 +512,90 @@ EVERY_LOOK = [
     pytest.param("describe it with the same words every time", id="one-design"),
     pytest.param("one slow, gentle move", id="gentle-camera"),
 ]
+# Physics and geometry for every element, in every look: the user's standing rule (#141),
+# with the rings worked out as the example and realism's space-shot fixes from #136's film.
+PHYSICS = [
+    pytest.param("Physics and geometry matter for every element in the frame.", id="rule"),
+    pytest.param("The style may be painted or flat; the physics may not be wrong.", id="any-style"),
+    pytest.param(
+        "work out how each impossible or unfamiliar subject would really look from that exact "
+        "camera position and time of day",
+        id="work-out-the-view",
+    ),
+    pytest.param("things recede toward a vanishing point; nearer is larger", id="perspective"),
+    pytest.param("distant land turns paler and bluer by day", id="haze"),
+    pytest.param(
+        "Each shot has one light source, or one main one, and every shadow, highlight and rim "
+        "light agrees with it.",
+        id="one-light",
+    ),
+    pytest.param("the subject's size follows from its real distance", id="scale"),
+    pytest.param(
+        "The horizon is level, and a reflection sits straight below what it reflects.",
+        id="level-and-reflections",
+    ),
+    pytest.param(
+        'For rings seen along the ring: "a rainbow, a curved band, a spiral, a fan of streaks"',
+        id="usual-mistakes-named",
+    ),
+    pytest.param(
+        "a slim, straight-edged wedge that starts as a fine point on the horizon", id="rings-along"
+    ),
+    pytest.param("like railway tracks seen from between the rails", id="rings-converge"),
+    pytest.param(
+        "you see the middle of the band broadside: a vast band crossing the whole frame, both "
+        "ends out of frame",
+        id="rings-broadside",
+    ),
+    pytest.param(
+        "Never a rainbow: never a small semicircle of even width with both feet in view.",
+        id="never-a-rainbow",
+    ),
+    pytest.param(
+        "Never at the equinox: the rings are edge-on to the Sun then and go dark.", id="equinox"
+    ),
+    pytest.param(
+        "a fan of streaks leaning the wrong way, a band curling into a spiral, and a rainbow",
+        id="test-failures",
+    ),
+    pytest.param(
+        "Never a tan, banded or glassy globe that reads as Saturn or a marble.", id="earth-is-earth"
+    ),
+    pytest.param("Rings pass in front of or behind the globe, never through it.", id="not-through"),
+    pytest.param(
+        "the planet's shadow falls across the rings on the side away from the Sun",
+        id="planet-shadow",
+    ),
+    pytest.param(
+        'name "the camera", never a vehicle, unless the narration names one', id="camera-viewpoint"
+    ),
+    pytest.param("falling things fall, orbits are steady and keep their direction", id="motion"),
+    pytest.param("The narrated phenomenon stays visible.", id="phenomenon-visible"),
+    pytest.param(
+        "make it part of the hero subject so it comes first in the prompt", id="phenomenon-first"
+    ),
+    pytest.param(
+        "from the ground, never name Saturn, because the image model then draws Saturn's whole "
+        "ellipse floating in the sky",
+        id="anchor-material-not-shape",
+    ),
+    pytest.param(
+        "the planet's face never shows through the near band", id="rings-opaque-over-the-globe"
+    ),
+    pytest.param(
+        "separate chunks of ice and rock floating in a thin layer, each lit on one side, with "
+        "black space between them: no ground, no surface, no shadows cast on a floor",
+        id="particles-float",
+    ),
+    pytest.param(
+        'Every ground shot of the rings names "a closed loop, a halo" in its',
+        id="never-a-closed-loop",
+    ),
+    pytest.param(
+        "the band of rings fades into darkness on either side of a dark gap high in the sky",
+        id="phenomenon-seen",
+    ),
+]
 # The restrained look's motion and medium rules: #123's realism, which keeps photoreal clips
 # from glitching.
 RESTRAINED_ONLY = [
@@ -523,7 +607,8 @@ RESTRAINED_ONLY = [
     "Stillness is a direction too.",
     "This look is photographic",
     'Leave out "render", "CGI", "digital art", "4K" and "8K"',
-    "IMAX 65 mm footage from a spacecraft",
+    "IMAX 65 mm footage shot from orbit",
+    "The spacecraft is only the vantage: leave it out of the frame unless the narration names one.",
 ]
 # The animated look's: action and performance, travel, secondary motion, characters (#139).
 ANIMATED_ONLY = [
@@ -542,14 +627,58 @@ ANIMATED_ONLY = [
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", EVERY_LOOK)
-def test_storyboard_prompt_v4_teaches_every_look_the_shot_rule(
+def test_storyboard_prompt_v5_teaches_every_look_the_shot_rule(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
 
 
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("rule", PHYSICS)
+def test_storyboard_prompt_v5_teaches_every_look_physics_and_geometry(
+    make_context: MakeContext, look: str | None, rule: str
+) -> None:
+    assert rule in _flat(_storyboard_prompt(make_context, look))
+
+
+@pytest.mark.parametrize("look", LOOKS)
+def test_storyboard_scenes_prompt_v5_carries_the_physics_rules(
+    make_context: MakeContext, look: str | None
+) -> None:
+    text = _flat(_scenes_prompt(make_context, look))
+
+    rules = [str(rule.values[0]) for rule in PHYSICS]
+
+    assert [rule for rule in rules if rule not in text] == []
+
+
+@pytest.mark.parametrize(
+    ("example", "mistake"),
+    [
+        pytest.param(0, "a tail pointing at the horizon", id="comet-tail-away-from-the-sun"),
+        pytest.param(1, "shadows in two directions", id="one-light"),
+        pytest.param(2, "a banded or glassy planet", id="earth-stays-earth"),
+    ],
+)
+def test_storyboard_prompt_v5_examples_name_their_physics_mistakes(
+    make_context: MakeContext, example: int, mistake: str
+) -> None:
+    text = _storyboard_prompt(make_context)
+    negatives = re.findall(r"^negative_prompt: (.*)$", text, re.MULTILINE)
+
+    assert mistake in negatives[example]
+
+
+def test_storyboard_prompt_v5_keeps_explanations_out_of_its_quoted_wording(
+    make_context: MakeContext,
+) -> None:
+    text = _flat(_storyboard_prompt(make_context))
+
+    assert "where Earth's shadow falls" not in text
+
+
 @pytest.mark.parametrize("rule", RESTRAINED_ONLY)
-def test_storyboard_prompt_v4_keeps_todays_restraint_for_a_restrained_look(
+def test_storyboard_prompt_v5_keeps_todays_restraint_for_a_restrained_look(
     make_context: MakeContext, rule: str
 ) -> None:
     restrained, animated = (_flat(_storyboard_prompt(make_context, look)) for look in (None, FLAT))
@@ -558,7 +687,7 @@ def test_storyboard_prompt_v4_keeps_todays_restraint_for_a_restrained_look(
 
 
 @pytest.mark.parametrize("rule", ANIMATED_ONLY)
-def test_storyboard_prompt_v4_directs_action_for_an_animated_look(
+def test_storyboard_prompt_v5_directs_action_for_an_animated_look(
     make_context: MakeContext, rule: str
 ) -> None:
     restrained, animated = (_flat(_storyboard_prompt(make_context, look)) for look in (None, FLAT))
@@ -567,7 +696,7 @@ def test_storyboard_prompt_v4_directs_action_for_an_animated_look(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v4_shows_the_looks_lead_in_as_written_by_code(
+def test_storyboard_prompt_v5_shows_the_looks_lead_in_as_written_by_code(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -581,7 +710,7 @@ def test_storyboard_prompt_v4_shows_the_looks_lead_in_as_written_by_code(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v4_gives_the_looks_style_as_fixed(
+def test_storyboard_prompt_v5_gives_the_looks_style_as_fixed(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -592,20 +721,20 @@ def test_storyboard_prompt_v4_gives_the_looks_style_as_fixed(
     assert "Write `style` once, for the whole storyboard" not in text
 
 
-def test_storyboard_scenes_prompt_v4_keeps_the_films_style(make_context: MakeContext) -> None:
+def test_storyboard_scenes_prompt_v5_keeps_the_films_style(make_context: MakeContext) -> None:
     text = _flat(_scenes_prompt(make_context))
 
     assert "Return the storyboard's `style` exactly as it is above" in text
 
 
-def test_storyboard_prompt_v4_examples_keep_the_word_limit(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v5_examples_keep_the_word_limit(make_context: MakeContext) -> None:
     prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
 
     assert [50 <= len(p.split()) <= 90 for p in prompts] == [True, True, True]
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v4_examples_leave_out_the_lead_in(
+def test_storyboard_prompt_v5_examples_leave_out_the_lead_in(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -617,7 +746,7 @@ def test_storyboard_prompt_v4_examples_leave_out_the_lead_in(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v4_examples_leave_style_and_exclusions_out_of_prompt(
+def test_storyboard_prompt_v5_examples_leave_style_and_exclusions_out_of_prompt(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -638,7 +767,7 @@ def test_storyboard_prompt_v4_examples_leave_style_and_exclusions_out_of_prompt(
     assert leaks == []
 
 
-def test_storyboard_prompt_v4_examples_avoid_generated_look_words(
+def test_storyboard_prompt_v5_examples_avoid_generated_look_words(
     make_context: MakeContext,
 ) -> None:
     prompts = " ".join(_example_fields(_storyboard_prompt(make_context), "prompt")).lower()
@@ -648,7 +777,7 @@ def test_storyboard_prompt_v4_examples_avoid_generated_look_words(
 
 
 @pytest.mark.parametrize("field", ["motion_restrained", "motion_animated"])
-def test_storyboard_prompt_v4_examples_direct_motion_for_both_looks(
+def test_storyboard_prompt_v5_examples_direct_motion_for_both_looks(
     make_context: MakeContext, field: str
 ) -> None:
     motions = _example_fields(_storyboard_prompt(make_context), field)
@@ -659,7 +788,7 @@ def test_storyboard_prompt_v4_examples_direct_motion_for_both_looks(
 @pytest.mark.parametrize(
     ("look", "motion"), [pytest.param(None, "restrained"), pytest.param(FLAT, "animated")]
 )
-def test_storyboard_prompt_v4_tells_the_model_which_example_motion_to_follow(
+def test_storyboard_prompt_v5_tells_the_model_which_example_motion_to_follow(
     make_context: MakeContext, look: str | None, motion: str
 ) -> None:
     text = _flat(_storyboard_prompt(make_context, look))
@@ -749,3 +878,11 @@ async def test_storyboard_gate_flags_a_prompt_that_repeats_the_looks_lead_in(
     assert not result.passed
     # The test look's Seedance clips start at 4 s, so the sample's 3 s shot is flagged too.
     assert [note for note in result.feedback if "repeats the lead-in" in note] != []
+
+
+def test_storyboard_prompt_v5_never_anchors_ground_rings_on_saturns_shape(
+    make_context: MakeContext,
+) -> None:
+    text = _flat(_storyboard_prompt(make_context))
+
+    assert "rings like Saturn's, seen from the ground" not in text
