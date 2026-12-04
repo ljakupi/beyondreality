@@ -54,6 +54,7 @@ def test_pipeline_runs_each_m3_stage_in_order() -> None:
     assert [stage.name for stage in PIPELINE] == [
         "script",
         "storyboard",
+        "keyframes",
         "narration",
         "visuals",
         "music",

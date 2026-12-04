@@ -12,13 +12,24 @@ from brstudio.db.models import Production
 from brstudio.logging import get_logger
 from brstudio.orchestrator.runner import RunnableStage, RunSetup, StageOutcome, StageRunner
 from brstudio.providers.ledger import CostLedger, LedgerSummary
-from brstudio.stages import assembly, edit_plan, music, narration, script, storyboard, visuals
+from brstudio.stages import (
+    assembly,
+    edit_plan,
+    keyframes,
+    music,
+    narration,
+    script,
+    storyboard,
+    visuals,
+)
 from brstudio.store.productions import NewProduction, find_or_create_production
 
-# The stages `br run` runs, in order. Each M3 issue (#24-#29) adds the next one.
+# The stages `br run` runs, in order. Keyframes come before narration, so a run stopped after
+# them (`--stop-after keyframes`) pays for the stills only (ADR 0032).
 PIPELINE: tuple[RunnableStage, ...] = (
     script.STAGE,
     storyboard.STAGE,
+    keyframes.STAGE,
     narration.STAGE,
     visuals.STAGE,
     music.STAGE,
@@ -27,15 +38,30 @@ PIPELINE: tuple[RunnableStage, ...] = (
 )
 
 
+def stages_through(stop_after: str | None) -> tuple[RunnableStage, ...]:
+    """The pipeline up to and including the stage `stop_after` names; all of it for None.
+
+    Raises ValueError naming the stages for a name the pipeline doesn't have.
+    """
+    if stop_after is None:
+        return PIPELINE
+    names = [stage.name for stage in PIPELINE]
+    if stop_after not in names:
+        raise ValueError(f"no stage {stop_after!r}; the stages are {', '.join(names)}")
+    return PIPELINE[: names.index(stop_after) + 1]
+
+
 @dataclass(frozen=True, slots=True)
 class PipelineConfig:
-    """What a run reads besides the database: the library, brand bible, gates and models."""
+    """What a run reads besides the database: the library, brand bible, gates and models, and
+    the stages it runs (all of them, or up to `--stop-after`)."""
 
     library_root: Path
     brand: BrandBible
     gates: GatesConfig
     registry: ModelRegistry
     brand_dir: Path = Path("brand")
+    stages: tuple[RunnableStage, ...] = PIPELINE
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +96,9 @@ async def run_production(
     for stage in stages:
         setup.gates.stage(stage.name)
     async with setup.sessions() as session:
-        production, created = await find_or_create_production(session, setup.library_root, new)
+        production, created = await find_or_create_production(
+            session, setup.library_root, new, default_look=setup.brand.default_look
+        )
         before = await CostLedger(session).summary(production.id)
     get_logger().info(
         "run.started", production_id=production.id, slug=production.slug, created=created

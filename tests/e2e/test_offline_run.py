@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 from brstudio.cli import app
 from brstudio.contracts.base import Artifact
 from brstudio.contracts.edit_plan import EditPlan
+from brstudio.contracts.keyframes import Keyframes
 from brstudio.contracts.music import Music
 from brstudio.contracts.narration import Narration
 from brstudio.contracts.render import Render
@@ -40,6 +41,7 @@ FOLDER = "0001-what-if-earth-had-rings"
 ARTIFACTS: tuple[tuple[str, str, str, type[Artifact]], ...] = (
     ("script", "script", "script/script.v1.json", Script),
     ("storyboard", "storyboard", "storyboard/storyboard.v1.json", Storyboard),
+    ("keyframes", "keyframes", "images/keyframes.v1.json", Keyframes),
     ("narration", "narration", "audio/narration.v1.json", Narration),
     ("visuals", "visuals", "video/visuals.v1.json", Visuals),
     ("music", "music", "audio/music.v1.json", Music),

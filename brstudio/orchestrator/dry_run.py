@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from brstudio.db.productions import find_production
 from brstudio.library import link_into
 from brstudio.logging import get_logger, rehearsal
-from brstudio.orchestrator.run import PIPELINE, PipelineConfig, RunReport, run_production
+from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production
 from brstudio.orchestrator.runner import SCRATCH_FOLDER, RunnableStage, RunSetup
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.estimates import CallPlan, Estimators
@@ -54,9 +54,12 @@ async def estimate_run(
     engine: AsyncEngine,
     config: PipelineConfig,
     new: NewProduction,
-    stages: Sequence[RunnableStage] = PIPELINE,
+    stages: Sequence[RunnableStage] | None = None,
 ) -> RunEstimate:
-    """Rehearse `br run` for `new` on priced fakes, and return what it would call and cost."""
+    """Rehearse `br run` for `new` on priced fakes, and return what it would call and cost.
+
+    It runs `stages`, or the config's (the pipeline up to `--stop-after`) when left out.
+    """
     plan = CallPlan()
     real_cache = ResponseCache(config.library_root / CACHE_DIR)
     async with engine.connect() as connection:
@@ -80,7 +83,8 @@ async def estimate_run(
                     brand_dir=config.brand_dir,
                 )
                 with rehearsal():
-                    report = await run_production(setup, new, stages)
+                    planned = stages if stages is not None else config.stages
+                    report = await run_production(setup, new, planned)
         finally:
             await transaction.rollback()
     production = report.production
