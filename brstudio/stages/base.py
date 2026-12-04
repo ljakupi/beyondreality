@@ -19,7 +19,7 @@ from structlog.typing import FilteringBoundLogger
 from brstudio.config.gates import StageGate
 from brstudio.config.models import ModelRegistry
 from brstudio.contracts.base import Artifact, FileRef, validation_problems
-from brstudio.contracts.brand import BrandBible
+from brstudio.contracts.brand import BrandBible, FilmLook
 from brstudio.contracts.gate import GateResult
 from brstudio.errors import StageInputError
 from brstudio.hashing import sha256_hex
@@ -29,14 +29,16 @@ from brstudio.providers.base import GeneratedMedia, Providers
 
 @dataclass(frozen=True, slots=True)
 class ProductionBrief:
-    """What a stage may know about its production: who it is, what it's asked to make, and
-    its library folder (`NNNN-<slug>/`), which a gate may read but a stage never writes."""
+    """What a stage may know about its production: who it is, what it's asked to make, its
+    library folder (`NNNN-<slug>/`), which a gate may read but a stage never writes, and the
+    brand-bible look it's made in (None: the bible's default)."""
 
     id: int
     slug: str
     title: str
     target_minutes: float
     folder: Path
+    look: str | None = None
 
 
 class Upstream:
@@ -146,6 +148,23 @@ class StageContext:
     def log(self) -> FilteringBoundLogger:
         """A logger bound to this production, stage and attempt."""
         return get_logger(production_id=self.production.id, stage=self.stage, attempt=self.attempt)
+
+    @property
+    def look_name(self) -> str:
+        """The name of the look the production is made in: its own, or the bible's default."""
+        return self.production.look or self.brand.default_look
+
+    @property
+    def look(self) -> FilmLook:
+        """The look the production is made in, or StageInputError if the bible has no such look."""
+        look = self.brand.looks.get(self.look_name)
+        if look is None:
+            known = ", ".join(sorted(self.brand.looks))
+            raise StageInputError(
+                f"the production is made in the {self.look_name} look, which the brand bible "
+                f"doesn't have (it has: {known})"
+            )
+        return look
 
     def previous_as[A: Artifact](self, model: type[A]) -> A | None:
         """What the last attempt made, if this is a retry and it was a `model`."""

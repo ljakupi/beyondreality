@@ -157,6 +157,7 @@ class StageRunner:
             title=production.title,
             target_minutes=production.target_minutes,
             folder=production_folder(self._setup.library_root, production),
+            look=production.look,
         )
         return StageContext(
             production=brief,
