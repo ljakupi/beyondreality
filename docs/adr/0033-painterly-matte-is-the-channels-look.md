@@ -1,6 +1,6 @@
 # 0033. Painterly matte is the channel's look, guided by a subject-free style swatch
 
-- Status: Accepted
+- Status: Accepted (its wording amended by [0036](0036-painted-close-shots-wording-look-exclusions-and-no-micro-detail.md))
 - Date: 2026-12-05
 - Issue / PR: #140
 

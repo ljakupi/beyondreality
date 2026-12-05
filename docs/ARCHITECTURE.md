@@ -310,7 +310,7 @@ and in this section together.
 ## Brand bible
 
 `brand/brand_bible.yaml` holds the channel's identity in one file. Generators follow it and critics grade against it.
-Its contract is `BrandBible` 2.0 (`contracts/brand.py`, exported to `schemas/brand_bible.v2.json`). It covers:
+Its contract is `BrandBible` 2.1 (`contracts/brand.py`, exported to `schemas/brand_bible.v2.json`). It covers:
 
 - the narrator: a primary and a backup ElevenLabs voice, each with pinned settings
 - the look: the grading LUT, the palette, fonts and title styles
@@ -320,10 +320,13 @@ Its contract is `BrandBible` 2.0 (`contracts/brand.py`, exported to `schemas/bra
   - `lead_in`, the opening words of every keyframe prompt, added in code;
   - `references`, images under `looks/<name>/` that guide every still, named `@image_1`… in the lead-in or style;
   - `motion` (`restrained` or `animated`), which picks the storyboard's motion rules;
-  - `image_model` and `video_model`, keys in `models.yaml`.
+  - `image_model` and `video_model`, keys in `models.yaml`;
+  - `avoid` (optional, 2.1, #157), what no still in the look may show, added to every still's "Must not appear"
+    list after the shot's own.
 
   The default look is `painterly-matte` (ADR 0033): a matte painting, drawn on Seedream from a subject-free style
-  swatch and animated on Kling 4.0. `cinematic-realism` (ADR 0030) stays for the films made in it. A production
+  swatch and animated on Kling 4.0. Its wording keeps close shots painted too
+  ([ADR 0036](adr/0036-painted-close-shots-wording-look-exclusions-and-no-micro-detail.md)). `cinematic-realism` (ADR 0030) stays for the films made in it. A production
   keeps the look it was started in (`productions.look`).
 - pacing: words per minute, the shot length range, and the hook windows (15 s, or 2 s for shorts)
 - loudness (−14 LUFS)
@@ -1026,7 +1029,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v8`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v9`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1085,6 +1088,10 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       partly in frame counts), so the keyframes stage can send each recurring subject's reference still
     - a shot carries a note's defining traits for every part of the subject in frame, never a partial version
       (in #0015 a shot named the colour on the forearms only, and the face came out ordinary)
+  - v9 (#157, [ADR 0036](adr/0036-painted-close-shots-wording-look-exclusions-and-no-micro-detail.md); scenes
+    prompt `scenes.v8`): for a non-photographic look, a shot describes forms, light and colour, not
+    microscopic surface texture (hairs, pores, fibres, scuffs), which the image model renders as a photograph
+    whatever the style says; the photographic branch is unchanged
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
@@ -1100,7 +1107,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
     lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v7`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v8`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
@@ -1111,14 +1118,15 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - one still per storyboard shot on the look's `image_model`, at 1920×1080, carrying the look's reference
     images (resolved against the brand folder, and refused before any call if one is missing)
   - the prompt: the look's lead-in, the shot's prompt, its atmosphere, the film's style and its "Must not
-    appear" list
+    appear" list: the shot's exclusions, then the look's own `avoid` (brand bible 2.1, #157), which for the
+    painterly look rules out a photograph
   - stills fan out behind the provider's semaphore, one request per distinct still; the media go to the runner
     as `images/kf-<shot>-<sha8>.<png|jpg|webp>`
   - **subject references** (#158, [ADR 0035](adr/0035-recurring-subjects-get-a-reference-still.md)): when the look's
     image model takes references, a subject that two or more shots list in `subjects` (`recurring_subjects`)
     first gets one reference still. Code builds its prompt from the note (`shot_prompts.reference_prompt`: the
     lead-in, the subject and its appearance, the subject once, whole and alone in a three-quarter view against
-    a plain backdrop, the film's style, and a "Must not appear" of copies of it and the note's pitfalls), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
+    a plain backdrop, the film's style, and a "Must not appear" of copies of it, the note's pitfalls, then the look's `avoid`), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
     sends it after the look's references, and its prompt adds "Keep <subject> identical to `@image_n`: …". When the
     model's `max_images` leaves no room, the subjects that fit are sent, in notes order. The references are saved in
     the Keyframes artifact (1.1 `references`), so `br retake` and visuals retries send the same ones. Older 1.0

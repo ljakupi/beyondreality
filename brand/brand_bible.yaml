@@ -3,7 +3,7 @@
 # (schema: schemas/brand_bible.v2.json). Check it with: uv run br brand check
 # Paths are relative to this folder.
 
-schema_version: "2.0"
+schema_version: "2.1"
 
 narrator:
   # ElevenLabs voices chosen on 2026-12-01 (#121). Confirm each voice's commercial-use terms
@@ -78,10 +78,21 @@ looks:
   # The channel's look (#140, ADR 0033): a hand-painted matte backdrop with visible brushwork, for
   # epic scale and slow wonder. Every film shares this style and nothing else.
   painterly-matte:
+    # Worded so close shots stay painted too (#157, ADR 0036): the medium first and "not a
+    # photograph", every surface built from brushstrokes, and no "epic scale", which a close-up
+    # can't honour. The 2026-12-05 test (try-82bebf31, try-d4cae388) took #0014's photographic
+    # sh1 and sh5 halfway to painted; shots without micro-detail (storyboard v9) did the rest.
     style: >-
-      Hand-painted digital oils, visible loose brushstrokes, atmospheric perspective and epic
-      scale, dusky blues, ochres and glowing gold, canvas texture
-    lead_in: "Digital matte painting for an epic science documentary, in the style of @image_1:"
+      An oil painting on canvas, not a photograph: skin, cloth, stone and sky alike are built
+      from visible loose brushstrokes and broad, simplified planes of colour with soft painted
+      edges, no photographic micro-detail, atmospheric perspective, dusky blues, ochres and
+      glowing gold, canvas texture
+    lead_in: >-
+      A hand-painted oil painting for a science documentary, with the brushwork, palette and
+      light of @image_1:
+    avoid: >-
+      a photograph, photorealistic rendering, crisp photographic texture, individual hairs or
+      pores, shallow-focus lens blur
     # A subject-free swatch of the painting (try-c45920cc, 2026-12-05): brushwork, palette and light,
     # no objects, so no film's subject leaks into another. Seedream kept the painting best in the
     # reference test (style-frames try-7aa9c7c6, against Kling edit's b7ab8004).

@@ -111,7 +111,9 @@ def reference_request(
     width, height = KEYFRAME_SIZE
     return ImageRequest(
         model_key=spec.look.image_model,
-        prompt=reference_prompt(note, lead_in=spec.look.lead_in, style=spec.style),
+        prompt=reference_prompt(
+            note, lead_in=spec.look.lead_in, style=spec.style, avoid=spec.look.avoid
+        ),
         width=width,
         height=height,
         seed=seed,
@@ -151,7 +153,9 @@ def still_request(ctx: StageContext, shot: Shot, spec: StillSpec, seed: int | No
     width, height = KEYFRAME_SIZE
     return ImageRequest(
         model_key=spec.look.image_model,
-        prompt=keyframe_prompt(shot, lead_in=spec.look.lead_in, style=spec.style, keep=keep),
+        prompt=keyframe_prompt(
+            shot, lead_in=spec.look.lead_in, style=spec.style, keep=keep, avoid=spec.look.avoid
+        ),
         width=width,
         height=height,
         seed=seed,

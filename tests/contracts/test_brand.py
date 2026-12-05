@@ -34,7 +34,7 @@ FLAT: dict[str, Any] = {
 }
 
 VALID: dict[str, Any] = {
-    "schema_version": "2.0",
+    "schema_version": "2.1",
     "narrator": {
         "primary": {"voice_id": "21m00Tcm4TlvDq8ikWAM", "name": "Main", "settings": VOICE_SETTINGS},
         "backup": {"voice_id": "placeholder-backup", "name": "Backup", "settings": VOICE_SETTINGS},
@@ -109,6 +109,16 @@ def test_brand_bible_reads_each_looks_fields() -> None:
         "higgsfield_image_references",
         "higgsfield_video_seedance",
     )
+
+
+def test_brand_bible_look_reads_its_own_exclusions() -> None:
+    bible = _validate(_with("looks.luminous-flat.avoid", "a photograph"))
+
+    assert bible.looks["luminous-flat"].avoid == "a photograph"
+
+
+def test_brand_bible_look_without_exclusions_has_none() -> None:
+    assert _validate(VALID).looks["cinematic-realism"].avoid is None
 
 
 def test_brand_bible_look_counts_the_references_its_words_name() -> None:
