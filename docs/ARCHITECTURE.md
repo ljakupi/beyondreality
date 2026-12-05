@@ -1022,7 +1022,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v6`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v7`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1069,6 +1069,13 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       shot that shows the subject then uses the same words and puts those pitfalls in its `negative_prompt`. The
       notes are saved in `visual_notes`; a scene retry keeps them.
     - `tests/prompts/test_generic_prompts.py` checks that no content word dominates the live prompts.
+  - v7 (#159) keeps the film's impossible trait visible. In #0014, the note for photosynthetic skin asked for an
+    undertone that was "barely discernible", to avoid body paint, so the premise never showed on screen. Now:
+    - the note shows the trait clearly, at the strength physics gives it, and never softens it until the viewer
+      can't see it
+    - `pitfalls` rule out the cartoon version of the trait, never the trait itself
+    - a third worked note, for an impossible subject, shows the method
+    - the scenes prompt stays `scenes.v6`, which copies the notes back unchanged
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids

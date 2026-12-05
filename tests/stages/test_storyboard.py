@@ -472,17 +472,24 @@ def _example_fields(prompt: str, field: str) -> list[str]:
     return [m.group(1) for m in re.finditer(pattern, examples, re.MULTILINE | re.DOTALL)]
 
 
+def _note_fields(prompt: str, field: str) -> list[str]:
+    """Each worked visual note's text for `field`, such as every note's appearance."""
+    notes = prompt[prompt.index("<note_examples>") : prompt.index("</note_examples>")]
+    pattern = rf"^{field}: (.*?)(?=^\w+: |^</note>)"
+    return [m.group(1) for m in re.finditer(pattern, notes, re.MULTILINE | re.DOTALL)]
+
+
 LOOKS = [pytest.param(None, id="restrained"), pytest.param(FLAT, id="animated")]
 
 
 @pytest.mark.parametrize(
     ("look", "fixture"),
     [
-        pytest.param(None, "storyboard.v6.rings.txt", id="restrained"),
-        pytest.param(FLAT, "storyboard.v6.animated.rings.txt", id="animated"),
+        pytest.param(None, "storyboard.v7.rings.txt", id="restrained"),
+        pytest.param(FLAT, "storyboard.v7.animated.rings.txt", id="animated"),
     ],
 )
-def test_storyboard_prompt_v6_renders_as_its_fixture(
+def test_storyboard_prompt_v7_renders_as_its_fixture(
     make_context: MakeContext, look: str | None, fixture: str
 ) -> None:
     text = _storyboard_prompt(make_context, look)
@@ -596,8 +603,8 @@ VISUAL_NOTES = [
         "Write at least one: the film's main subject always gets a note", id="at-least-one"
     ),
     pytest.param(
-        "Words alone give the shape a word suggests, not the one nature makes, so each note works "
-        "the real shape out from physics, geometry and scale",
+        "Words alone call up the shape a word suggests, not the one nature makes, so each note "
+        "works the real shape out from physics, geometry and scale",
         id="why",
     ),
     pytest.param(
@@ -616,6 +623,17 @@ VISUAL_NOTES = [
         id="shots-follow-notes",
     ),
 ]
+# The film's impossible trait stays visible (#159): #0014's note toned photosynthetic skin down to
+# a "barely discernible" undertone to dodge body paint, and the premise never showed on screen.
+VISIBLE_TRAIT = [
+    pytest.param("shows it clearly, at the strength physics gives it", id="clearly"),
+    pytest.param("Never soften the trait until the viewer can't see it", id="never-soften"),
+    pytest.param(
+        "rule out the cartoon version of the trait, never the trait itself", id="pitfalls"
+    ),
+]
+# Words that tone a trait down until it disappears.
+SOFTENING = ("subtle", "faint", "slight", "barely", "hint of", "hardly", "almost invisible")
 # The restrained look's motion and medium rules: #123's realism, which keeps photoreal clips
 # from glitching.
 RESTRAINED_ONLY = [
@@ -647,7 +665,7 @@ ANIMATED_ONLY = [
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", EVERY_LOOK)
-def test_storyboard_prompt_v6_teaches_every_look_the_shot_rule(
+def test_storyboard_prompt_v7_teaches_every_look_the_shot_rule(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
@@ -655,7 +673,7 @@ def test_storyboard_prompt_v6_teaches_every_look_the_shot_rule(
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", PHYSICS)
-def test_storyboard_prompt_v6_teaches_every_look_physics_and_geometry(
+def test_storyboard_prompt_v7_teaches_every_look_physics_and_geometry(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
@@ -674,10 +692,43 @@ def test_storyboard_scenes_prompt_v6_carries_the_physics_rules(
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", VISUAL_NOTES)
-def test_storyboard_prompt_v6_teaches_the_visual_notes_method(
+def test_storyboard_prompt_v7_teaches_the_visual_notes_method(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("rule", VISIBLE_TRAIT)
+def test_storyboard_prompt_v7_keeps_the_impossible_trait_visible(
+    make_context: MakeContext, look: str | None, rule: str
+) -> None:
+    assert rule in _flat(_storyboard_prompt(make_context, look))
+
+
+def test_storyboard_prompt_v7_shows_a_note_for_an_impossible_subject(
+    make_context: MakeContext,
+) -> None:
+    notes = _note_fields(_storyboard_prompt(make_context), "subject")
+
+    assert len(notes) == 3
+
+
+@pytest.mark.parametrize("note", [0, 1, 2])
+def test_storyboard_prompt_v7_note_examples_never_soften_appearance(
+    make_context: MakeContext, note: int
+) -> None:
+    appearance = _flat(_note_fields(_storyboard_prompt(make_context), "appearance")[note]).lower()
+
+    assert [word for word in SOFTENING if word in appearance] == []
+
+
+def test_storyboard_prompt_v7_impossible_note_pitfalls_name_the_cartoon_version(
+    make_context: MakeContext,
+) -> None:
+    pitfalls = _note_fields(_storyboard_prompt(make_context), "pitfalls")[2]
+
+    assert "cartoon" in pitfalls
 
 
 @pytest.mark.parametrize(
@@ -712,7 +763,7 @@ def test_storyboard_prompts_v6_ask_for_the_visual_notes_before_the_shots(
         pytest.param(2, "a drill bit", id="cutting-head-not-a-drill"),
     ],
 )
-def test_storyboard_prompt_v6_examples_name_their_physics_mistakes(
+def test_storyboard_prompt_v7_examples_name_their_physics_mistakes(
     make_context: MakeContext, example: int, mistake: str
 ) -> None:
     text = _storyboard_prompt(make_context)
@@ -722,7 +773,7 @@ def test_storyboard_prompt_v6_examples_name_their_physics_mistakes(
 
 
 @pytest.mark.parametrize("rule", RESTRAINED_ONLY)
-def test_storyboard_prompt_v6_keeps_todays_restraint_for_a_restrained_look(
+def test_storyboard_prompt_v7_keeps_todays_restraint_for_a_restrained_look(
     make_context: MakeContext, rule: str
 ) -> None:
     restrained, animated = (_flat(_storyboard_prompt(make_context, look)) for look in (None, FLAT))
@@ -731,7 +782,7 @@ def test_storyboard_prompt_v6_keeps_todays_restraint_for_a_restrained_look(
 
 
 @pytest.mark.parametrize("rule", ANIMATED_ONLY)
-def test_storyboard_prompt_v6_directs_action_for_an_animated_look(
+def test_storyboard_prompt_v7_directs_action_for_an_animated_look(
     make_context: MakeContext, rule: str
 ) -> None:
     restrained, animated = (_flat(_storyboard_prompt(make_context, look)) for look in (None, FLAT))
@@ -740,7 +791,7 @@ def test_storyboard_prompt_v6_directs_action_for_an_animated_look(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v6_shows_the_looks_lead_in_as_written_by_code(
+def test_storyboard_prompt_v7_shows_the_looks_lead_in_as_written_by_code(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -754,7 +805,7 @@ def test_storyboard_prompt_v6_shows_the_looks_lead_in_as_written_by_code(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v6_gives_the_looks_style_as_fixed(
+def test_storyboard_prompt_v7_gives_the_looks_style_as_fixed(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -771,14 +822,14 @@ def test_storyboard_scenes_prompt_v6_keeps_the_films_style(make_context: MakeCon
     assert "Return the storyboard's `style` exactly as it is above" in text
 
 
-def test_storyboard_prompt_v6_examples_keep_the_word_limit(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v7_examples_keep_the_word_limit(make_context: MakeContext) -> None:
     prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
 
     assert [50 <= len(p.split()) <= 90 for p in prompts] == [True, True, True]
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v6_examples_leave_out_the_lead_in(
+def test_storyboard_prompt_v7_examples_leave_out_the_lead_in(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -790,7 +841,7 @@ def test_storyboard_prompt_v6_examples_leave_out_the_lead_in(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v6_examples_leave_style_and_exclusions_out_of_prompt(
+def test_storyboard_prompt_v7_examples_leave_style_and_exclusions_out_of_prompt(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -811,7 +862,7 @@ def test_storyboard_prompt_v6_examples_leave_style_and_exclusions_out_of_prompt(
     assert leaks == []
 
 
-def test_storyboard_prompt_v6_examples_avoid_generated_look_words(
+def test_storyboard_prompt_v7_examples_avoid_generated_look_words(
     make_context: MakeContext,
 ) -> None:
     prompts = " ".join(_example_fields(_storyboard_prompt(make_context), "prompt")).lower()
@@ -821,7 +872,7 @@ def test_storyboard_prompt_v6_examples_avoid_generated_look_words(
 
 
 @pytest.mark.parametrize("field", ["motion_restrained", "motion_animated"])
-def test_storyboard_prompt_v6_examples_direct_motion_for_both_looks(
+def test_storyboard_prompt_v7_examples_direct_motion_for_both_looks(
     make_context: MakeContext, field: str
 ) -> None:
     motions = _example_fields(_storyboard_prompt(make_context), field)
@@ -832,7 +883,7 @@ def test_storyboard_prompt_v6_examples_direct_motion_for_both_looks(
 @pytest.mark.parametrize(
     ("look", "motion"), [pytest.param(None, "restrained"), pytest.param(FLAT, "animated")]
 )
-def test_storyboard_prompt_v6_tells_the_model_which_example_motion_to_follow(
+def test_storyboard_prompt_v7_tells_the_model_which_example_motion_to_follow(
     make_context: MakeContext, look: str | None, motion: str
 ) -> None:
     text = _flat(_storyboard_prompt(make_context, look))
