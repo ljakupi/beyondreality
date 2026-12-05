@@ -60,14 +60,50 @@
       ],
       "title": "ShotKeyframe",
       "type": "object"
+    },
+    "SubjectReference": {
+      "additionalProperties": false,
+      "description": "One recurring subject's reference still, which every shot showing it is sent.",
+      "properties": {
+        "subject": {
+          "description": "The visual note's subject, as the note writes it.",
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "still": {
+          "$ref": "#/$defs/FileRef",
+          "description": "The subject shown whole and alone, in the look."
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The still's seed, or null for the first take.",
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "subject",
+        "still",
+        "seed"
+      ],
+      "title": "SubjectReference",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "description": "A production's stills: one per storyboard shot, in screen order, all in one look.",
   "properties": {
     "schema_version": {
-      "const": "1.0",
-      "description": "Version of this contract. Always \"1.0\".",
+      "const": "1.1",
+      "description": "Version of this contract. Always \"1.1\".",
       "title": "Schema Version",
       "type": "string"
     },
@@ -76,6 +112,14 @@
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "title": "Look",
       "type": "string"
+    },
+    "references": {
+      "description": "A reference still for each visual-note subject that two or more shots show, in the notes' order, sent with every shot that shows it; empty when the look's image model takes no reference images.",
+      "items": {
+        "$ref": "#/$defs/SubjectReference"
+      },
+      "title": "References",
+      "type": "array"
     },
     "shots": {
       "description": "Every shot, in order.",
@@ -90,6 +134,7 @@
   "required": [
     "schema_version",
     "look",
+    "references",
     "shots"
   ],
   "title": "Keyframes",

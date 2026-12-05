@@ -134,6 +134,19 @@ def test_find_problems_names_a_line_the_script_doesnt_have() -> None:
     )
 
 
+def test_find_problems_names_a_shot_subject_no_visual_note_has() -> None:
+    board = _board(**{"scenes.2.shots.0.subjects": ["The ring", "the rings"]})
+
+    [problem] = find_problems(board, load_sample(Script), LIMITS, TOLERANCE)
+
+    assert (problem.scene_id, problem.message) == (
+        "sc3",
+        "Shot sh4 lists the subject 'the rings', which no visual note has: list only the "
+        "visual notes' subjects, each written exactly as its note writes it ('The ring'), or "
+        "leave it out.",
+    )
+
+
 def test_find_problems_names_lines_out_of_script_order() -> None:
     board = _board(
         **{"scenes.1.shots.0.line_ids": ["ch2-l1"], "scenes.2.shots.0.line_ids": ["ch1-l2"]}

@@ -105,13 +105,17 @@ async def test_artifact_store_load_reads_a_storyboard_saved_before_visual_notes(
     data = json.loads(file.read_bytes())
     data["schema_version"] = "2.0"
     del data["visual_notes"]
+    for scene in data["scenes"]:
+        for shot in scene["shots"]:
+            del shot["subjects"]
     file.write_bytes(json.dumps(data).encode())
     record.sha256 = sha256_file(file)
 
     board = await store.load_latest(production, Storyboard)
 
     assert board is not None
-    assert (board.schema_version, board.visual_notes) == ("2.1", ())
+    assert (board.schema_version, board.visual_notes) == ("2.2", ())
+    assert {shot.subjects for shot in board.shots} == {()}
 
 
 async def test_artifact_store_load_latest_detects_a_missing_file(

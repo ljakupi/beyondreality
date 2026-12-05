@@ -75,7 +75,9 @@ async def run(ctx: StageContext, inputs: KeyframesInputs) -> Made[Keyframes]:
         )
         media.append(named)
     ctx.log.info("keyframes.made", shots=len(entries), look=spec.look_name, seed=seed)
-    artifact = Keyframes(schema_version="1.0", look=spec.look_name, shots=tuple(entries))
+    artifact = Keyframes(
+        schema_version="1.1", look=spec.look_name, references=(), shots=tuple(entries)
+    )
     return Made(artifact, tuple(media))
 
 

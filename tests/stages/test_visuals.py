@@ -38,6 +38,7 @@ def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
         atmosphere="dusk",
         motion="Leaves sway in a light breeze; the ring stays rigid and still.",
         tier=ShotTier.MOTION,
+        subjects=(),
     )
 
 
@@ -51,7 +52,7 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     """A storyboard of `shots`, a saved still for each, and a narration fitting each shot to
     `fitted_s` on screen."""
     board = Storyboard(
-        schema_version="2.1",
+        schema_version="2.2",
         style=STYLE,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
@@ -63,8 +64,9 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     # model_copy skips validation: the gate only reads the fitted shots.
     narration = NARRATION.model_copy(update={"shots": timings})
     stills = Keyframes(
-        schema_version="1.0",
+        schema_version="1.1",
         look="cinematic-realism",
+        references=(),
         shots=tuple(ShotKeyframe(id=s.id, keyframe=_still(s), seed=None) for s in shots),
     )
     return Upstream().adding(board).adding(stills).adding(narration)

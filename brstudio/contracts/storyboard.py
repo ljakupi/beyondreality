@@ -1,8 +1,10 @@
 """Storyboard: the script as scenes of shots, each with its generation prompt, camera and tier.
 
 2.1 adds the film's `visual_notes` (#152, ADR 0034): how each of its recurring or impossible
-subjects really looks and moves, worked out from the topic before any shot is written. A saved
-2.0 file reads as 2.1 without notes (`contracts/upgrades.py`).
+subjects really looks and moves, worked out from the topic before any shot is written. 2.2 adds
+each shot's `subjects` (#158): the notes' subjects it shows, so a subject that recurs is drawn
+from one reference still. A saved 2.0 or 2.1 file reads as 2.2 without notes or subjects where
+it had none (`contracts/upgrades.py`).
 """
 
 from enum import StrEnum
@@ -78,6 +80,12 @@ class Shot(ContractModel):
         )
     )
     tier: ShotTier = Field(description="How the shot is made. Use hero sparingly.")
+    subjects: tuple[NonBlank, ...] = Field(
+        description=(
+            "The visual notes' subjects this shot shows, each exactly as the note's subject is "
+            "written; empty if none."
+        )
+    )
 
 
 class VisualNote(ContractModel):
@@ -117,8 +125,8 @@ class Storyboard(Artifact):
     kind: ClassVar[str] = "storyboard"
 
     # 2.0 added each shot's required `motion` and the film's required `style` (#123, ADR 0029);
-    # 2.1 the film's `visual_notes` (#152, ADR 0034).
-    schema_version: Literal["2.1"] = Field(description='Version of this contract. Always "2.1".')
+    # 2.1 the film's `visual_notes` (#152, ADR 0034); 2.2 each shot's `subjects` (#158).
+    schema_version: Literal["2.2"] = Field(description='Version of this contract. Always "2.2".')
     style: NonBlank = Field(
         description=(
             "One short phrase for the whole film's photographic look, such as a film stock or "

@@ -27,6 +27,7 @@ def _shot(shot_id: str, prompt: str) -> Shot:
         atmosphere="dusk",
         motion="Waves roll in; the rings stay still.",
         tier=ShotTier.MOTION,
+        subjects=(),
     )
 
 
@@ -35,7 +36,7 @@ THREE = (_shot("sh1", "Rings at dawn."), _shot("sh2", "Rings at noon."), _shot("
 
 def _upstream(*shots: Shot, style: str = STYLE) -> Upstream:
     board = Storyboard(
-        schema_version="2.1",
+        schema_version="2.2",
         style=style,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),

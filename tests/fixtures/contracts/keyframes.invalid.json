@@ -1,10 +1,14 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "look": "Cinematic Realism",
+  "references": [],
   "shots": [
     {
       "id": "sh1",
-      "keyframe": {"path": "../outside.png", "sha256": "not-a-hash"},
+      "keyframe": {
+        "path": "../outside.png",
+        "sha256": "not-a-hash"
+      },
       "seed": -1
     },
     {

@@ -16,6 +16,7 @@ def _shot(prompt: str, negative_prompt: str | None = None) -> Shot:
         atmosphere="dusk",
         motion="Nothing moves.",
         tier=ShotTier.STILL,
+        subjects=(),
     )
 
 
