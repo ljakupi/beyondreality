@@ -3,7 +3,7 @@
 # (schema: schemas/brand_bible.v2.json). Check it with: uv run br brand check
 # Paths are relative to this folder.
 
-schema_version: "2.0"
+schema_version: "2.1"
 
 narrator:
   # ElevenLabs voices chosen on 2026-12-01 (#121). Confirm each voice's commercial-use terms

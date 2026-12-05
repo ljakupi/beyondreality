@@ -36,12 +36,18 @@ COPIES = "a second copy, twin or repeat of the subject"
 
 
 def keyframe_prompt(
-    shot: Shot, *, lead_in: str, style: str, keep: Sequence[tuple[str, int]] = ()
+    shot: Shot,
+    *,
+    lead_in: str,
+    style: str,
+    keep: Sequence[tuple[str, int]] = (),
+    avoid: str | None = None,
 ) -> str:
     """The still: the look's lead-in, what the shot shows, the subjects to keep identical to
     their reference images, its mood and light, the film's style and what must not appear. The
     lead-in is added here, not written by the storyboard model, so its words don't count toward
-    the shot's word limit (#139). `keep` pairs each subject with its `@image_N` number (#158)."""
+    the shot's word limit (#139). `keep` pairs each subject with its `@image_N` number (#158);
+    `avoid` is the look's own exclusions, after the shot's (#157)."""
     parts = [
         lead_in.strip(),
         shot.prompt.strip(),
@@ -49,7 +55,7 @@ def keyframe_prompt(
         f"Atmosphere: {sentence(shot.atmosphere)}",
         sentence(style),
     ]
-    return " ".join([*parts, *exclusions(shot)])
+    return " ".join([*parts, *_must_not_appear(shot.negative_prompt, avoid)])
 
 
 def keep_identical(subject: str, number: int) -> str:
@@ -66,14 +72,16 @@ def _mid_sentence(subject: str) -> str:
     return f"{first.lower()} {rest}" if rest and first in {"The", "A", "An"} else subject.strip()
 
 
-def reference_prompt(note: VisualNote, *, lead_in: str, style: str) -> str:
+def reference_prompt(
+    note: VisualNote, *, lead_in: str, style: str, avoid: str | None = None
+) -> str:
     """A recurring subject's reference still: the look's lead-in, the subject as its visual
     note describes it, shown once and alone, the film's style, then what must not appear (a
-    copy of the subject and the note's pitfalls). Built from the note alone, so it holds
-    nothing about any one topic (ADR 0034)."""
+    copy of the subject, the note's pitfalls and the look's `avoid`). Built from the note
+    alone, so it holds nothing about any one topic (ADR 0034)."""
     subject = f"{note.subject.strip()}: {sentence(note.appearance)}"
-    excluded = f"Must not appear: {COPIES}, {sentence(note.pitfalls)}"
-    return " ".join([lead_in.strip(), subject, ALONE, sentence(style), excluded])
+    excluded = _must_not_appear(f"{COPIES}, {note.pitfalls}", avoid)
+    return " ".join([lead_in.strip(), subject, ALONE, sentence(style), *excluded])
 
 
 def clip_prompt(shot: Shot) -> str:
@@ -86,9 +94,14 @@ def clip_prompt(shot: Shot) -> str:
 
 def exclusions(shot: Shot) -> list[str]:
     """The shot's "Must not appear" sentence, or nothing when it names none."""
-    if shot.negative_prompt is None:
-        return []
-    return [f"Must not appear: {sentence(shot.negative_prompt)}"]
+    return _must_not_appear(shot.negative_prompt)
+
+
+def _must_not_appear(*lists: str | None) -> list[str]:
+    """One "Must not appear" sentence joining the lists given, in order, or nothing when none
+    names anything."""
+    named = [text.strip().rstrip(".").strip() for text in lists if text and text.strip()]
+    return [f"Must not appear: {', '.join(named)}."] if named else []
 
 
 def sentence(text: str) -> str:

@@ -120,6 +120,14 @@ async def test_keyframes_run_gives_every_request_the_looks_references_and_image_
         assert request.prompt.startswith(f"{FLAT_LOOK.lead_in} ")
 
 
+async def test_keyframes_run_ends_every_still_with_the_looks_exclusions(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    await _run(_with_subjects(make_context, *SHORE, look=FLAT))
+
+    assert {r.prompt.endswith(", a photograph.") for r in fakes.image.requests} == {True}
+
+
 async def test_keyframes_run_records_the_look_it_was_made_in(make_context: MakeContext) -> None:
     made = await _run(_context(make_context, look=FLAT))
 
@@ -244,7 +252,9 @@ async def test_keyframes_run_asks_a_reference_still_of_the_subject_alone_in_the_
     await _run(_with_subjects(make_context, *SHORE, look=FLAT))
 
     [request] = _requests_by_prompt(fakes, "The woman: ")
-    assert request.prompt == reference_prompt(WOMAN, lead_in=FLAT_LOOK.lead_in, style=STYLE)
+    assert request.prompt == reference_prompt(
+        WOMAN, lead_in=FLAT_LOOK.lead_in, style=STYLE, avoid=FLAT_LOOK.avoid
+    )
     assert request.references == (brand_dir / "looks" / FLAT / "style.png",)
     assert (request.model_key, request.width, request.height) == (
         FLAT_LOOK.image_model,

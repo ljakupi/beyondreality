@@ -34,6 +34,7 @@ FLAT_LOOK = FilmLook(
     motion=LookMotion.ANIMATED,
     image_model="higgsfield_image_references",
     video_model="higgsfield_video_seedance",
+    avoid="a photograph",
 )
 REFERENCE_IMAGE = REPO / "tests" / "fixtures" / "media" / "reference_640x360.png"
 

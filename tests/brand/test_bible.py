@@ -120,7 +120,7 @@ def test_load_brand_bible_rejects_values_json_cannot_hold(tmp_path: Path, value:
 
 
 def test_load_brand_bible_rejects_an_unquoted_version(tmp_path: Path) -> None:
-    text = VALID_JSON.read_text().replace('"schema_version": "2.0"', '"schema_version": 2.0')
+    text = VALID_JSON.read_text().replace('"schema_version": "2.1"', '"schema_version": 2.1')
     path = _write(tmp_path, text)
 
     with pytest.raises(BrandBibleError) as caught:

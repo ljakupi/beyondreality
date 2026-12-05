@@ -37,6 +37,24 @@ def test_keyframe_prompt_leaves_out_the_exclusions_when_a_shot_names_none() -> N
     assert "Must not appear" not in prompt
 
 
+
+# The look's own exclusions (#157): a painted look rules out a photograph in every still.
+AVOID = "a photograph, photorealistic rendering"
+
+
+def test_keyframe_prompt_adds_the_looks_exclusions_after_the_shots() -> None:
+    prompt = keyframe_prompt(
+        _shot("A beach.", "aurora, text"), lead_in=LEAD_IN, style=STYLE, avoid=f" {AVOID}. "
+    )
+
+    assert prompt.endswith("Must not appear: aurora, text, a photograph, photorealistic rendering.")
+
+
+def test_keyframe_prompt_gives_the_looks_exclusions_when_the_shot_names_none() -> None:
+    prompt = keyframe_prompt(_shot("A beach."), lead_in=LEAD_IN, style=STYLE, avoid=AVOID)
+
+    assert prompt.endswith(f"{STYLE}. Must not appear: a photograph, photorealistic rendering.")
+
 def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot_shows() -> None:
     prompt = keyframe_prompt(
         _shot("A woman on a beach."),
@@ -72,4 +90,13 @@ def test_reference_prompt_shows_the_subject_once_in_the_look_and_style() -> None
         "a plain, softly lit neutral backdrop, nothing else in the frame. "
         f"{STYLE}. Must not appear: a second copy, twin or repeat of the subject, ordinary skin, "
         "a grey shirt."
+    )
+
+
+def test_reference_prompt_adds_the_looks_exclusions_last() -> None:
+    prompt = reference_prompt(NOTE, lead_in=LEAD_IN, style=STYLE, avoid=AVOID)
+
+    assert prompt.endswith(
+        "repeat of the subject, ordinary skin, a grey shirt, a photograph, photorealistic "
+        "rendering."
     )

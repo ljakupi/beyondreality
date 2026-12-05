@@ -89,6 +89,20 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "title": "Video Model",
           "type": "string"
+        },
+        "avoid": {
+          "anyOf": [
+            {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What no still in this look may show, added to every keyframe's and reference still's \"Must not appear\" list after the shot's own: for a painted look, \"a photograph, photorealistic rendering\" (#157). None adds nothing.",
+          "title": "Avoid"
         }
       },
       "required": [
@@ -448,8 +462,8 @@
   "description": "The channel's identity. Generators follow it and critics grade against it.",
   "properties": {
     "schema_version": {
-      "const": "2.0",
-      "description": "Version of this contract. Always \"2.0\".",
+      "const": "2.1",
+      "description": "Version of this contract. Always \"2.1\".",
       "title": "Schema Version",
       "type": "string"
     },

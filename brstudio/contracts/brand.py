@@ -160,6 +160,14 @@ class FilmLook(ContractModel):
     motion: LookMotion = Field(description="restrained (photoreal) or animated (illustrated).")
     image_model: SnakeName = Field(description="The models.yaml key the keyframes are made on.")
     video_model: SnakeName = Field(description="The models.yaml key the clips are made on.")
+    avoid: NonBlank | None = Field(
+        default=None,
+        description=(
+            "What no still in this look may show, added to every keyframe's and reference "
+            'still\'s "Must not appear" list after the shot\'s own: for a painted look, "a '
+            'photograph, photorealistic rendering" (#157). None adds nothing.'
+        ),
+    )
 
     @property
     def named_references(self) -> frozenset[int]:
@@ -255,8 +263,9 @@ class BrandBible(Artifact):
 
     kind: ClassVar[str] = "brand_bible"
 
-    # 2.0 replaced `look.style` with named `looks` and a `default_look` (#139, ADR 0032).
-    schema_version: Literal["2.0"] = Field(description='Version of this contract. Always "2.0".')
+    # 2.0 replaced `look.style` with named `looks` and a `default_look` (#139, ADR 0032); 2.1
+    # added a look's optional `avoid` (#157).
+    schema_version: Literal["2.1"] = Field(description='Version of this contract. Always "2.1".')
     narrator: Narrator = Field(description="Narrator voice and backup.")
     look: Look = Field(description="Colour grade, palette, fonts and title styles.")
     looks: FrozenMapping[LookName, FilmLook] = Field(
