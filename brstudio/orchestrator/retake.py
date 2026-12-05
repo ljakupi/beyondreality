@@ -124,6 +124,10 @@ def _extra_references(
     missing = [str(path) for path in references if not path.is_file()]
     if missing:
         raise RetakeRefusedError(f"reference images not found: {', '.join(missing)}")
+    style = [ctx.brand_dir / relative for relative in look.references]
+    every = [path.resolve() for path in (*style, *references)]
+    if len(set(every)) < len(every):
+        raise RetakeRefusedError("the same reference image is sent twice; pass each one once")
     return tuple(references)
 
 

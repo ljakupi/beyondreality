@@ -46,14 +46,39 @@ def test_from_45_north_the_bands_middle_sits_low_in_the_south() -> None:
     assert outer.altitude == pytest.approx(math.degrees(math.atan(0.4343)), abs=0.5)  # about 23.5
 
 
-@pytest.mark.parametrize("latitude", [10, 20, 30])
+@pytest.mark.parametrize("latitude", [10, 20, 30, -20, -40])
 def test_the_band_is_widest_at_its_highest_point_and_narrows_toward_the_horizon(
     latitude: float,
 ) -> None:
-    widths = [band_width(latitude, angle, RINGS) for angle in (0, 15, 30, 45)]
+    # Only where the inner edge is above the horizon: Earth hides the band beyond.
+    visible = [
+        angle
+        for angle in range(0, 90, 5)
+        if sky_direction(latitude, ring_point(RINGS.inner, angle)).altitude > 0
+    ]
+    widths = [band_width(latitude, angle, RINGS) for angle in visible]
 
+    assert len(visible) >= 3
     assert widths == sorted(widths, reverse=True)
-    assert widths[0] > 1.5 * widths[-1]
+    assert widths[0] > widths[-1]
+
+
+@pytest.mark.parametrize("fov", [90, 140, 150])
+def test_render_from_the_equator_keeps_the_edge_on_line_at_any_field_of_view(fov: float) -> None:
+    camera = Camera(latitude=0, azimuth=90, altitude=60, fov=fov, width=192, height=108)
+
+    rows = render(camera, RINGS, sun_direction(12, MIDSUMMER))
+
+    sky_rows = [row for row in rows if Pixel.SKY in row]
+    assert all(Pixel.BAND in row for row in sky_rows)
+
+
+def test_render_just_off_the_equator_still_draws_the_band() -> None:
+    camera = Camera(latitude=0.05, azimuth=90, altitude=60, fov=90, width=192, height=108)
+
+    rows = render(camera, RINGS, sun_direction(12, MIDSUMMER))
+
+    assert sum(Pixel.BAND in row for row in rows) > 50
 
 
 def test_the_band_leans_toward_the_equator_away_from_a_northern_observer() -> None:

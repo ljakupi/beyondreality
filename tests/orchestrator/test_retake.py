@@ -15,6 +15,7 @@ from brstudio.contracts.visuals import Visuals
 from brstudio.db.models import ArtifactRecord, Asset
 from brstudio.db.productions import find_production
 from brstudio.errors import RetakeRefusedError
+from brstudio.hashing import sha256_file
 from brstudio.orchestrator.retake import (
     estimate_retake,
     plan_retake,
@@ -26,6 +27,8 @@ from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.fakes import FakeProviders
 from brstudio.providers.fakes.common import fake_request_hash
+from brstudio.providers.higgsfield.common import HiggsfieldConfig
+from brstudio.providers.higgsfield.image import estimate_cost
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.productions import NewProduction
 from tests.orchestrator.conftest import MakeSetup
@@ -330,6 +333,9 @@ async def test_plan_retake_sends_extra_references_after_the_looks_own(
     style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
     assert plan.requests["sh1"].references == (style, SKETCH)
     assert fake_request_hash(plan.requests["sh1"]) != fake_request_hash(plain.requests["sh1"])
+    # The real adapter's request hash covers the sketch too, by its content.
+    call = estimate_cost(HiggsfieldConfig(registry=setup.registry), plan.requests["sh1"])
+    assert call.inputs["reference_2"] == sha256_file(SKETCH)
 
 
 async def test_unnamed_references_lists_an_extra_no_prompt_names(
@@ -371,3 +377,15 @@ async def test_plan_retake_refuses_a_missing_reference(
 
     with pytest.raises(RetakeRefusedError, match="reference images not found"):
         await plan_retake(setup, "rings", ("sh1",), references=(tmp_path / "nope.png",))
+
+
+async def test_plan_retake_refuses_the_same_reference_twice(
+    referenced: Callable[[FakeProviders], RunSetup],
+    new_fakes: Callable[[], FakeProviders],
+    tmp_path: Path,
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
+
+    with pytest.raises(RetakeRefusedError, match="sent twice"):
+        await plan_retake(setup, "rings", ("sh1",), references=(style,))

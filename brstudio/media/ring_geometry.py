@@ -20,6 +20,9 @@ from enum import Enum
 type Vec = tuple[float, float, float]
 
 OBLIQUITY = 23.44  # degrees: the Sun's greatest distance from the equatorial plane
+# Within this many degrees of the equator the band is thinner than any pixel, so the observer
+# counts as in the ring plane and the band is drawn edge-on, one pixel wide.
+EQUATOR_SNAP_DEG = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,8 +138,7 @@ def classify(camera: Camera, rings: Rings, sun: Vec, x: int, y: int) -> Pixel:
     up, _, _ = _local_axes(camera.latitude)
     if _dot(d, up) < 0:
         return Pixel.GROUND
-    # A ray within one pixel of the ring plane counts as grazing it (from the equator).
-    hit = _ring_hit(observer(camera.latitude), d, rings, camera.fov / camera.width)
+    hit = _ring_hit(observer(camera.latitude), d, rings, _pixel_deg(camera))
     if hit is None:
         return Pixel.SKY
     return Pixel.GAP if in_shadow(hit, sun) else Pixel.BAND
@@ -164,12 +166,20 @@ def _ray(camera: Camera, x: int, y: int) -> Vec:
     return _unit(_add(forward, _add(_scale(right, u), _scale(image_up, v))))
 
 
+def _pixel_deg(camera: Camera) -> float:
+    """The angle one pixel spans at the centre of the frame, in degrees (a rectilinear lens's
+    widest pixel), so an edge-on band is drawn at least one pixel wide."""
+    return math.degrees(2 * math.tan(math.radians(camera.fov) / 2) / camera.width)
+
+
 def _ring_hit(origin: Vec, d: Vec, rings: Rings, grazing_deg: float) -> Vec | None:
-    """Where a ray first meets ring material, or None. A ray grazing the plane (as every ray
-    does from the equator) counts if it passes through the annulus within the plane."""
-    grazing = abs(math.degrees(math.asin(max(-1.0, min(1.0, d[2]))))) < grazing_deg
-    if grazing and abs(origin[2]) < 1e-9:
-        return _in_plane_hit(origin, d, rings)
+    """Where a ray first meets ring material, or None. From within EQUATOR_SNAP_DEG of the
+    equator the observer counts as in the ring plane, and a ray within `grazing_deg` of the
+    plane counts if it passes through the annulus within the plane (the band seen edge-on)."""
+    near_plane = abs(origin[2]) < math.sin(math.radians(EQUATOR_SNAP_DEG))
+    if near_plane:
+        grazing = abs(math.degrees(math.asin(max(-1.0, min(1.0, d[2]))))) < grazing_deg
+        return _in_plane_hit((origin[0], origin[1], 0.0), d, rings) if grazing else None
     if abs(d[2]) < 1e-12:
         return None
     t = -origin[2] / d[2]
