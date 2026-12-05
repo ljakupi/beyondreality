@@ -940,7 +940,8 @@ def retake(  # noqa: PLR0913, PLR0917
         typer.Option(
             "--note",
             help="An instruction added to the end of the shot's prompt (repeatable; one shot "
-            'only), e.g. "her face is the same olive green". Not with --prompt-file.',
+            'only), e.g. "her face is the same olive green". It builds on the newest prompt, so a '
+            "note already given stays. Not with --prompt-file.",
         ),
     ] = None,
     reference: Annotated[

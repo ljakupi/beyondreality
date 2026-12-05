@@ -124,7 +124,8 @@ def test_br_retake_with_a_note_saves_the_storyboard_with_it_appended(
 
     assert code == 0, stderr
     board = Storyboard.model_validate_json((folder / "storyboard/storyboard.v2.json").read_bytes())
-    assert board.shots[0].prompt == f"{before.shots[0].prompt} The band is smooth. No moon."
+    original = before.shots[0].prompt.removesuffix(".")
+    assert board.shots[0].prompt == f"{original}. The band is smooth. No moon."
     assert "Saved keyframes v2 and storyboard v2" in stdout
 
 

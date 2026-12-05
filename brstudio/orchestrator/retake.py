@@ -2,12 +2,12 @@
 
 Stills are reviewed after `br run --stop-after keyframes`. A still that came back wrong is
 redone here as a new take (the shot's next seed, which a seedless model hashes as the take,
-ADR 0027) or from an edited prompt. It's made on the production's look with the keyframes
-stage's own helpers (`stages/stills.py`), so the model, references and prompt are the stage's.
-The result is a new version of the keyframes artifact with only those shots replaced (and, for
-an edited prompt, a new storyboard version), which the next `br run` reuses as the newest of
-its kind (ADR 0019). A retake is refused once a stage after keyframes is saved, since that
-stage was built on the old stills.
+ADR 0027), from an edited prompt, or with notes added to its prompt (#153). It's made on the
+production's look with the keyframes stage's own helpers (`stages/stills.py`), so the model,
+references and prompt are the stage's. The result is a new version of the keyframes artifact
+with only those shots replaced (and, for an edited or noted prompt, a new storyboard version),
+which the next `br run` reuses as the newest of its kind (ADR 0019). A retake is refused once a
+stage after keyframes is saved, since that stage was built on the old stills.
 """
 
 from collections.abc import Mapping, Sequence
@@ -125,8 +125,7 @@ def _check_edits(shot_ids: Sequence[str], prompt: str | None, notes: Sequence[st
 def _noted_prompt(setup: RunSetup, board: Storyboard, shot_id: str, notes: Sequence[str]) -> str:
     """`shot_id`'s prompt with `notes` appended, each ending its sentence, within the word limit."""
     original = next(shot for shot in board.shots if shot.id == shot_id).prompt
-    sentences = [n.strip() if n.strip()[-1] in ".!?" else f"{n.strip()}." for n in notes]
-    prompt = " ".join((original.strip(), *sentences))
+    prompt = " ".join(_sentence(text) for text in (original, *notes))
     words, limit = len(prompt.split()), _max_words(setup)
     if words > limit:
         raise RetakeRefusedError(
@@ -134,6 +133,19 @@ def _noted_prompt(setup: RunSetup, board: Storyboard, shot_id: str, notes: Seque
             f"{limit}-word limit; shorten the notes, or rewrite the prompt with --prompt-file"
         )
     return prompt
+
+
+# Marks that end a sentence, and the closing quotes and brackets that may follow one. The
+# typographic ones are built from code points, since they look like plain quotes in source.
+_SENTENCE_ENDS = (".", "!", "?", chr(0x2026))
+_CLOSERS = "\"')]" + chr(0x201D) + chr(0x2019)
+
+
+def _sentence(text: str) -> str:
+    """`text` stripped, with a full stop added unless it already ends a sentence (closing quotes
+    and brackets after the mark count)."""
+    text = text.strip()
+    return text if text.rstrip(_CLOSERS).endswith(_SENTENCE_ENDS) else f"{text}."
 
 
 def _max_words(setup: RunSetup) -> int:

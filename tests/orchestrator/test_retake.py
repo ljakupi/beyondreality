@@ -219,19 +219,34 @@ async def test_plan_retake_refuses_a_prompt_for_more_than_one_shot(
 NOTE = "The band is smooth and nearly straight."
 
 
+def _ended(prompt: str) -> str:
+    """`prompt` as a note follows it: ending its sentence (the sample's prompts have no stop)."""
+    return prompt if prompt.endswith(".") else f"{prompt}."
+
+
 async def test_run_retake_with_a_note_saves_the_shots_prompt_with_it_appended(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    before = await _latest(setup, Storyboard)
+
+    await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
+
+    board = await _latest(setup, Storyboard)
+    assert board.shots[0].prompt == f"{_ended(before.shots[0].prompt)} {NOTE}"
+
+
+async def test_run_retake_with_a_note_saves_new_storyboard_and_keyframes_versions(
     make_setup: MakeSetup,
     new_fakes: Callable[[], FakeProviders],
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
-    before = await _latest(setup, Storyboard)
 
-    result = await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
+    await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
 
-    board = await _latest(setup, Storyboard)
-    assert board.shots[0].prompt == f"{before.shots[0].prompt} {NOTE}"
-    assert (result.storyboard_version, result.keyframes_version) == (2, 2)
+    versions = (await _versions(sessions, "storyboard"), await _versions(sessions, "keyframes"))
+    assert versions == ([1, 2], [1, 2])
 
 
 async def test_run_retake_with_a_note_leaves_the_other_shots_unchanged(
@@ -251,9 +266,11 @@ async def test_plan_retake_asks_for_the_still_with_the_note_in_its_prompt(
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
 
+    original = (await _latest(setup, Storyboard)).shots[0].prompt
+
     plan = await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,))
 
-    assert plan.requests["sh1"].prompt.find(NOTE) > 0
+    assert plan.requests["sh1"].prompt.startswith(f"{LEAD_IN} {_ended(original)} {NOTE}")
 
 
 async def test_plan_retake_joins_several_notes_each_ending_its_sentence(
@@ -264,7 +281,36 @@ async def test_plan_retake_joins_several_notes_each_ending_its_sentence(
 
     plan = await plan_retake(setup, "rings", ("sh1",), notes=(" no moon ", "The sea is calm!"))
 
-    assert plan.storyboard.shots[0].prompt == f"{original} no moon. The sea is calm!"
+    assert plan.storyboard.shots[0].prompt == f"{_ended(original)} no moon. The sea is calm!"
+
+
+@pytest.mark.parametrize(
+    ("note", "sentence"),
+    [
+        pytest.param('the sign reads "Exit."', 'the sign reads "Exit."', id="closing-quote"),
+        pytest.param("(no moon)", "(no moon).", id="bracket-without-a-stop"),
+        pytest.param("then it fades\u2026", "then it fades\u2026", id="ellipsis"),
+    ],
+)
+async def test_plan_retake_ends_a_note_with_one_full_stop_at_most(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders], note: str, sentence: str
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh1",), notes=(note,))
+
+    assert plan.storyboard.shots[0].prompt.endswith(f" {sentence}")
+
+
+async def test_plan_retake_ends_an_unpunctuated_prompt_before_its_note(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), prompt="Rings over a bay"))
+
+    plan = await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,))
+
+    assert plan.storyboard.shots[0].prompt == f"Rings over a bay. {NOTE}"
 
 
 async def test_plan_retake_with_a_note_takes_the_seed_asked_for(
@@ -458,6 +504,22 @@ async def test_unnamed_references_lists_an_extra_no_prompt_names(
     edited = await plan_retake(setup, "rings", ("sh1",), prompt=named, references=(EXTRA,))
 
     assert (unnamed_references(plain, 1), unnamed_references(edited, 1)) == ([2], [])
+
+
+async def test_unnamed_references_counts_a_reference_a_note_names(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    plan = await plan_retake(
+        setup,
+        "rings",
+        ("sh1",),
+        notes=("Keep the band's shape as in @image_2",),
+        references=(EXTRA,),
+    )
+
+    assert unnamed_references(plan, 1) == []
 
 
 async def test_plan_retake_refuses_references_on_a_model_without_them(
