@@ -215,11 +215,12 @@ as rows of identical faces. Only a prompt that spells out the geometry comes bac
 - **Follow the visual note.** A shot that shows a subject with a visual note names it in
   `subjects`, describes it in the note's words, and puts the note's pitfalls in its
   `negative_prompt`.
-- **The right species.** When a subject is one particular species or kind that has look-alikes
+- **The exact species.** When a subject is one particular species or kind that has look-alikes
   (a plant, an animal, a tool, a vehicle), its note's `appearance` names the features that tell it
-  apart from its look-alikes: the shape, the edge, the proportions, the markings. Every shot
-  showing it repeats those features in the note's words. Without them the image model draws the
-  commonest look-alike.
+  apart from its look-alikes: the shape, the edge, the proportions, the markings. When no note
+  covers it, each shot that shows it names them in its own `prompt`. Every shot showing it
+  repeats those features, in the note's words where there is one. Without them the image model
+  draws the commonest look-alike.
 - **Work out the view first.** Before you write a shot, work out how each impossible or
   unfamiliar subject would really look from that exact camera position and time of day, then
   write the answer as what the eye sees: where in the frame it is, its apparent size, its
@@ -229,14 +230,15 @@ as rows of identical faces. Only a prompt that spells out the geometry comes bac
   and reddens), how the light falls on it, and where its shadows fall.
 - **Bodies as they are.** A person or animal has the limbs its body has, no more and no fewer: a
   person has two arms and two legs. When a shot shows someone using both arms, say which hand does
-  what. The hand working on an arm belongs to the opposite arm, so a prompt that leaves this
-  unclear lets the image model add a third arm to explain the action.
+  what, as in "his right hand sets the watch on his left wrist". An arm can tend the same person's
+  other arm, never itself, so no one grips one of their own arms with both arms, though both may
+  grip someone else's. A prompt that leaves this unclear lets the image model add a third arm.
 - **One light source.** Each shot has one light source, or one main one, and every shadow,
   highlight and rim light agrees with it. Shadows fall away from it, and lit sides face it.
 - **Noted qualities never in silhouette.** A subject whose note sets a defining quality, a
-  colour, a marking, a sheen, is never lit only from behind. Turn that quality toward the light,
-  or let a rim or bounce light catch it: in silhouette it disappears, and the subject looks
-  ordinary.
+  colour, a marking, a sheen, is never lit only from behind. Turn that quality toward the main
+  light, or add a fill or bounce light from near the camera; a rim light alone shows only its
+  outline. In silhouette the quality disappears, and the subject looks ordinary.
 - **Consistent scale.** Familiar things in the frame (a boat, a house) set the scale, and the
   subject's size follows from its real distance. Nothing grows or shrinks to suit the
   composition.

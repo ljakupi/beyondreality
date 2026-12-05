@@ -1093,12 +1093,15 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     microscopic surface texture (hairs, pores, fibres, scuffs), which the image model renders as a photograph
     whatever the style says; the photographic branch is unchanged
   - v10 (#166; scenes prompt `scenes.v9`), three physics rules for every look, from #0018's stills:
-    - bodies as they are: a person has two arms, and a shot using both says which hand does what (a hand
-      working on one forearm while both pinched its cuff gave the figure three arms)
+    - bodies as they are: a person has two arms, a hand works on the same person's other arm, never its own,
+      and a shot using both says which hand does what (both hands pinching a cuff on one forearm gave the
+      figure three arms)
     - the right species: a note names the features that tell a species or kind apart from its look-alikes,
-      and every shot repeats them (a grape leaf drawn from its lobes alone came out as a maple leaf)
+      and every shot repeats them; a shot of one without a note names them in its `prompt` (a grape leaf
+      drawn from its lobes alone came out as a maple leaf)
     - noted qualities never in silhouette: a subject with a defining colour or marking is never lit only
-      from behind (a backlit hand lost its noted colour)
+      from behind; the quality faces the main light or a fill from the camera's side, since a rim light shows
+      only its edge (a backlit hand lost its noted colour)
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids

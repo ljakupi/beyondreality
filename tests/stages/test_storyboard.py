@@ -628,6 +628,11 @@ VISUAL_NOTES = [
     pytest.param(
         "For anything never photographed, anchor it in a real material and look.", id="material"
     ),
+    pytest.param(
+        "For a particular species or kind that has look-alikes, name the features that tell it "
+        "apart from its look-alikes, or the image model draws the commonest one.",
+        id="species",
+    ),
     pytest.param("or that it stays perfectly still and rigid", id="motion"),
     pytest.param("the wrong shapes image models tend to draw for it", id="pitfalls"),
     pytest.param(
@@ -773,9 +778,14 @@ def test_storyboard_prompts_v10_leave_the_surface_texture_rule_out_of_a_photogra
 # Bodies, species and lighting as they really are (#166): in #0018 a shot gave a figure three
 # arms, a note's leaf came out as a look-alike species, and a backlit trait vanished.
 ACCURACY = [
-    pytest.param("which hand does what", id="bodies"),
-    pytest.param("the features that tell it apart from its look-alikes", id="species"),
-    pytest.param("never in silhouette", id="silhouette"),
+    pytest.param("which hand does what", id="which-hand"),
+    pytest.param("An arm can tend the same person's other arm, never itself", id="own-arm"),
+    pytest.param("Every shot showing it repeats those features", id="species"),
+    pytest.param(
+        "When no note covers it, each shot that shows it names them", id="species-unnoted"
+    ),
+    pytest.param("is never lit only from behind", id="silhouette"),
+    pytest.param("a rim light alone shows only its outline", id="rim-light"),
 ]
 
 
