@@ -201,3 +201,42 @@ def test_br_run_after_a_retake_makes_the_film_from_the_new_still(
     visuals = Visuals.model_validate_json((folder / "video/visuals.v1.json").read_bytes())
     assert visuals.shots[0].keyframe == retaken.shots[0].keyframe
     assert (folder / "renders").is_dir()
+
+
+def test_br_retake_refuses_an_empty_prompt_file(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    _stills(fresh_database_migrated, library)
+    empty = tmp_path / "empty.txt"
+    empty.write_text("  \n")
+
+    code, _, stderr = _invoke(
+        fresh_database_migrated,
+        library,
+        *("retake", SLUG, "sh1", "--prompt-file", str(empty), "--offline"),
+    )
+
+    assert code == 2
+    assert "the prompt is empty" in stderr
+    assert _versions(fresh_database_migrated, "storyboard") == [1]
+
+
+def test_br_run_after_a_prompt_retake_reuses_the_edited_storyboard(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    _stills(fresh_database_migrated, library)
+    prompt = tmp_path / "sh1.txt"
+    prompt.write_text("A broad band of ice and rock spans the night sky, highest at the centre.")
+    _invoke(
+        fresh_database_migrated,
+        library,
+        *("retake", SLUG, "sh1", "--prompt-file", str(prompt), "--offline"),
+    )
+
+    code, stdout, stderr = _invoke(fresh_database_migrated, library, *RUN)
+
+    assert code == 0, stderr
+    assert "storyboard: storyboard/storyboard.v2.json (reused)" in stdout
+    assert "keyframes: images/keyframes.v2.json (reused)" in stdout

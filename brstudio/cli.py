@@ -946,7 +946,7 @@ def retake(  # noqa: PLR0913, PLR0917
         bible = load_brand_bible(brand)
     except BrandBibleError as error:
         raise _problems_found(str(error), error.problems) from error
-    prompt = _read_prompt_file(prompt_file) if prompt_file is not None else None
+    prompt = _prompt_text(None, prompt_file) if prompt_file is not None else None
     config = PipelineConfig(settings.library_root, bible, load_gates(), load_models(), brand.parent)
     url = str(settings.database_url)
 
@@ -972,8 +972,10 @@ def retake(  # noqa: PLR0913, PLR0917
         typer.echo("Offline: fake providers, nothing to pay for.")
     else:
         call = planned[0]
+        cached = " (cached)" if total == 0 else ""
         typer.echo(
-            f"Estimate: {call.provider} {call.model}: {_count(len(planned), 'still')}, ${total:.4f}"
+            f"Estimate: {call.provider} {call.model}: {_count(len(planned), 'still')}, "
+            f"${total:.4f}{cached}"
         )
         if total > 0:
             _ask_to_spend(total, slug, yes=yes)

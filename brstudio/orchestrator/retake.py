@@ -13,10 +13,12 @@ stage was built on the old stills.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from pydantic import ValidationError
+
 from brstudio.config.models import ModelRegistry
-from brstudio.contracts.base import FileRef
+from brstudio.contracts.base import FileRef, validation_problems
 from brstudio.contracts.keyframes import Keyframes, ShotKeyframe
-from brstudio.contracts.storyboard import Scene, Storyboard
+from brstudio.contracts.storyboard import Scene, Shot, Storyboard
 from brstudio.db.models import Production
 from brstudio.db.productions import find_production
 from brstudio.errors import RetakeRefusedError
@@ -78,7 +80,7 @@ async def plan_retake(
     """The stills `shot_ids` would be redone as, or RetakeRefusedError, before any call."""
     if prompt is not None and len(shot_ids) != 1:
         raise RetakeRefusedError("--prompt-file edits one shot at a time; name one shot")
-    production, board, keyframes = await _saved(setup, slug)
+    production, board, keyframes, taken = await _saved(setup, slug)
     known = [shot.id for shot in keyframes.shots]
     for shot_id in shot_ids:
         if shot_id not in known:
@@ -87,10 +89,7 @@ async def plan_retake(
     if prompt is not None:
         board = _with_prompt(setup, board, shot_ids[0], prompt.strip(), ctx)
     shots = {shot.id: shot for shot in board.shots}
-    current = {entry.id: entry.seed for entry in keyframes.shots}
-    seeds = {
-        shot_id: seed if seed is not None else (current[shot_id] or 1) + 1 for shot_id in shot_ids
-    }
+    seeds = {shot_id: seed if seed is not None else taken[shot_id] + 1 for shot_id in shot_ids}
     spec = still_spec(ctx, board)
     requests = {
         shot_id: still_request(ctx, shots[shot_id], spec, seeds[shot_id]) for shot_id in shot_ids
@@ -146,8 +145,12 @@ async def run_retake(setup: RunSetup, plan: RetakePlan) -> RetakeResult:
     return RetakeResult(production, keyframes_version, board_version, files, before, after)
 
 
-async def _saved(setup: RunSetup, slug: str) -> tuple[Production, Storyboard, Keyframes]:
-    """The production, and its newest storyboard and stills, with no later stage saved."""
+async def _saved(
+    setup: RunSetup, slug: str
+) -> tuple[Production, Storyboard, Keyframes, dict[str, int]]:
+    """The production, its newest storyboard and stills (with no later stage saved), and the
+    highest take each shot has had in any saved version, so a new take never repeats one (a
+    repeated take would be a cache hit: the same still at $0). The first take counts as 1."""
     async with setup.sessions() as session:
         production = await find_production(session, slug)
         if production is None:
@@ -161,11 +164,17 @@ async def _saved(setup: RunSetup, slug: str) -> tuple[Production, Storyboard, Ke
             )
         board = await store.load_latest(production, Storyboard)
         keyframes = await store.load_latest(production, Keyframes)
+        versions = [r for r in await store.list(production) if r.kind == Keyframes.kind]
+        history = [store.load(production, record, Keyframes) for record in versions]
     if board is None or keyframes is None:
         raise RetakeRefusedError(
             f"{slug!r} has no stills yet; make them first with: br run … --stop-after keyframes"
         )
-    return production, board, keyframes
+    taken: dict[str, int] = {}
+    for version in history:
+        for entry in version.shots:
+            taken[entry.id] = max(taken.get(entry.id, 1), entry.seed or 1)
+    return production, board, keyframes, taken
 
 
 def _context(setup: RunSetup, production: Production) -> StageContext:
@@ -195,8 +204,14 @@ def _with_prompt(
     setup: RunSetup, board: Storyboard, shot_id: str, prompt: str, ctx: StageContext
 ) -> Storyboard:
     """`board` with `shot_id`'s prompt replaced, once the storyboard's prompt checks pass."""
-    edited = next(shot for shot in board.shots if shot.id == shot_id)
-    edited = edited.model_copy(update={"prompt": prompt})
+    original = next(shot for shot in board.shots if shot.id == shot_id)
+    try:  # validated, so a blank prompt is refused as the contract refuses it
+        edited = Shot.model_validate({**original.model_dump(), "prompt": prompt})
+    except ValidationError as error:
+        details = "; ".join(validation_problems(error))
+        raise RetakeRefusedError(
+            f"the edited prompt for {shot_id} isn't usable: {details}"
+        ) from error
     alone = Scene(id="edited", description="The edited shot.", shots=(edited,))
     max_words = int(setup.gates.stage(STORYBOARD).threshold(MAX_PROMPT_WORDS))
     problems = prompt_problems(

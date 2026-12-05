@@ -104,6 +104,28 @@ async def test_run_retake_again_takes_the_take_after_the_last(
     assert plan.seeds == {"sh1": 3}
 
 
+async def test_plan_retake_never_repeats_a_take_after_going_back_with_seed(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    for seed in (None, None, 2):  # takes 2, 3, then 2 again
+        await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), seed=seed))
+
+    plan = await plan_retake(setup, "rings", ("sh1",))
+
+    assert plan.seeds == {"sh1": 4}
+
+
+async def test_plan_retake_asks_once_for_a_shot_named_twice(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh1", "sh1"))
+
+    assert list(plan.requests) == ["sh1"]
+
+
 async def test_plan_retake_takes_the_seed_asked_for(
     make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
 ) -> None:
@@ -153,6 +175,19 @@ async def test_plan_retake_refuses_a_prompt_the_storyboard_checks_refuse(
 
     with pytest.raises(RetakeRefusedError, match=problem):
         await plan_retake(setup, "rings", ("sh1",), prompt=prompt)
+
+
+async def test_plan_retake_refuses_a_blank_prompt_before_saving_anything(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="the edited prompt for sh1 isn't usable"):
+        await plan_retake(setup, "rings", ("sh1",), prompt="   ")
+
+    assert await _versions(sessions, "storyboard") == [1]
 
 
 async def test_plan_retake_refuses_a_prompt_for_more_than_one_shot(
