@@ -747,7 +747,6 @@ def test_storyboard_prompts_v9_ask_each_shot_for_its_subjects(
     assert rule in _flat(render(make_context, look))
 
 
-
 # A painted look's shots describe forms and light, not microscopic texture, which the image model
 # renders as a photograph whatever the style says (#157).
 PAINTED_FORMS = "not microscopic surface texture"
@@ -769,6 +768,7 @@ def test_storyboard_prompts_v9_leave_the_surface_texture_rule_out_of_a_photograp
     make_context: MakeContext, render: Callable[[MakeContext, str | None], str]
 ) -> None:
     assert PAINTED_FORMS not in _flat(render(make_context, None))
+
 
 def test_storyboard_prompt_v9_examples_list_their_subjects(make_context: MakeContext) -> None:
     subjects = _example_fields(_storyboard_prompt(make_context), "subjects")

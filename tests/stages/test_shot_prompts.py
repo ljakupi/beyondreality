@@ -37,7 +37,6 @@ def test_keyframe_prompt_leaves_out_the_exclusions_when_a_shot_names_none() -> N
     assert "Must not appear" not in prompt
 
 
-
 # The look's own exclusions (#157): a painted look rules out a photograph in every still.
 AVOID = "a photograph, photorealistic rendering"
 
@@ -54,6 +53,7 @@ def test_keyframe_prompt_gives_the_looks_exclusions_when_the_shot_names_none() -
     prompt = keyframe_prompt(_shot("A beach."), lead_in=LEAD_IN, style=STYLE, avoid=AVOID)
 
     assert prompt.endswith(f"{STYLE}. Must not appear: a photograph, photorealistic rendering.")
+
 
 def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot_shows() -> None:
     prompt = keyframe_prompt(

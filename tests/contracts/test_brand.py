@@ -111,7 +111,6 @@ def test_brand_bible_reads_each_looks_fields() -> None:
     )
 
 
-
 def test_brand_bible_look_reads_its_own_exclusions() -> None:
     bible = _validate(_with("looks.luminous-flat.avoid", "a photograph"))
 
@@ -120,6 +119,7 @@ def test_brand_bible_look_reads_its_own_exclusions() -> None:
 
 def test_brand_bible_look_without_exclusions_has_none() -> None:
     assert _validate(VALID).looks["cinematic-realism"].avoid is None
+
 
 def test_brand_bible_look_counts_the_references_its_words_name() -> None:
     flat = _validate(VALID).looks["luminous-flat"]
