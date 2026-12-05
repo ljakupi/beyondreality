@@ -100,3 +100,11 @@ def test_reference_prompt_adds_the_looks_exclusions_last() -> None:
         "repeat of the subject, ordinary skin, a grey shirt, a photograph, photorealistic "
         "rendering."
     )
+
+
+def test_keyframe_prompt_joins_exclusions_ending_in_a_comma_cleanly() -> None:
+    prompt = keyframe_prompt(
+        _shot("A beach.", "aurora,"), lead_in=LEAD_IN, style=STYLE, avoid=AVOID
+    )
+
+    assert prompt.endswith("Must not appear: aurora, a photograph, photorealistic rendering.")

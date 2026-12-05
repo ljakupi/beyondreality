@@ -100,7 +100,7 @@ def exclusions(shot: Shot) -> list[str]:
 def _must_not_appear(*lists: str | None) -> list[str]:
     """One "Must not appear" sentence joining the lists given, in order, or nothing when none
     names anything."""
-    named = [text.strip().rstrip(".").strip() for text in lists if text and text.strip()]
+    named = [text.strip().rstrip(".,; ") for text in lists if text and text.strip(" .,;")]
     return [f"Must not appear: {', '.join(named)}."] if named else []
 
 

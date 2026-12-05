@@ -36,7 +36,7 @@ We adopt B and D, and not C. The user chose this on 2026-12-05.
 - **The painterly look's wording.** The brand bible's `painterly-matte` look takes B's `style` and `lead_in`.
 - **The look's own exclusions.** A look can name what no still may show: an optional `avoid` field on `FilmLook`, brand bible contract 2.1. `shot_prompts` adds it to every keyframe's and reference still's "Must not appear" list, after the shot's own exclusions. The painterly look avoids "a photograph, photorealistic rendering, crisp photographic texture, individual hairs or pores, shallow-focus lens blur".
 - **Shots without micro-detail.** Storyboard v9 and scenes v8 add a rule, "Painted forms", to the branch for non-photographic looks. A shot describes forms, light and colour as a painter would set them down, not microscopic surface texture. A close shot stays close and reads as a painted study. The photographic branch is unchanged.
-- **No second swatch.** A swatch with objects in it leaks into films. The first two changes reached a clearly painted result without one.
+- **No second swatch.** A swatch with objects in it leaks into films. B and D together reached a clearly painted result without one; B alone got only halfway.
 
 ## Consequences
 

@@ -38,7 +38,7 @@ def test_cli_brand_check_passes_on_the_committed_bible_by_default(
     result = runner.invoke(app, ["brand", "check"])
 
     assert result.exit_code == 0
-    assert result.stdout == "brand/brand_bible.yaml is a valid brand bible (schema 2.0).\n"
+    assert result.stdout == "brand/brand_bible.yaml is a valid brand bible (schema 2.1).\n"
 
 
 def test_cli_brand_check_warns_about_placeholder_voices_and_still_passes(tmp_path: Path) -> None:

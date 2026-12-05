@@ -125,7 +125,8 @@ async def test_keyframes_run_ends_every_still_with_the_looks_exclusions(
 ) -> None:
     await _run(_with_subjects(make_context, *SHORE, look=FLAT))
 
-    assert {r.prompt.endswith(", a photograph.") for r in fakes.image.requests} == {True}
+    ending = ", a photograph."
+    assert [r.prompt for r in fakes.image.requests if not r.prompt.endswith(ending)] == []
 
 
 async def test_keyframes_run_records_the_look_it_was_made_in(make_context: MakeContext) -> None:
