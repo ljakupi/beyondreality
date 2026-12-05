@@ -1026,7 +1026,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v7`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v8`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1080,6 +1080,11 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - `pitfalls` rule out the cartoon version of the trait, never the trait itself
     - a third worked note, for an impossible subject, shows the method
     - the scenes prompt stays `scenes.v6`, which copies the notes back unchanged
+  - v8 (#158, [ADR 0035](adr/0035-recurring-subjects-get-a-reference-still.md); contract 2.2, scenes prompt `scenes.v7`):
+    - each shot lists the visual notes' subjects it shows in `subjects`, by the notes' exact names (a subject
+      partly in frame counts), so the keyframes stage can send each recurring subject's reference still
+    - a shot carries a note's defining traits for every part of the subject in frame, never a partial version
+      (in #0015 a shot named the colour on the forearms only, and the face came out ordinary)
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
@@ -1090,11 +1095,12 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - each keyframe `prompt` runs at most `max_prompt_words` (90) words; the look's lead-in, the style and the
       exclusions are added later and don't count
     - no `prompt` opens with the look's lead-in, which code adds in front of it
+    - every name in a shot's `subjects` is one of the visual notes' subjects (#158)
 
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
     lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v6`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v7`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
@@ -1108,6 +1114,15 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     appear" list
   - stills fan out behind the provider's semaphore, one request per distinct still; the media go to the runner
     as `images/kf-<shot>-<sha8>.<png|jpg|webp>`
+  - **subject references** (#158, [ADR 0035](adr/0035-recurring-subjects-get-a-reference-still.md)): when the look's
+    image model takes references, a subject that two or more shots list in `subjects` (`recurring_subjects`)
+    first gets one reference still. Code builds its prompt from the note (`shot_prompts.reference_prompt`: the
+    lead-in, the subject and its appearance, the subject whole and alone in a three-quarter view against a plain
+    backdrop, the film's style), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
+    sends it after the look's references, and its prompt adds "Keep <subject> identical to `@image_n`: …". When the
+    model's `max_images` leaves no room, the subjects that fit are sent, in notes order. The references are saved in
+    the Keyframes artifact (1.1 `references`), so `br retake` and visuals retries send the same ones. Older 1.0
+    keyframes and 2.1 storyboards upgrade on read with none. The dry run prices them like any still.
   - **gate:** the schema, and a still for every storyboard shot in order (keyframe QC is #124). Score:
     `shots_with_a_still`
   - **retry** (L2, `max_attempts: 2`): every shot again, with the attempt number as its seed
