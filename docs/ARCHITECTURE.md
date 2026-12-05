@@ -1029,7 +1029,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v9`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v10`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1092,6 +1092,16 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     prompt `scenes.v8`): for a non-photographic look, a shot describes forms, light and colour, not
     microscopic surface texture (hairs, pores, fibres, scuffs), which the image model renders as a photograph
     whatever the style says; the photographic branch is unchanged
+  - v10 (#166; scenes prompt `scenes.v9`), three physics rules for every look, from #0018's stills:
+    - bodies as they are: a person has two arms, a hand works on the same person's other arm, never its own,
+      and a shot using both says which hand does what (both hands pinching a cuff on one forearm gave the
+      figure three arms)
+    - the right species: a note names the features that tell a species or kind apart from its look-alikes,
+      and every shot repeats them; a shot of one without a note names them in its `prompt` (a grape leaf
+      drawn from its lobes alone came out as a maple leaf)
+    - noted qualities never in silhouette: a subject with a defining colour or marking is never lit only
+      from behind; the quality faces the main light or a fill from the camera's side, since a rim light shows
+      only its edge (a backlit hand lost its noted colour)
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
@@ -1107,7 +1117,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
     lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v8`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v9`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
