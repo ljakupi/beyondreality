@@ -1029,7 +1029,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v10`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v11`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1096,12 +1096,21 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - bodies as they are: a person has two arms, a hand works on the same person's other arm, never its own,
       and a shot using both says which hand does what (both hands pinching a cuff on one forearm gave the
       figure three arms)
-    - the right species: a note names the features that tell a species or kind apart from its look-alikes,
+    - the exact species: a note names the features that tell a species or kind apart from its look-alikes,
       and every shot repeats them; a shot of one without a note names them in its `prompt` (a grape leaf
       drawn from its lobes alone came out as a maple leaf)
     - noted qualities never in silhouette: a subject with a defining colour or marking is never lit only
       from behind; the quality faces the main light or a fill from the camera's side, since a rim light shows
       only its edge (a backlit hand lost its noted colour)
+  - v11 (#170; scenes prompt `scenes.v10`), one more physics rule, close shots of a body part, from #0023's
+    stills:
+    - one simple action the image model draws well (holding, resting, touching, pressing), never fine work
+      with cloth, string or small parts (turning back a cuff came out as two hands wringing a loose sheet)
+    - a held or touched thing is sized next to the fingers or palm, so it can't grow (the cuff became a sheet)
+    - a resting limb presses into its support, and the prompt says where they meet (a forearm meant to lie
+      on a sill floated above it)
+    - the limb enters the frame through the border nearest the body, and a sleeve, a shoulder or the line
+      of the arm shows the body going on, never an empty sleeve
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
@@ -1117,7 +1126,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
     lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v9`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v10`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.

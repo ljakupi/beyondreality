@@ -29,8 +29,8 @@ from brstudio.stages.base import StageContext, StageSpec, Upstream, schema_gate
 from brstudio.stages.prompts import load_prompt
 
 NAME = "storyboard"
-PROMPT = "storyboard/storyboard.v10"
-SCENES_PROMPT = "storyboard/scenes.v9"
+PROMPT = "storyboard/storyboard.v11"
+SCENES_PROMPT = "storyboard/scenes.v10"
 # The registry key from models.yaml (red line 8). Visuals v0 (#26) makes every shot an
 # image-to-video clip on the look's video model, so every shot must fit its limits; the cost
 # router (#45) will route each tier to its own model.
