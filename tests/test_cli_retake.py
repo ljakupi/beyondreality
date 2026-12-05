@@ -22,7 +22,8 @@ BRAND = str(REPO / "brand" / "brand_bible.yaml")
 RINGS = "What if Earth had rings"
 FOLDER = "0001-what-if-earth-had-rings"
 SLUG = "what-if-earth-had-rings"
-RUN = ("run", RINGS, "--minutes", "1.5", "--offline")
+# Realism takes no reference images, so the plain retakes need none.
+RUN = ("run", RINGS, "--minutes", "1.5", "--look", "cinematic-realism", "--offline")
 
 
 def _env(url: URL, library: Path) -> dict[str, str]:

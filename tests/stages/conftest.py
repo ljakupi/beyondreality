@@ -42,9 +42,12 @@ type MakeContext = Callable[..., StageContext]
 
 @pytest.fixture
 def brand() -> BrandBible:
-    """The shipped brand bible with the test look added beside its own."""
+    """The shipped brand bible with the test look added beside its own, defaulting to realism
+    (no reference images), so stage tests don't depend on the channel's chosen look."""
     shipped = load_brand_bible(REPO / "brand" / "brand_bible.yaml")
-    return shipped.model_copy(update={"looks": {**shipped.looks, FLAT: FLAT_LOOK}})
+    return shipped.model_copy(
+        update={"looks": {**shipped.looks, FLAT: FLAT_LOOK}, "default_look": "cinematic-realism"}
+    )
 
 
 @pytest.fixture

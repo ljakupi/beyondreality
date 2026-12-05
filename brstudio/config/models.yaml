@@ -172,7 +172,8 @@ models:
     priced_at: "2026-12-01"
     source: "https://open.higgsfield.ai/models/kling-video/v4.0/image-to-video"
   # Reference images and end frames (#138, ADR 0031): entries beside the defaults, for named looks
-  # (#139) and the style test (#140). Nothing in the pipeline uses them yet. Bodies and prices from
+  # (#139). The default look, painterly-matte, makes every still on the Seedream edit entry (ADR
+  # 0033); the others serve `br try` and other looks. Bodies and prices from
   # each model's API contract, read 2026-12-04 at dash.higgsfield.ai/models/<model id>/llms.txt.
   # Nano Banana Pro and GPT Image aren't on the API (ADR 0027); Cinema Studio 4.0 has no
   # start-frame field and tops out at 720p, below gate 8's 1080 lines.

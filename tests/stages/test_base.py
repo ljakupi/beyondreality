@@ -92,7 +92,8 @@ def test_stage_context_look_is_the_bibles_default_for_a_production_without_one(
 ) -> None:
     ctx = make_context()
 
-    assert (ctx.look_name, ctx.look) == ("cinematic-realism", ctx.brand.looks["cinematic-realism"])
+    default = ctx.brand.default_look
+    assert (ctx.look_name, ctx.look) == (default, ctx.brand.looks[default])
 
 
 def test_stage_context_look_is_the_productions_own(make_context: MakeContext) -> None:
@@ -106,5 +107,5 @@ def test_stage_context_look_refuses_a_look_the_bible_lacks_naming_the_known_ones
 ) -> None:
     ctx = make_context(look="gone-look")
 
-    with pytest.raises(StageInputError, match="cinematic-realism, test-flat"):
+    with pytest.raises(StageInputError, match=", ".join(sorted(ctx.brand.looks))):
         _ = ctx.look

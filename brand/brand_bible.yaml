@@ -66,8 +66,8 @@ look:
 #                act, objects travel)
 #   image_model, video_model   keys in brstudio/config/models.yaml
 looks:
-  # The channel's realism look (#136, ADR 0030). Its grade was chosen from the 2026-12-02 keyframe
-  # test (look C, with the teal toned down).
+  # The realism look (#136, ADR 0030), the channel's first; the realism films keep it. Its grade
+  # was chosen from the 2026-12-02 keyframe test (look C, with the teal toned down).
   cinematic-realism:
     style: Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain
     lead_in: "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
@@ -75,7 +75,24 @@ looks:
     motion: restrained
     image_model: higgsfield_image
     video_model: higgsfield_video
-default_look: cinematic-realism
+  # The channel's look (#140, ADR 0033): a hand-painted matte backdrop with visible brushwork, for
+  # epic scale and slow wonder. Every film shares this style and nothing else.
+  painterly-matte:
+    style: >-
+      Hand-painted digital oils, visible loose brushstrokes, atmospheric perspective and epic
+      scale, dusky blues, ochres and glowing gold, canvas texture
+    lead_in: "Digital matte painting for an epic science documentary, in the style of @image_1:"
+    # A subject-free swatch of the painting (try-c45920cc, 2026-12-05): brushwork, palette and light,
+    # no objects, so no film's subject leaks into another. Seedream kept the painting best in the
+    # reference test (style-frames try-7aa9c7c6, against Kling edit's b7ab8004).
+    references: [looks/painterly-matte/style.jpg]
+    motion: animated
+    image_model: higgsfield_image_references_seedream
+    # The shoot-out (#140, shoot-out production): Kling 4.0 (try-f95d8420, $0.94 for 5 s) against
+    # Seedance 2.5 (try-0a5abcf0, $3.26). Seedance was slightly sharper; the user chose Kling, since
+    # the difference was small and a 30 s film costs about $7 in clips on Kling, $23 on Seedance.
+    video_model: higgsfield_video
+default_look: painterly-matte
 
 pacing:
   words_per_minute: 150

@@ -36,7 +36,8 @@ from tests.stages.conftest import FLAT_LOOK
 
 pytestmark = pytest.mark.integration
 
-RINGS = NewProduction("What if Earth had rings", 1.5, slug="rings")
+# Realism takes no reference images, so the plain retakes need none.
+RINGS = NewProduction("What if Earth had rings", 1.5, slug="rings", look="cinematic-realism")
 LEAD_IN = "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
 
 

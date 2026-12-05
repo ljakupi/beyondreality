@@ -41,15 +41,10 @@ def test_load_brand_bible_reads_the_committed_file() -> None:
     assert bible.look.lut == "br_cinematic.cube"
 
 
-def test_load_brand_bible_reads_the_default_realism_look_from_the_committed_file() -> None:
-    bible = load_brand_bible(COMMITTED)
-    realism = bible.looks[bible.default_look]
+def test_load_brand_bible_reads_the_realism_look_from_the_committed_file() -> None:
+    realism = load_brand_bible(COMMITTED).looks["cinematic-realism"]
 
-    assert (bible.default_look, realism.motion, realism.references) == (
-        "cinematic-realism",
-        LookMotion.RESTRAINED,
-        (),
-    )
+    assert (realism.motion, realism.references) == (LookMotion.RESTRAINED, ())
     assert realism.style.startswith("Cinematic grade")
     assert realism.lead_in.startswith("Film still from a large-format science documentary")
 
