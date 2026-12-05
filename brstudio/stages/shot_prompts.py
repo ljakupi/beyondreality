@@ -26,11 +26,13 @@ CAMERA = {
 }
 
 
-# How a subject's reference still frames it: the subject alone, so only its look carries over.
+# How a subject's reference still frames it: the subject alone, so only its look carries over,
+# and once: in #0016 a wide frame without "once" drew the subject twice, side by side.
 ALONE = (
-    "Shown whole and alone, in a three-quarter view against a plain, softly lit neutral "
-    "backdrop, nothing else in the frame."
+    "Shown once, whole and centred, a single instance in a three-quarter view against a plain, "
+    "softly lit neutral backdrop, nothing else in the frame."
 )
+COPIES = "a second copy, twin or repeat of the subject"
 
 
 def keyframe_prompt(
@@ -66,10 +68,12 @@ def _mid_sentence(subject: str) -> str:
 
 def reference_prompt(note: VisualNote, *, lead_in: str, style: str) -> str:
     """A recurring subject's reference still: the look's lead-in, the subject as its visual
-    note describes it, shown alone, then the film's style. Built from the note alone, so it
-    holds nothing about any one topic (ADR 0034)."""
+    note describes it, shown once and alone, the film's style, then what must not appear (a
+    copy of the subject and the note's pitfalls). Built from the note alone, so it holds
+    nothing about any one topic (ADR 0034)."""
     subject = f"{note.subject.strip()}: {sentence(note.appearance)}"
-    return " ".join([lead_in.strip(), subject, ALONE, sentence(style)])
+    excluded = f"Must not appear: {COPIES}, {sentence(note.pitfalls)}"
+    return " ".join([lead_in.strip(), subject, ALONE, sentence(style), excluded])
 
 
 def clip_prompt(shot: Shot) -> str:

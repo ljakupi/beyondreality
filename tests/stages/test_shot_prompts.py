@@ -63,11 +63,13 @@ NOTE = VisualNote(
 )
 
 
-def test_reference_prompt_shows_the_subject_alone_in_the_look_and_style() -> None:
+def test_reference_prompt_shows_the_subject_once_in_the_look_and_style() -> None:
     prompt = reference_prompt(NOTE, lead_in=f" {LEAD_IN} ", style=STYLE)
 
     assert prompt == (
         f"{LEAD_IN} The woman: Tall, olive-green skin across her face and forearms, a cream linen "
-        "shirt. Shown whole and alone, in a three-quarter view against a plain, softly lit "
-        f"neutral backdrop, nothing else in the frame. {STYLE}."
+        "shirt. Shown once, whole and centred, a single instance in a three-quarter view against "
+        "a plain, softly lit neutral backdrop, nothing else in the frame. "
+        f"{STYLE}. Must not appear: a second copy, twin or repeat of the subject, ordinary skin, "
+        "a grey shirt."
     )

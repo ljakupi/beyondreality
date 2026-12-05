@@ -1117,8 +1117,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - **subject references** (#158, [ADR 0035](adr/0035-recurring-subjects-get-a-reference-still.md)): when the look's
     image model takes references, a subject that two or more shots list in `subjects` (`recurring_subjects`)
     first gets one reference still. Code builds its prompt from the note (`shot_prompts.reference_prompt`: the
-    lead-in, the subject and its appearance, the subject whole and alone in a three-quarter view against a plain
-    backdrop, the film's style), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
+    lead-in, the subject and its appearance, the subject once, whole and alone in a three-quarter view against
+    a plain backdrop, the film's style, and a "Must not appear" of copies of it and the note's pitfalls), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
     sends it after the look's references, and its prompt adds "Keep <subject> identical to `@image_n`: …". When the
     model's `max_images` leaves no room, the subjects that fit are sent, in notes order. The references are saved in
     the Keyframes artifact (1.1 `references`), so `br retake` and visuals retries send the same ones. Older 1.0
