@@ -1,5 +1,5 @@
 from brstudio.contracts.storyboard import CameraMove, Shot, ShotTier, VisualNote
-from brstudio.stages.shot_prompts import keyframe_prompt, reference_prompt
+from brstudio.stages.shot_prompts import keep_identical, keyframe_prompt, reference_prompt
 
 LEAD_IN = "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
 STYLE = "Kodak Portra 400 look, natural colour, fine grain"
@@ -55,6 +55,15 @@ def test_keyframe_prompt_gives_the_looks_exclusions_when_the_shot_names_none() -
     assert prompt.endswith(f"{STYLE}. Must not appear: a photograph, photorealistic rendering.")
 
 
+def test_keep_identical_limits_a_subject_to_what_the_shot_describes() -> None:
+    sentence = keep_identical("The walker", 2)
+
+    assert sentence.endswith(
+        "Show only as much of the walker as this shot describes, "
+        "and nothing more of the walker anywhere else in the frame."
+    )
+
+
 def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot_shows() -> None:
     prompt = keyframe_prompt(
         _shot("A woman on a beach."),
@@ -66,9 +75,11 @@ def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot
     assert prompt == (
         f"{LEAD_IN} A woman on a beach. "
         "Keep the woman identical to @image_2: the same shape, proportions, colours, markings, "
-        "and any face, hair or clothing. "
+        "and any face, hair or clothing. Show only as much of the woman as this shot describes, "
+        "and nothing more of the woman anywhere else in the frame. "
         "Keep the dog identical to @image_3: the same shape, proportions, colours, markings, "
-        "and any face, hair or clothing. "
+        "and any face, hair or clothing. Show only as much of the dog as this shot describes, "
+        "and nothing more of the dog anywhere else in the frame. "
         f"Atmosphere: dusk. {STYLE}."
     )
 
