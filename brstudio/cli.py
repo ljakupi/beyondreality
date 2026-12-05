@@ -880,7 +880,7 @@ def try_clip(  # noqa: PLR0913, PLR0917
 # --- br retake (#147) ------------------------------------------------------------------
 
 
-async def _retake(  # noqa: PLR0913  (the database, settings, config and the retake's four options)
+async def _retake(  # noqa: PLR0913  (the database, settings, config and the retake's five options)
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
     config: PipelineConfig,
@@ -889,6 +889,7 @@ async def _retake(  # noqa: PLR0913  (the database, settings, config and the ret
     *,
     seed: int | None,
     prompt: str | None,
+    notes: Sequence[str],
     references: Sequence[Path],
     make: bool,
 ) -> tuple[RetakePlan, RetakeResult | None]:
@@ -912,7 +913,7 @@ async def _retake(  # noqa: PLR0913  (the database, settings, config and the ret
             brand_dir=config.brand_dir,
         )
         plan = await plan_retake(
-            setup, slug, shots, seed=seed, prompt=prompt, references=references
+            setup, slug, shots, seed=seed, prompt=prompt, notes=notes, references=references
         )
         return plan, (await run_retake(setup, plan) if make else None)
 
@@ -934,6 +935,15 @@ def retake(  # noqa: PLR0913, PLR0917
             help="Replace the shot's storyboard prompt with this file's text (one shot only).",
         ),
     ] = None,
+    note: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--note",
+            help="An instruction added to the end of the shot's prompt (repeatable; one shot "
+            'only), e.g. "her face is the same olive green". It builds on the newest prompt, so a '
+            "note already given stays. Not with --prompt-file.",
+        ),
+    ] = None,
     reference: Annotated[
         list[Path] | None,
         typer.Option(
@@ -948,7 +958,7 @@ def retake(  # noqa: PLR0913, PLR0917
         Path, typer.Option("--brand", dir_okay=False, help="The brand bible.")
     ] = DEFAULT_BRAND_BIBLE,
 ) -> None:
-    """Redo the stills of named shots before the clips, as a new take or from an edited prompt.
+    """Redo the stills of named shots before the clips: a new take, an edited prompt or a note.
 
     The next `br run` makes the clips from the new stills. It prints the estimate and asks
     before spending.
@@ -974,6 +984,7 @@ def retake(  # noqa: PLR0913, PLR0917
                 shots,
                 seed=seed,
                 prompt=prompt,
+                notes=tuple(note or ()),
                 references=extras,
                 make=make,
             ),

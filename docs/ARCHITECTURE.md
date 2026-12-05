@@ -985,7 +985,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 - **`--budget USD`** on `br new` and `br run` (#144) sets a new production's `budget_usd` (the column default is
   $20), or changes an existing one's (`store/productions.set_budget`). A budget below what the ledger says is spent
   is refused, naming the amount. The dry run's rehearsal applies it too, so the estimate is checked against it.
-- **`br retake <slug> <shot>… [--seed N] [--prompt-file PATH]`** (`orchestrator/retake.py`, #147) redoes stills
+- **`br retake <slug> <shot>… [--seed N] [--prompt-file PATH | --note TEXT…]`** (`orchestrator/retake.py`, #147) redoes stills
   after `--stop-after keyframes`, before any clip is paid for.
   - `plan_retake` loads the newest storyboard and keyframes. It refuses, before any call:
     - an unknown production or shot;
@@ -995,6 +995,10 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     prompt), as the shot's next take: its seed plus one, or `--seed`.
   - `--prompt-file` (one shot) replaces the shot's storyboard prompt. It runs the storyboard's prompt checks
     first (`storyboard.prompt_problems`: the word limit and a repeated lead-in).
+  - `--note TEXT` (#153, repeatable, one shot) appends instructions to the shot's own prompt, each ending its
+    sentence, for that production only: nothing goes into the pipeline's prompts. It can't be combined with
+    `--prompt-file`. A combined prompt past the word limit is refused, saying by how many words. The result then
+    takes the `--prompt-file` path: the same checks and a new storyboard version.
   - `estimate_retake` prices the stills, as the dry run does. The CLI asks before a paid call; offline it
     uses the fakes.
   - `run_retake` makes them through the providers. In one transaction it saves a new keyframes version with
