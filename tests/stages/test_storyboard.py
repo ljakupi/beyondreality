@@ -627,6 +627,10 @@ VISUAL_NOTES = [
 # a "barely discernible" undertone to dodge body paint, and the premise never showed on screen.
 VISIBLE_TRAIT = [
     pytest.param("shows it clearly, at the strength physics gives it", id="clearly"),
+    pytest.param(
+        "A colour a surface reflects, unlike a glow, grows stronger in bright light.",
+        id="reflected-colour",
+    ),
     pytest.param("Never soften the trait until the viewer can't see it", id="never-soften"),
     pytest.param(
         "rule out the cartoon version of the trait, never the trait itself", id="pitfalls"
@@ -706,12 +710,23 @@ def test_storyboard_prompt_v7_keeps_the_impossible_trait_visible(
     assert rule in _flat(_storyboard_prompt(make_context, look))
 
 
-def test_storyboard_prompt_v7_shows_a_note_for_an_impossible_subject(
+def test_storyboard_prompt_v7_introduces_the_third_note_as_a_what_if_premise(
     make_context: MakeContext,
 ) -> None:
-    notes = _note_fields(_storyboard_prompt(make_context), "subject")
+    text = _flat(_storyboard_prompt(make_context))
 
-    assert len(notes) == 3
+    assert (
+        "These notes from three other films show the method, not subjects or wording to reuse; "
+        'the third shows a "what if" premise at full strength.'
+    ) in text
+
+
+def test_storyboard_prompt_v7_third_note_is_an_impossible_subject(
+    make_context: MakeContext,
+) -> None:
+    subjects = _note_fields(_storyboard_prompt(make_context), "subject")
+
+    assert [_flat(s) for s in subjects] == ["the heart", "the supercell storm", "the mercury river"]
 
 
 @pytest.mark.parametrize("note", [0, 1, 2])
@@ -729,6 +744,16 @@ def test_storyboard_prompt_v7_impossible_note_pitfalls_name_the_cartoon_version(
     pitfalls = _note_fields(_storyboard_prompt(make_context), "pitfalls")[2]
 
     assert "cartoon" in pitfalls
+
+
+def test_storyboard_prompt_v7_impossible_note_keeps_its_pitfalls_out_of_its_appearance(
+    make_context: MakeContext,
+) -> None:
+    text = _storyboard_prompt(make_context)
+    appearance = _flat(_note_fields(text, "appearance")[2]).lower()
+    pitfalls = [item.strip() for item in _flat(_note_fields(text, "pitfalls")[2]).split(",")]
+
+    assert [item for item in pitfalls if item.lower() in appearance] == []
 
 
 @pytest.mark.parametrize(

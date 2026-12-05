@@ -91,7 +91,8 @@ to see. Work out how it really looks to the eye at the shots' distance and in th
 write a note that shows it clearly, at the strength physics gives it, not toned down to look
 ordinary. Never soften the trait until the viewer can't see it: keep "subtle", "faint",
 "slight", "barely" and "hint of" out of its description unless physics itself makes it faint, as
-daylight does to a weak glow. Use `pitfalls` to rule out the cartoon version of the trait, never
+daylight does to a weak glow. A colour a surface reflects, unlike a glow, grows stronger in bright
+light. Use `pitfalls` to rule out the cartoon version of the trait, never
 the trait itself: its exaggerations, such as a neon colour, a glow, a pasted-on pattern or a
 costume, go there, and the plain physical look stays in the note's description.
 
@@ -124,16 +125,17 @@ pitfalls: a hurricane spiral, a funnel cloud, lightning, a mushroom cloud, flat 
 <note>
 subject: the mercury river
 appearance: A shallow stream of liquid mercury four metres from bank to bank, the width of a
-country lane, winding between granite boulders, seen from the bank at standing height. Its
-surface is a moving mirror of cool silver-grey, as reflective as a chrome tap: it shows the sky
-and the boulders upside down, sharper than any pond, so the stream is the brightest thing in
-the frame. It never soaks into the bank but stops in a rounded, bulging lip, and stray drops sit
-beside it as beads like ball bearings, the larger ones flattened into shiny coins. Pebbles ride
-high on it instead of sinking. The low afternoon sun ahead and to the left makes one hard white
-glint on it, sharp as in a looking glass.
-motion: Flows at a walking pace; its surface wrinkles into short, quick ripples that flatten at
-once, and where it tumbles over a stone it breaks into beads that roll and merge back, never
-into foam or spray.
+country lane, winding between granite boulders, seen from the bank at standing height. Where it
+runs calm its surface is a glassy mirror of cool silver-grey, as reflective as a chrome tap: it
+shows the boulders and the sky upside down, crisper than any pond, brighter than the bank beside
+it and a shade darker than the sky it mirrors. It never soaks into the bank but stops in a
+rounded, bulging lip, and stray drops sit beside it as beads like ball bearings, the larger ones
+flattened into shiny coins. Pebbles ride high on it instead of sinking. The low afternoon sun
+ahead and to the left makes one hard white glint on the calm stretch, and a scatter of glints
+where it runs over stones.
+motion: Flows at a walking pace, glassy where it runs calm; over stones its surface wrinkles into
+short, quick ripples that break up the reflections, and where it tumbles it breaks into beads
+that roll and merge back, never into foam or spray.
 pitfalls: a cartoon river of chrome paint, glowing molten metal, orange lava, a rainbow oil
 sheen, green fumes or steam, white foam, a frozen, icy stream
 </note>
