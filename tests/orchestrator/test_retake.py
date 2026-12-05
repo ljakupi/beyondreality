@@ -288,7 +288,7 @@ async def test_run_production_after_a_retake_makes_the_clips_from_the_new_still(
 
 # --- extra references (#149) ---------------------------------------------------------------
 
-SKETCH = Path(__file__).resolve().parents[1] / "fixtures" / "media" / "reference_640x360.png"
+EXTRA = Path(__file__).resolve().parents[1] / "fixtures" / "media" / "reference_640x360.png"
 REFERENCED = "test-referenced"
 
 
@@ -297,7 +297,7 @@ def referenced(make_setup: MakeSetup, tmp_path: Path) -> Callable[[FakeProviders
     """A setup whose brand has a look on the reference-image model, with its style frame."""
     brand_dir = tmp_path / "brand"
     (brand_dir / "looks" / REFERENCED).mkdir(parents=True)
-    shutil.copy(SKETCH, brand_dir / "looks" / REFERENCED / "style.png")
+    shutil.copy(EXTRA, brand_dir / "looks" / REFERENCED / "style.png")
     look = FLAT_LOOK.model_copy(
         update={
             "references": (f"looks/{REFERENCED}/style.png",),
@@ -328,15 +328,15 @@ async def test_plan_retake_sends_extra_references_after_the_looks_own(
 ) -> None:
     setup = await _referenced_stills(referenced, new_fakes)
 
-    plan = await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,))
+    plan = await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
     plain = await plan_retake(setup, "rings", ("sh1",))
 
     style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
-    assert plan.requests["sh1"].references == (style, SKETCH)
+    assert plan.requests["sh1"].references == (style, EXTRA)
     assert fake_request_hash(plan.requests["sh1"]) != fake_request_hash(plain.requests["sh1"])
-    # The real adapter's request hash covers the sketch too, by its content.
+    # The real adapter's request hash covers the extra image too, by its content.
     call = estimate_cost(HiggsfieldConfig(registry=setup.registry), plan.requests["sh1"])
-    assert call.inputs["reference_2"] == sha256_file(SKETCH)
+    assert call.inputs["reference_2"] == sha256_file(EXTRA)
 
 
 async def test_unnamed_references_lists_an_extra_no_prompt_names(
@@ -345,8 +345,8 @@ async def test_unnamed_references_lists_an_extra_no_prompt_names(
     setup = await _referenced_stills(referenced, new_fakes)
     named = "Keep the band's shape exactly as in @image_2: rings over a dark sea."
 
-    plain = await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,))
-    edited = await plan_retake(setup, "rings", ("sh1",), prompt=named, references=(SKETCH,))
+    plain = await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
+    edited = await plan_retake(setup, "rings", ("sh1",), prompt=named, references=(EXTRA,))
 
     assert (unnamed_references(plain, 1), unnamed_references(edited, 1)) == ([2], [])
 
@@ -357,7 +357,7 @@ async def test_plan_retake_refuses_references_on_a_model_without_them(
     setup = await _stills(make_setup, new_fakes)
 
     with pytest.raises(RetakeRefusedError, match="takes no reference images"):
-        await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,))
+        await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
 
 
 async def test_plan_retake_refuses_more_references_than_the_model_takes(
@@ -366,7 +366,7 @@ async def test_plan_retake_refuses_more_references_than_the_model_takes(
     setup = await _referenced_stills(referenced, new_fakes)
 
     with pytest.raises(RetakeRefusedError, match="at most 10 reference images"):
-        await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,) * 10)
+        await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,) * 10)
 
 
 async def test_plan_retake_refuses_a_missing_reference(

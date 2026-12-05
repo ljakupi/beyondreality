@@ -248,12 +248,12 @@ def test_br_retake_refuses_a_reference_on_a_look_without_reference_images(
 ) -> None:
     library = tmp_path / "library"
     _stills(fresh_database_migrated, library)
-    sketch = REPO / "tests" / "fixtures" / "media" / "reference_640x360.png"
+    extra = REPO / "tests" / "fixtures" / "media" / "reference_640x360.png"
 
     code, _, stderr = _invoke(
         fresh_database_migrated,
         library,
-        *("retake", SLUG, "sh1", "--reference", str(sketch), "--offline"),
+        *("retake", SLUG, "sh1", "--reference", str(extra), "--offline"),
     )
 
     assert code == 1
