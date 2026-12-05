@@ -107,6 +107,47 @@ def test_br_retake_with_a_prompt_file_saves_the_storyboard_with_it(
     assert "Saved keyframes v2 and storyboard v2" in stdout
 
 
+def test_br_retake_with_a_note_saves_the_storyboard_with_it_appended(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    _stills(fresh_database_migrated, library)
+    folder = library / FOLDER
+    before = Storyboard.model_validate_json((folder / "storyboard/storyboard.v1.json").read_bytes())
+
+    code, stdout, stderr = _invoke(
+        fresh_database_migrated,
+        library,
+        *("retake", SLUG, "sh1", "--note", "The band is smooth", "--note", "No moon."),
+        "--offline",
+    )
+
+    assert code == 0, stderr
+    board = Storyboard.model_validate_json((folder / "storyboard/storyboard.v2.json").read_bytes())
+    assert board.shots[0].prompt == f"{before.shots[0].prompt} The band is smooth. No moon."
+    assert "Saved keyframes v2 and storyboard v2" in stdout
+
+
+def test_br_retake_refuses_a_note_with_a_prompt_file(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    _stills(fresh_database_migrated, library)
+    prompt = tmp_path / "sh1.txt"
+    prompt.write_text("A broad band of ice and rock spans the night sky.")
+
+    code, _, stderr = _invoke(
+        fresh_database_migrated,
+        library,
+        *("retake", SLUG, "sh1", "--prompt-file", str(prompt), "--note", "No moon."),
+        "--offline",
+    )
+
+    assert code == 1
+    assert "use --note or --prompt-file, not both" in stderr
+    assert _versions(fresh_database_migrated, "storyboard") == [1]
+
+
 def test_br_retake_refuses_once_the_narration_is_saved(
     fresh_database_migrated: URL, tmp_path: Path
 ) -> None:

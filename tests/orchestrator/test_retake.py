@@ -214,6 +214,113 @@ async def test_plan_retake_refuses_a_prompt_for_more_than_one_shot(
         await plan_retake(setup, "rings", ("sh1", "sh2"), prompt="Rings over a bay.")
 
 
+# --- a note added to the prompt (#153) ----------------------------------------------------
+
+NOTE = "The band is smooth and nearly straight."
+
+
+async def test_run_retake_with_a_note_saves_the_shots_prompt_with_it_appended(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    before = await _latest(setup, Storyboard)
+
+    result = await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
+
+    board = await _latest(setup, Storyboard)
+    assert board.shots[0].prompt == f"{before.shots[0].prompt} {NOTE}"
+    assert (result.storyboard_version, result.keyframes_version) == (2, 2)
+
+
+async def test_run_retake_with_a_note_leaves_the_other_shots_unchanged(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    before = (await _latest(setup, Storyboard), await _latest(setup, Keyframes))
+
+    await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
+
+    after = (await _latest(setup, Storyboard), await _latest(setup, Keyframes))
+    assert (after[0].shots[1:], after[1].shots[1:]) == (before[0].shots[1:], before[1].shots[1:])
+
+
+async def test_plan_retake_asks_for_the_still_with_the_note_in_its_prompt(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,))
+
+    assert plan.requests["sh1"].prompt.find(NOTE) > 0
+
+
+async def test_plan_retake_joins_several_notes_each_ending_its_sentence(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    original = (await _latest(setup, Storyboard)).shots[0].prompt
+
+    plan = await plan_retake(setup, "rings", ("sh1",), notes=(" no moon ", "The sea is calm!"))
+
+    assert plan.storyboard.shots[0].prompt == f"{original} no moon. The sea is calm!"
+
+
+async def test_plan_retake_with_a_note_takes_the_seed_asked_for(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh1",), seed=7, notes=(NOTE,))
+
+    assert (plan.seeds, plan.storyboard_changed) == ({"sh1": 7}, True)
+
+
+async def test_plan_retake_refuses_a_note_with_a_whole_prompt(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="use --note or --prompt-file, not both"):
+        await plan_retake(setup, "rings", ("sh1",), prompt="Rings over a bay.", notes=(NOTE,))
+
+
+async def test_plan_retake_refuses_a_note_for_more_than_one_shot(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="--note edits one shot at a time"):
+        await plan_retake(setup, "rings", ("sh1", "sh2"), notes=(NOTE,))
+
+
+async def test_plan_retake_refuses_a_blank_note(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="a --note is blank"):
+        await plan_retake(setup, "rings", ("sh1",), notes=(NOTE, "  "))
+
+
+async def test_plan_retake_refuses_a_note_that_takes_the_prompt_past_the_limit(
+    make_setup: MakeSetup,
+    new_fakes: Callable[[], FakeProviders],
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+    words = len((await _latest(setup, Storyboard)).shots[0].prompt.split())
+    note = " ".join(["calm"] * (93 - words))
+
+    with pytest.raises(
+        RetakeRefusedError, match="with the notes, sh1's prompt runs 93 words, 3 over the 90"
+    ):
+        await plan_retake(setup, "rings", ("sh1",), notes=(note,))
+
+    assert await _versions(sessions, "storyboard") == [1]
+
+
 # --- refused ------------------------------------------------------------------------------
 
 

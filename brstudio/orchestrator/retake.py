@@ -70,28 +70,31 @@ class RetakeResult:
     after: LedgerSummary
 
 
-async def plan_retake(  # noqa: PLR0913  (the setup, the shots and three retake options)
+async def plan_retake(  # noqa: PLR0913  (the setup, the shots and four retake options)
     setup: RunSetup,
     slug: str,
     shot_ids: Sequence[str],
     *,
     seed: int | None = None,
     prompt: str | None = None,
+    notes: Sequence[str] = (),
     references: Sequence[Path] = (),
 ) -> RetakePlan:
     """The stills `shot_ids` would be redone as, or RetakeRefusedError, before any call.
 
-    `references` are extra images sent after the look's own (a layout to follow, #149), so
-    the first is `@image_(n+1)` where the look has n.
+    `notes` are instructions appended to the shot's own prompt (#153), for this production
+    only. `references` are extra images sent after the look's own (a layout to follow, #149),
+    so the first is `@image_(n+1)` where the look has n.
     """
-    if prompt is not None and len(shot_ids) != 1:
-        raise RetakeRefusedError("--prompt-file edits one shot at a time; name one shot")
+    _check_edits(shot_ids, prompt, notes)
     production, board, keyframes, taken = await _saved(setup, slug)
     known = [shot.id for shot in keyframes.shots]
     for shot_id in shot_ids:
         if shot_id not in known:
             raise RetakeRefusedError(f"no shot {shot_id}; its shots are {', '.join(known)}")
     ctx = _context(setup, production)
+    if notes:
+        prompt = _noted_prompt(setup, board, shot_ids[0], notes)
     if prompt is not None:
         board = _with_prompt(setup, board, shot_ids[0], prompt.strip(), ctx)
     shots = {shot.id: shot for shot in board.shots}
@@ -103,6 +106,39 @@ async def plan_retake(  # noqa: PLR0913  (the setup, the shots and three retake 
         shot_id: still_request(ctx, shots[shot_id], spec, seeds[shot_id]) for shot_id in shot_ids
     }
     return RetakePlan(production, board, prompt is not None, keyframes, requests, seeds)
+
+
+def _check_edits(shot_ids: Sequence[str], prompt: str | None, notes: Sequence[str]) -> None:
+    """Refuse an edit that can't apply: both kinds at once, more than one shot, a blank note."""
+    if prompt is not None and notes:
+        raise RetakeRefusedError(
+            "--note adds to the shot's prompt and --prompt-file replaces it: use --note or "
+            "--prompt-file, not both"
+        )
+    edit = "--prompt-file" if prompt is not None else "--note" if notes else None
+    if edit is not None and len(shot_ids) != 1:
+        raise RetakeRefusedError(f"{edit} edits one shot at a time; name one shot")
+    if any(not note.strip() for note in notes):
+        raise RetakeRefusedError("a --note is blank; say what to change in the shot")
+
+
+def _noted_prompt(setup: RunSetup, board: Storyboard, shot_id: str, notes: Sequence[str]) -> str:
+    """`shot_id`'s prompt with `notes` appended, each ending its sentence, within the word limit."""
+    original = next(shot for shot in board.shots if shot.id == shot_id).prompt
+    sentences = [n.strip() if n.strip()[-1] in ".!?" else f"{n.strip()}." for n in notes]
+    prompt = " ".join((original.strip(), *sentences))
+    words, limit = len(prompt.split()), _max_words(setup)
+    if words > limit:
+        raise RetakeRefusedError(
+            f"with the notes, {shot_id}'s prompt runs {words} words, {words - limit} over the "
+            f"{limit}-word limit; shorten the notes, or rewrite the prompt with --prompt-file"
+        )
+    return prompt
+
+
+def _max_words(setup: RunSetup) -> int:
+    """The storyboard's word limit for a keyframe prompt (`gates.yaml`)."""
+    return int(setup.gates.stage(STORYBOARD).threshold(MAX_PROMPT_WORDS))
 
 
 def _extra_references(
@@ -259,9 +295,8 @@ def _with_prompt(
             f"the edited prompt for {shot_id} isn't usable: {details}"
         ) from error
     alone = Scene(id="edited", description="The edited shot.", shots=(edited,))
-    max_words = int(setup.gates.stage(STORYBOARD).threshold(MAX_PROMPT_WORDS))
     problems = prompt_problems(
-        _with_scenes(board, (alone,)), max_prompt_words=max_words, lead_in=ctx.look.lead_in
+        _with_scenes(board, (alone,)), max_prompt_words=_max_words(setup), lead_in=ctx.look.lead_in
     )
     if problems:
         raise RetakeRefusedError("; ".join(p.message for p in problems))
