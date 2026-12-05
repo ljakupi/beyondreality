@@ -240,3 +240,20 @@ def test_br_run_after_a_prompt_retake_reuses_the_edited_storyboard(
     assert code == 0, stderr
     assert "storyboard: storyboard/storyboard.v2.json (reused)" in stdout
     assert "keyframes: images/keyframes.v2.json (reused)" in stdout
+
+
+def test_br_retake_refuses_a_reference_on_a_look_without_reference_images(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    _stills(fresh_database_migrated, library)
+    sketch = REPO / "tests" / "fixtures" / "media" / "reference_640x360.png"
+
+    code, _, stderr = _invoke(
+        fresh_database_migrated,
+        library,
+        *("retake", SLUG, "sh1", "--reference", str(sketch), "--offline"),
+    )
+
+    assert code == 1
+    assert "takes no reference images" in stderr

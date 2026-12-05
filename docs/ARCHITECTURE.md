@@ -996,6 +996,22 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - `run_retake` makes them through the providers. In one transaction it saves a new keyframes version with
     only those shots replaced (and a new storyboard version for an edited prompt) and registers the files.
     The next `br run` reuses them as the newest of their kinds (ADR 0019).
+- **`br sketch rings`** (`media/ring_geometry.py`, `media/sketch.py`, `media/png.py`, #149) draws a computed
+  composition reference for a still whose geometry matters. Image models draw the shape a prompt suggests, so words
+  alone gave a bowl, a tent and a rainbow for one ring shot.
+  - **The geometry** is pure functions in Earth's frame:
+    - the rings are an annulus in the equatorial plane, 1.5–2.5 Earth radii by default;
+    - the observer stands on the surface at a latitude;
+    - the Sun comes from the local hour and the day of the year;
+    - Earth's shadow is a cylinder of Earth's radius on the side away from the Sun.
+  - **The tests check known results:** from the equator the band is edge-on through the zenith; from 45°N its
+    middle sits low in the south; the band is widest at its highest point; at midnight the gap is on the meridian.
+  - **The sketch** ray-casts a rectilinear camera's pixels as ground, sky, band or gap, at half size, and writes a
+    1920×1080 PNG with a standard-library writer.
+  - **`br retake … --reference IMAGE`** sends extra images after the look's references.
+    - It's refused before any call on an image model without `max_images`, past that limit, or for a missing
+      file.
+    - It warns when no prompt names the extra (`@image_N`).
 - **`br try still | clip`** (`orchestrator/tryout.py`, #144) makes one paid still or clip for style frames and
   model shoot-outs:
   - `estimate_try` prices it with the real adapter's pure `estimate_cost`, as the dry run does. That also refuses
