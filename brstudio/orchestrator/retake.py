@@ -1,0 +1,218 @@
+"""`br retake <slug> <shot>…`: redo the stills of named shots before any clip is made (#147).
+
+Stills are reviewed after `br run --stop-after keyframes`. A still that came back wrong is
+redone here as a new take (the shot's next seed, which a seedless model hashes as the take,
+ADR 0027) or from an edited prompt. It's made on the production's look with the keyframes
+stage's own helpers (`stages/stills.py`), so the model, references and prompt are the stage's.
+The result is a new version of the keyframes artifact with only those shots replaced (and, for
+an edited prompt, a new storyboard version), which the next `br run` reuses as the newest of
+its kind (ADR 0019). A retake is refused once a stage after keyframes is saved, since that
+stage was built on the old stills.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from brstudio.config.models import ModelRegistry
+from brstudio.contracts.base import FileRef
+from brstudio.contracts.keyframes import Keyframes, ShotKeyframe
+from brstudio.contracts.storyboard import Scene, Storyboard
+from brstudio.db.models import Production
+from brstudio.db.productions import find_production
+from brstudio.errors import RetakeRefusedError
+from brstudio.orchestrator.run import PIPELINE
+from brstudio.orchestrator.runner import RunSetup
+from brstudio.orchestrator.tryout import made_by
+from brstudio.providers.base import ImageRequest
+from brstudio.providers.cache import ResponseCache
+from brstudio.providers.estimates import CallPlan, Capability, Estimators, PlannedCall
+from brstudio.providers.ledger import CostLedger, LedgerSummary
+from brstudio.stages.base import ProductionBrief, StageContext
+from brstudio.stages.keyframes import NAME as KEYFRAMES
+from brstudio.stages.stills import make_stills, named_still, still_request, still_spec
+from brstudio.stages.storyboard import MAX_PROMPT_WORDS, prompt_problems
+from brstudio.stages.storyboard import NAME as STORYBOARD
+from brstudio.store.artifacts import ArtifactStore
+from brstudio.store.assets import AssetStore
+from brstudio.store.productions import production_folder
+
+# The kinds made after the stills, which a retake would leave built on the old ones.
+LATER_KINDS = tuple(
+    stage.output.kind for stage in PIPELINE[[s.name for s in PIPELINE].index(KEYFRAMES) + 1 :]
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RetakePlan:
+    """The stills to redo: the requests, their seeds, and the storyboard they're made from
+    (a new one when a prompt was edited)."""
+
+    production: Production
+    storyboard: Storyboard
+    storyboard_changed: bool
+    keyframes: Keyframes
+    requests: Mapping[str, ImageRequest]  # by shot id, in the order asked
+    seeds: Mapping[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class RetakeResult:
+    """What a retake saved: the new versions, each new still's file, and the ledger around it."""
+
+    production: Production
+    keyframes_version: int
+    storyboard_version: int | None
+    files: Mapping[str, FileRef]  # each retaken shot's new still, library-relative
+    before: LedgerSummary
+    after: LedgerSummary
+
+
+async def plan_retake(
+    setup: RunSetup,
+    slug: str,
+    shot_ids: Sequence[str],
+    *,
+    seed: int | None = None,
+    prompt: str | None = None,
+) -> RetakePlan:
+    """The stills `shot_ids` would be redone as, or RetakeRefusedError, before any call."""
+    if prompt is not None and len(shot_ids) != 1:
+        raise RetakeRefusedError("--prompt-file edits one shot at a time; name one shot")
+    production, board, keyframes = await _saved(setup, slug)
+    known = [shot.id for shot in keyframes.shots]
+    for shot_id in shot_ids:
+        if shot_id not in known:
+            raise RetakeRefusedError(f"no shot {shot_id}; its shots are {', '.join(known)}")
+    ctx = _context(setup, production)
+    if prompt is not None:
+        board = _with_prompt(setup, board, shot_ids[0], prompt.strip(), ctx)
+    shots = {shot.id: shot for shot in board.shots}
+    current = {entry.id: entry.seed for entry in keyframes.shots}
+    seeds = {
+        shot_id: seed if seed is not None else (current[shot_id] or 1) + 1 for shot_id in shot_ids
+    }
+    spec = still_spec(ctx, board)
+    requests = {
+        shot_id: still_request(ctx, shots[shot_id], spec, seeds[shot_id]) for shot_id in shot_ids
+    }
+    return RetakePlan(production, board, prompt is not None, keyframes, requests, seeds)
+
+
+def estimate_retake(
+    registry: ModelRegistry, cache: ResponseCache, plan: RetakePlan
+) -> tuple[PlannedCall, ...]:
+    """What each still would cost, $0 if the response cache holds it. Raises the typed error
+    the real adapter would raise for a request it refuses (`priced.REFUSALS`)."""
+    estimators, calls = Estimators(registry), CallPlan()
+    return tuple(
+        calls.add(Capability.IMAGE, estimators.image(request), cache)
+        for request in plan.requests.values()
+    )
+
+
+async def run_retake(setup: RunSetup, plan: RetakePlan) -> RetakeResult:
+    """Make the planned stills, then save the new versions and register the files at once."""
+    production = plan.production
+    ctx = _context(setup, production)
+    model = next(iter(plan.requests.values())).model_key
+    async with setup.sessions() as session:
+        before = await CostLedger(session).summary(production.id)
+    made = await make_stills(ctx, plan.requests, model)
+    named = {
+        shot_id: named_still(shot_id, request, made[request])
+        for shot_id, request in plan.requests.items()
+    }
+    files = {shot_id: FileRef(path=n.name, sha256=n.media.sha256) for shot_id, n in named.items()}
+    entries = tuple(
+        ShotKeyframe(id=entry.id, keyframe=files[entry.id], seed=plan.seeds[entry.id])
+        if entry.id in files
+        else entry
+        for entry in plan.keyframes.shots
+    )
+    keyframes = plan.keyframes.model_copy(update={"shots": entries})
+    async with setup.sessions() as session:
+        assets = AssetStore(session, setup.library_root)
+        for n in named.values():
+            maker = made_by(setup.registry, n.model_key, n.media, n.prompt or "")
+            await assets.register(production, n.media, n.name, maker)
+        store = ArtifactStore(session, setup.library_root)
+        board_version = None
+        if plan.storyboard_changed:
+            board_version = (await store.save(production, plan.storyboard)).version
+        keyframes_version = (await store.save(production, keyframes)).version
+        await session.commit()
+        after = await CostLedger(session).summary(production.id)
+    ctx.log.info("retake.made", shots=list(files), keyframes_version=keyframes_version)
+    return RetakeResult(production, keyframes_version, board_version, files, before, after)
+
+
+async def _saved(setup: RunSetup, slug: str) -> tuple[Production, Storyboard, Keyframes]:
+    """The production, and its newest storyboard and stills, with no later stage saved."""
+    async with setup.sessions() as session:
+        production = await find_production(session, slug)
+        if production is None:
+            raise RetakeRefusedError(f"no production with slug {slug!r}")
+        store = ArtifactStore(session, setup.library_root)
+        later = [kind for kind in LATER_KINDS if await store.latest(production, kind) is not None]
+        if later:
+            raise RetakeRefusedError(
+                f"{slug!r} already has {', '.join(later)}, built on the old stills; a retake "
+                "only works before the clips. Give the topic another --slug to start over."
+            )
+        board = await store.load_latest(production, Storyboard)
+        keyframes = await store.load_latest(production, Keyframes)
+    if board is None or keyframes is None:
+        raise RetakeRefusedError(
+            f"{slug!r} has no stills yet; make them first with: br run … --stop-after keyframes"
+        )
+    return production, board, keyframes
+
+
+def _context(setup: RunSetup, production: Production) -> StageContext:
+    """A keyframes-stage context for `production`, so the stills are made as the stage makes
+    them (its look, references and prompt)."""
+    brief = ProductionBrief(
+        id=production.id,
+        slug=production.slug,
+        title=production.title,
+        target_minutes=production.target_minutes,
+        folder=production_folder(setup.library_root, production),
+        look=production.look,
+    )
+    return StageContext(
+        production=brief,
+        stage=KEYFRAMES,
+        providers=setup.providers,
+        brand=setup.brand,
+        gate=setup.gates.stage(KEYFRAMES),
+        registry=setup.registry,
+        offline=setup.offline,
+        brand_dir=setup.brand_dir,
+    )
+
+
+def _with_prompt(
+    setup: RunSetup, board: Storyboard, shot_id: str, prompt: str, ctx: StageContext
+) -> Storyboard:
+    """`board` with `shot_id`'s prompt replaced, once the storyboard's prompt checks pass."""
+    edited = next(shot for shot in board.shots if shot.id == shot_id)
+    edited = edited.model_copy(update={"prompt": prompt})
+    alone = Scene(id="edited", description="The edited shot.", shots=(edited,))
+    max_words = int(setup.gates.stage(STORYBOARD).threshold(MAX_PROMPT_WORDS))
+    problems = prompt_problems(
+        _with_scenes(board, (alone,)), max_prompt_words=max_words, lead_in=ctx.look.lead_in
+    )
+    if problems:
+        raise RetakeRefusedError("; ".join(p.message for p in problems))
+    scenes = tuple(
+        scene.model_copy(
+            update={"shots": tuple(edited if s.id == shot_id else s for s in scene.shots)}
+        )
+        for scene in board.scenes
+    )
+    return _with_scenes(board, scenes)
+
+
+def _with_scenes(board: Storyboard, scenes: tuple[Scene, ...]) -> Storyboard:
+    """`board` with `scenes`, validated (shot ids and narration order still hold)."""
+    return Storyboard(schema_version=board.schema_version, style=board.style, scenes=scenes)

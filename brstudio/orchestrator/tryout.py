@@ -93,8 +93,8 @@ async def run_try(
         media = await setup.providers.video.generate(sent)
         name = f"video/try-{media.sha256[:8]}.mp4"
     async with setup.sessions() as session:
-        made_by = _made_by(setup.registry, sent.model_key, media, sent.prompt)
-        await AssetStore(session, setup.library_root).register(production, media, name, made_by)
+        maker = made_by(setup.registry, sent.model_key, media, sent.prompt)
+        await AssetStore(session, setup.library_root).register(production, media, name, maker)
         await session.commit()
         after = await CostLedger(session).summary(production.id)
     path = production_folder(setup.library_root, production) / name
@@ -115,7 +115,7 @@ async def try_production(
     return existing
 
 
-def _made_by(
+def made_by(
     registry: ModelRegistry, model_key: str, media: GeneratedMedia, prompt: str
 ) -> MadeBy | None:
     """The provider and model that made `media`; None for a fake's media (it has no licence)."""

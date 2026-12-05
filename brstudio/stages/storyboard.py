@@ -136,6 +136,14 @@ def find_problems(  # noqa: PLR0913  (the board, its script, two limits and two 
     )
 
 
+def prompt_problems(
+    board: Storyboard, *, max_prompt_words: int | None, lead_in: str | None
+) -> tuple[Problem, ...]:
+    """The keyframe-prompt checks alone (the word limit and a repeated lead-in), for a prompt
+    edited outside the stage, as `br retake --prompt-file` does."""
+    return (*_long_prompts(board, max_prompt_words), *_repeated_lead_ins(board, lead_in))
+
+
 def _long_prompts(board: Storyboard, max_words: int | None) -> list[Problem]:
     """Shots whose keyframe prompt runs past the word limit (the look's lead-in, the style and
     the exclusions are added later, so they don't count)."""
