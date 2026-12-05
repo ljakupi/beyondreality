@@ -76,11 +76,12 @@ def _run(
 
 
 def _brand_with_voices(folder: Path, primary: str, backup: str) -> str:
-    """The shipped brand bible with the given voice ids, whatever the shipped file holds, and
-    its LUT."""
+    """The shipped brand bible with the given voice ids, whatever the shipped file holds, its
+    LUT and its looks' reference images (the default look sends one with every still)."""
     folder.mkdir()
     # The edit plan takes a LUT from inside the repository only; a link resolves there.
     (folder / "br_cinematic.cube").symlink_to(REPO / "brand" / "br_cinematic.cube")
+    (folder / "looks").symlink_to(REPO / "brand" / "looks")
     data = yaml.safe_load((REPO / "brand" / "brand_bible.yaml").read_text())
     data["narrator"]["primary"]["voice_id"] = primary
     data["narrator"]["backup"]["voice_id"] = backup

@@ -92,7 +92,8 @@ def test_stage_context_look_is_the_bibles_default_for_a_production_without_one(
 ) -> None:
     ctx = make_context()
 
-    assert (ctx.look_name, ctx.look) == ("cinematic-realism", ctx.brand.looks["cinematic-realism"])
+    default = ctx.brand.default_look
+    assert (ctx.look_name, ctx.look) == (default, ctx.brand.looks[default])
 
 
 def test_stage_context_look_is_the_productions_own(make_context: MakeContext) -> None:

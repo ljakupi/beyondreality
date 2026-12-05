@@ -36,3 +36,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0030](0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md) | The channel's look lives in the brand bible, and keyframe prompts read as cinema stills | Accepted |
 | [0031](0031-reference-images-and-end-frames-on-higgsfield.md) | Reference images and end frames on Higgsfield; Seedance 2.5 added, Cinema Studio left out | Accepted |
 | [0032](0032-named-looks-a-keyframes-stage-and-stop-after.md) | Named looks in the brand bible, a keyframes stage of its own, and `br run --stop-after` | Accepted |
+| [0033](0033-painterly-matte-is-the-channels-look.md) | Painterly matte is the channel's look, guided by a subject-free style swatch | Accepted |

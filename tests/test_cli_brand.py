@@ -70,6 +70,7 @@ def test_cli_brand_check_fails_on_the_broken_fixture_listing_each_problem() -> N
 def test_cli_brand_check_fails_when_the_lut_is_missing(tmp_path: Path) -> None:
     bible = tmp_path / "brand_bible.yaml"
     shutil.copy(COMMITTED, bible)
+    shutil.copytree(COMMITTED.parent / "looks", tmp_path / "looks")  # every file but the LUT
 
     result = runner.invoke(app, ["brand", "check", str(bible)])
 

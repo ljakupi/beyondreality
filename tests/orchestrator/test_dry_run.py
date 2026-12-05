@@ -116,9 +116,10 @@ async def test_estimate_run_plans_keyframes_and_clips_on_the_shipped_visual_mode
         for call in estimate.plan.calls
         if call.capability in {Capability.IMAGE, Capability.VIDEO}
     }
+    look = SHIPPED.looks[SHIPPED.default_look]
     assert models == {
-        Capability.IMAGE: config.registry.get("higgsfield_image").model_id,
-        Capability.VIDEO: config.registry.get("higgsfield_video").model_id,
+        Capability.IMAGE: config.registry.get(look.image_model).model_id,
+        Capability.VIDEO: config.registry.get(look.video_model).model_id,
     }
     assert estimate.plan.problems() == ()
 

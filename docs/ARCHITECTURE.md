@@ -319,8 +319,9 @@ Its contract is `BrandBible` 2.0 (`contracts/brand.py`, exported to `schemas/bra
   - `motion` (`restrained` or `animated`), which picks the storyboard's motion rules;
   - `image_model` and `video_model`, keys in `models.yaml`.
 
-  The shipped look is `cinematic-realism`, ADR 0030's grade and cinema-still lead-in. A production keeps the look
-  it was started in (`productions.look`).
+  The default look is `painterly-matte` (ADR 0033): a matte painting, drawn on Seedream from a subject-free style
+  swatch and animated on Kling 4.0. `cinematic-realism` (ADR 0030) stays for the films made in it. A production
+  keeps the look it was started in (`productions.look`).
 - pacing: words per minute, the shot length range, and the hook windows (15 s, or 2 s for shorts)
 - loudness (−14 LUFS)
 - the pillar mix (40/35/25). How far it may drift is a gate-1 threshold, so it belongs in `config/gates.yaml`.
