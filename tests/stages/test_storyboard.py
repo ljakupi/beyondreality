@@ -64,6 +64,13 @@ def test_find_problems_passes_the_packaged_samples() -> None:
     assert _messages(load_sample(Storyboard)) == []
 
 
+def test_find_problems_asks_for_the_films_visual_notes_when_there_are_none() -> None:
+    [problem] = find_problems(_board(visual_notes=[]), load_sample(Script), LIMITS, TOLERANCE)
+
+    assert problem.scene_id is None  # the notes come first, so the whole board is redone
+    assert "visual notes" in problem.message
+
+
 def test_find_problems_names_an_uncovered_line_and_where_it_goes() -> None:
     # Drop scene sc3 (ch2-l1's only shot) and lengthen sh3 so the total still fits.
     board = _board(**{"scenes.2": _DROP, "scenes.1.shots.0.duration_s": 7.0})
@@ -392,6 +399,16 @@ def test_splice_replaces_scenes_by_id_and_keeps_the_rest() -> None:
         "What the rings are made of.",
         "Our night sky with a ring across it.",
     ]
+
+
+def test_splice_keeps_the_boards_visual_notes() -> None:
+    # The retry rewrites scenes; the film's notes, which every shot follows, stay as they were.
+    previous = _board()
+    replacement = _board(**{"visual_notes.0.subject": "Something else", "scenes.0": _DROP})
+
+    result = splice(previous, replacement, ("sc2",))
+
+    assert result.visual_notes == previous.visual_notes
 
 
 def test_splice_renumbers_a_new_shot_id_another_scene_already_has() -> None:

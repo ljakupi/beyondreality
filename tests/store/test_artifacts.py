@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,25 @@ async def test_artifact_store_load_latest_detects_a_hash_mismatch(
 
     with pytest.raises(LibraryIntegrityError, match="SHA-256"):
         await store.load_latest(production, Script)
+
+
+async def test_artifact_store_load_reads_a_storyboard_saved_before_visual_notes(
+    db_session: AsyncSession, library_root: Path, production: Production
+) -> None:
+    # A production made before storyboard 2.1 still reruns and retakes (#152, ADR 0034).
+    store = _store(db_session, library_root)
+    record = await store.save(production, load_sample(Storyboard))
+    file = library_root / "0001-rings" / record.path
+    data = json.loads(file.read_bytes())
+    data["schema_version"] = "2.0"
+    del data["visual_notes"]
+    file.write_bytes(json.dumps(data).encode())
+    record.sha256 = sha256_file(file)
+
+    board = await store.load_latest(production, Storyboard)
+
+    assert board is not None
+    assert (board.schema_version, board.visual_notes) == ("2.1", ())
 
 
 async def test_artifact_store_load_latest_detects_a_missing_file(

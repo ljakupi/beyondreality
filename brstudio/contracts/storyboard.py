@@ -1,4 +1,9 @@
-"""Storyboard: the script as scenes of shots, each with its generation prompt, camera and tier."""
+"""Storyboard: the script as scenes of shots, each with its generation prompt, camera and tier.
+
+2.1 adds the film's `visual_notes` (#152, ADR 0034): how each of its recurring or impossible
+subjects really looks and moves, worked out from the topic before any shot is written. A saved
+2.0 file reads as 2.1 without notes (`contracts/upgrades.py`).
+"""
 
 from enum import StrEnum
 from typing import ClassVar, Literal, Self
@@ -75,6 +80,29 @@ class Shot(ContractModel):
     tier: ShotTier = Field(description="How the shot is made. Use hero sparingly.")
 
 
+class VisualNote(ContractModel):
+    """How one of the film's subjects really looks and moves, for every shot that shows it."""
+
+    subject: NonBlank = Field(
+        description="The subject, as the shots name it, such as 'the glacier' or 'the crowd'."
+    )
+    appearance: NonBlank = Field(
+        description=(
+            "How it really looks: its shape, size against familiar things, material and colour, "
+            "how light falls on it, and how it appears from the film's vantage points."
+        )
+    )
+    motion: NonBlank = Field(
+        description="How it moves, at what pace, or that it stays perfectly still and rigid."
+    )
+    pitfalls: NonBlank = Field(
+        description=(
+            "The wrong shapes and looks an image model tends to give it, comma-separated, for "
+            "the negative prompt of every shot that shows it."
+        )
+    )
+
+
 class Scene(ContractModel):
     """A run of shots in one place or on one idea."""
 
@@ -88,12 +116,20 @@ class Storyboard(Artifact):
 
     kind: ClassVar[str] = "storyboard"
 
-    # 2.0 added each shot's required `motion` and the film's required `style` (#123, ADR 0029).
-    schema_version: Literal["2.0"] = Field(description='Version of this contract. Always "2.0".')
+    # 2.0 added each shot's required `motion` and the film's required `style` (#123, ADR 0029);
+    # 2.1 the film's `visual_notes` (#152, ADR 0034).
+    schema_version: Literal["2.1"] = Field(description='Version of this contract. Always "2.1".')
     style: NonBlank = Field(
         description=(
             "One short phrase for the whole film's photographic look, such as a film stock or "
             "grade and its grain. It's added to every keyframe prompt, so shots keep one look."
+        )
+    )
+    visual_notes: tuple[VisualNote, ...] = Field(
+        description=(
+            "Written before any shot: one note for each recurring or impossible subject of this "
+            "film, worked out from real physics, geometry and scale. Every shot that shows a "
+            "subject follows its note."
         )
     )
     scenes: tuple[Scene, ...] = Field(min_length=1, description="The scenes, in order.")

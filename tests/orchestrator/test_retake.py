@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from brstudio.contracts.keyframes import Keyframes
+from brstudio.contracts.samples import load_sample
 from brstudio.contracts.storyboard import Storyboard
 from brstudio.contracts.visuals import Visuals
 from brstudio.db.models import ArtifactRecord, Asset
@@ -168,6 +169,7 @@ async def test_run_retake_with_a_prompt_saves_a_storyboard_with_it_and_a_still_f
 
     board = await _latest(setup, Storyboard)
     assert board.shots[0].prompt == prompt
+    assert board.visual_notes == load_sample(Storyboard).visual_notes
     assert await _versions(sessions, "storyboard") == [1, 2]
     assert result.storyboard_version == 2
     (request,) = fakes.image.requests

@@ -276,4 +276,9 @@ def _with_prompt(
 
 def _with_scenes(board: Storyboard, scenes: tuple[Scene, ...]) -> Storyboard:
     """`board` with `scenes`, validated (shot ids and narration order still hold)."""
-    return Storyboard(schema_version=board.schema_version, style=board.style, scenes=scenes)
+    return Storyboard(
+        schema_version=board.schema_version,
+        style=board.style,
+        visual_notes=board.visual_notes,
+        scenes=scenes,
+    )

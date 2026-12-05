@@ -126,6 +126,7 @@ def find_problems(  # noqa: PLR0913  (the board, its script, two limits and two 
 ) -> tuple[Problem, ...]:
     """Everything wrong with `board` as a picture of `script`, each with the scene to fix."""
     return (
+        *_missing_notes(board),
         *_uncovered_lines(board, script),
         *_unknown_lines(board, script),
         *_out_of_order(board, script),
@@ -142,6 +143,20 @@ def prompt_problems(
     """The keyframe-prompt checks alone (the word limit and a repeated lead-in), for a prompt
     edited outside the stage, as `br retake --prompt-file` does."""
     return (*_long_prompts(board, max_prompt_words), *_repeated_lead_ins(board, lead_in))
+
+
+def _missing_notes(board: Storyboard) -> list[Problem]:
+    """A storyboard without the film's visual notes, which its shots are meant to follow."""
+    if board.visual_notes:
+        return []
+    return [
+        Problem(
+            None,
+            "The storyboard has no visual notes. Write them first: for each recurring or "
+            "impossible subject, how it really looks, moves and is lit, and how image models "
+            "get it wrong. Then write every shot to follow them.",
+        )
+    ]
 
 
 def _long_prompts(board: Storyboard, max_words: int | None) -> list[Problem]:
@@ -398,6 +413,7 @@ async def _ask(ctx: StageContext, prompt: str) -> Storyboard:
 
 def splice(previous: Storyboard, replacement: Storyboard, scene_ids: Sequence[str]) -> Storyboard:
     """`previous` with each of `scene_ids` swapped for the replacement scene of the same id.
+    The film's visual notes stay `previous`'s.
 
     A scene the model didn't send back stays as it was, so the gate judges it again. A new shot
     whose id another scene already has gets the next free `sh<N>` id (shot ids only matter
@@ -414,7 +430,10 @@ def splice(previous: Storyboard, replacement: Storyboard, scene_ids: Sequence[st
     scenes = tuple(new.get(scene.id, scene) for scene in previous.scenes)
     try:
         return Storyboard(
-            schema_version=previous.schema_version, style=previous.style, scenes=scenes
+            schema_version=previous.schema_version,
+            style=previous.style,
+            visual_notes=previous.visual_notes,
+            scenes=scenes,
         )
     except ValidationError as error:
         problems = "; ".join(validation_problems(error))
