@@ -55,8 +55,6 @@ from brstudio.logging import (
     get_logger,
     resolve_log_options,
 )
-from brstudio.media.ring_geometry import Camera, Rings, sun_direction
-from brstudio.media.sketch import write_ring_sketch
 from brstudio.orchestrator.dry_run import RunEstimate, estimate_run
 from brstudio.orchestrator.retake import (
     RetakePlan,
@@ -101,11 +99,6 @@ try_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(try_app, name="try")
-sketch_app = typer.Typer(
-    help="Draw computed composition sketches for stills whose geometry matters.",
-    no_args_is_help=True,
-)
-app.add_typer(sketch_app, name="sketch")
 brand_app = typer.Typer(
     help="Check the brand bible (brand/brand_bible.yaml).", no_args_is_help=True
 )
@@ -945,7 +938,7 @@ def retake(  # noqa: PLR0913, PLR0917
         list[Path] | None,
         typer.Option(
             "--reference",
-            help="An extra reference image (repeatable), such as a `br sketch` composition, sent "
+            help="An extra reference image (repeatable), such as a layout to follow, sent "
             "after the look's own: name it @image_2 (or the next number) in the prompt.",
         ),
     ] = None,
@@ -1027,48 +1020,6 @@ def retake(  # noqa: PLR0913, PLR0917
     typer.echo(f"Saved {saved}; the next br run makes the clips from them.")
     typer.echo(f"This retake: ${result.after.total_usd - result.before.total_usd:.4f}")
     typer.echo(_cost_lines(result.production, result.after)[0])
-
-
-# --- br sketch rings (#149) -------------------------------------------------------------
-
-
-@sketch_app.command("rings")
-# Each parameter is a command-line option describing the camera.
-def sketch_rings(  # noqa: PLR0913, PLR0917
-    latitude: Annotated[
-        float, typer.Option(min=-89.9, max=89.9, help="The observer's latitude, in degrees.")
-    ],
-    azimuth: Annotated[
-        float, typer.Option(min=0, max=360, help="Where the camera points: 0 north, 90 east.")
-    ],
-    altitude: Annotated[
-        float, typer.Option(min=-10, max=89.9, help="How far the camera tilts up, in degrees.")
-    ],
-    fov: Annotated[
-        float, typer.Option(min=10, max=150, help="The horizontal field of view, in degrees.")
-    ] = 90,
-    hour: Annotated[
-        float, typer.Option(min=0, max=24, help="Local solar time; 0 is midnight.")
-    ] = 0,
-    day_of_year: Annotated[
-        int, typer.Option(min=1, max=365, help="Sets the Sun's season; 172 is midsummer.")
-    ] = 172,
-    inner: Annotated[float, typer.Option(min=1.01, help="Inner ring edge, Earth radii.")] = 1.5,
-    outer: Annotated[float, typer.Option(min=1.02, help="Outer ring edge, Earth radii.")] = 2.5,
-    out: Annotated[Path, typer.Option(dir_okay=False, help="The PNG to write.")] = Path(
-        "rings-sketch.png"
-    ),
-) -> None:
-    """Draw where Earth's rings truly fall in a camera's frame, as a composition reference.
-
-    Dark sky, light band, black where Earth's shadow falls, and the ground below the horizon.
-    Offline and free. Pass the PNG to `br retake --reference`.
-    """
-    if outer <= inner:
-        raise typer.BadParameter("the outer edge must lie beyond the inner edge")
-    camera = Camera(latitude=latitude, azimuth=azimuth, altitude=altitude, fov=fov)
-    write_ring_sketch(out, camera, Rings(inner, outer), sun_direction(hour, day_of_year))
-    typer.echo(f"Wrote {out} ({camera.width}x{camera.height})")
 
 
 # --- br doctor ----------------------------------------------------------------------

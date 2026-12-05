@@ -5,7 +5,14 @@ import pytest
 from pydantic import ValidationError
 
 from brstudio.contracts.base import schema_version_of
-from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Storyboard
+from brstudio.contracts.storyboard import (
+    CameraMove,
+    Scene,
+    Shot,
+    ShotTier,
+    Storyboard,
+    VisualNote,
+)
 from tests.contracts.paths import with_value
 
 
@@ -24,9 +31,17 @@ def _shot(shot_id: str, line_ids: list[str], **overrides: Any) -> dict[str, Any]
     return shot | overrides
 
 
+NOTE: dict[str, Any] = {
+    "subject": "The ring seen from orbit",
+    "appearance": "A flat, thin disc of pale ice in the equatorial plane, lit by the Sun.",
+    "motion": "Rigid: it never ripples or bends.",
+    "pitfalls": "a rainbow, a halo, a tilted ellipse floating free of the globe",
+}
+
 VALID: dict[str, Any] = {
-    "schema_version": "2.0",
+    "schema_version": "2.1",
     "style": "Kodak Portra 400 look, natural colour, fine grain",
+    "visual_notes": [NOTE],
     "scenes": [
         {
             "id": "sc1",
@@ -163,16 +178,19 @@ def test_storyboard_schema_leaves_out_the_derived_values() -> None:
     assert set(Storyboard.model_json_schema()["properties"]) == {
         "schema_version",
         "style",
+        "visual_notes",
         "scenes",
     }
 
 
 def test_storyboard_reports_its_kind_and_version() -> None:
-    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.0")
+    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.1")
 
 
-@pytest.mark.parametrize("model", [Storyboard, Scene, Shot])
-def test_storyboard_documents_every_field(model: type[Storyboard | Scene | Shot]) -> None:
+@pytest.mark.parametrize("model", [Storyboard, VisualNote, Scene, Shot])
+def test_storyboard_documents_every_field(
+    model: type[Storyboard | VisualNote | Scene | Shot],
+) -> None:
     assert [name for name, f in model.model_fields.items() if not f.description] == []
 
 
@@ -184,7 +202,7 @@ def test_storyboard_needs_each_shots_motion() -> None:
         _validate(data)
 
 
-@pytest.mark.parametrize("old", ["1.0", "1.1"])
+@pytest.mark.parametrize("old", ["1.0", "1.1", "2.0"])
 def test_storyboard_refuses_an_older_version(old: str) -> None:
     with pytest.raises(ValidationError, match="schema_version"):
         _validate(_with("schema_version", old))
@@ -196,3 +214,33 @@ def test_storyboard_needs_the_films_style() -> None:
 
     with pytest.raises(ValidationError, match="style"):
         _validate(data)
+
+
+def test_storyboard_keeps_its_visual_notes() -> None:
+    assert _validate(VALID).visual_notes == (VisualNote(**NOTE),)
+
+
+def test_storyboard_accepts_an_empty_list_of_visual_notes() -> None:
+    # An upgraded 2.0 file has none; the stage's gate asks a new storyboard for them.
+    assert _validate(_with("visual_notes", [])).visual_notes == ()
+
+
+def test_storyboard_needs_its_visual_notes_stated() -> None:
+    data = _with("style", VALID["style"])
+    del data["visual_notes"]
+
+    with pytest.raises(ValidationError, match="visual_notes"):
+        _validate(data)
+
+
+@pytest.mark.parametrize("field", ["subject", "appearance", "motion", "pitfalls"])
+def test_storyboard_rejects_a_blank_visual_note(field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        _validate(_with(f"visual_notes.0.{field}", "   "))
+
+
+def test_storyboard_schema_asks_for_the_visual_notes_before_the_scenes() -> None:
+    # The model writes in schema order: its notes on the film's subjects first, then the shots.
+    names = list(Storyboard.model_json_schema()["properties"])
+
+    assert names.index("visual_notes") < names.index("scenes")

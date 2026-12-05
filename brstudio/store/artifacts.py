@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from brstudio.contracts.base import Artifact, validation_problems
+from brstudio.contracts.upgrades import upgraded
 from brstudio.db.models import ArtifactRecord, Production
 from brstudio.db.productions import lock_production
 from brstudio.errors import LibraryError, LibraryIntegrityError
@@ -97,13 +98,14 @@ class ArtifactStore:
     def load[A: Artifact](
         self, production: Production, record: ArtifactRecord, model: type[A]
     ) -> A:
-        """The artifact `record` points at. Its file must still match the recorded hash."""
+        """The artifact `record` points at. Its file must still match the recorded hash; an older
+        minor version is upgraded as it's read (`contracts/upgrades.py`)."""
         if record.kind != model.kind:
             raise LibraryError(f"{record.path} is a {record.kind}, not a {model.kind}")
         folder = production_folder(self._library_root, production)
         data = read_verified(folder, record.path, record.sha256)
         try:
-            return model.model_validate_json(data)
+            return model.model_validate_json(upgraded(model.kind, data))
         except ValidationError as error:
             problems = "; ".join(validation_problems(error))
             raise LibraryIntegrityError(

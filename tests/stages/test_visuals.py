@@ -51,8 +51,9 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     """A storyboard of `shots`, a saved still for each, and a narration fitting each shot to
     `fitted_s` on screen."""
     board = Storyboard(
-        schema_version="2.0",
+        schema_version="2.1",
         style=STYLE,
+        visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
     )
     timings = tuple(

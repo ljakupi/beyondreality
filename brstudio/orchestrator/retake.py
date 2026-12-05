@@ -81,7 +81,7 @@ async def plan_retake(  # noqa: PLR0913  (the setup, the shots and three retake 
 ) -> RetakePlan:
     """The stills `shot_ids` would be redone as, or RetakeRefusedError, before any call.
 
-    `references` are extra images sent after the look's own (a composition sketch, #149), so
+    `references` are extra images sent after the look's own (a layout to follow, #149), so
     the first is `@image_(n+1)` where the look has n.
     """
     if prompt is not None and len(shot_ids) != 1:
@@ -276,4 +276,9 @@ def _with_prompt(
 
 def _with_scenes(board: Storyboard, scenes: tuple[Scene, ...]) -> Storyboard:
     """`board` with `scenes`, validated (shot ids and narration order still hold)."""
-    return Storyboard(schema_version=board.schema_version, style=board.style, scenes=scenes)
+    return Storyboard(
+        schema_version=board.schema_version,
+        style=board.style,
+        visual_notes=board.visual_notes,
+        scenes=scenes,
+    )

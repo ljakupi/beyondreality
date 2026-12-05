@@ -49,7 +49,7 @@ with their prompt files.
 
 **The look's reference is a subject-free swatch** (`brand/looks/painterly-matte/style.jpg`, from try-c45920cc).
 It's one abstract canvas showing the brushwork, the blue-black to teal to gold palette and soft light, with no
-objects, horizon or sky bodies. It was made from `swatch-prompt.txt` with the old frame as the style source, and
+objects, horizon or sky bodies. It was made from `swatch-prompt.txt` (now in `docs/style-test/2026-12/`, #152) with the old frame as the style source, and
 the user judged it sufficient. It's a single canvas, not a grid of studies, because the model copies a
 reference's composition too.
 

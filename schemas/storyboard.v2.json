@@ -140,14 +140,52 @@
       ],
       "title": "ShotTier",
       "type": "string"
+    },
+    "VisualNote": {
+      "additionalProperties": false,
+      "description": "How one of the film's subjects really looks and moves, for every shot that shows it.",
+      "properties": {
+        "subject": {
+          "description": "The subject, as the shots name it, such as 'the glacier' or 'the crowd'.",
+          "pattern": "\\S",
+          "title": "Subject",
+          "type": "string"
+        },
+        "appearance": {
+          "description": "How it really looks: its shape, size against familiar things, material and colour, how light falls on it, and how it appears from the film's vantage points.",
+          "pattern": "\\S",
+          "title": "Appearance",
+          "type": "string"
+        },
+        "motion": {
+          "description": "How it moves, at what pace, or that it stays perfectly still and rigid.",
+          "pattern": "\\S",
+          "title": "Motion",
+          "type": "string"
+        },
+        "pitfalls": {
+          "description": "The wrong shapes and looks an image model tends to give it, comma-separated, for the negative prompt of every shot that shows it.",
+          "pattern": "\\S",
+          "title": "Pitfalls",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "appearance",
+        "motion",
+        "pitfalls"
+      ],
+      "title": "VisualNote",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "description": "The visual plan of a production: every narration line, shot by shot.",
   "properties": {
     "schema_version": {
-      "const": "2.0",
-      "description": "Version of this contract. Always \"2.0\".",
+      "const": "2.1",
+      "description": "Version of this contract. Always \"2.1\".",
       "title": "Schema Version",
       "type": "string"
     },
@@ -156,6 +194,14 @@
       "pattern": "\\S",
       "title": "Style",
       "type": "string"
+    },
+    "visual_notes": {
+      "description": "Written before any shot: one note for each recurring or impossible subject of this film, worked out from real physics, geometry and scale, and at least one (the film's main subject). Every shot that shows a subject follows its note.",
+      "items": {
+        "$ref": "#/$defs/VisualNote"
+      },
+      "title": "Visual Notes",
+      "type": "array"
     },
     "scenes": {
       "description": "The scenes, in order.",
@@ -170,6 +216,7 @@
   "required": [
     "schema_version",
     "style",
+    "visual_notes",
     "scenes"
   ],
   "title": "Storyboard",

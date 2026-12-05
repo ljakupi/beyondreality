@@ -34,6 +34,13 @@ def test_cli_help_exits_zero() -> None:
     assert "Usage" in result.output
 
 
+def test_cli_has_no_topic_specific_sketch_command() -> None:
+    # `br sketch rings` (#149) served one topic; br holds nothing specific to one film (#152).
+    result = runner.invoke(app, ["sketch", "--help"])
+
+    assert result.exit_code != 0
+
+
 def test_cli_version_prints_package_version() -> None:
     result = runner.invoke(app, ["--version"])
 

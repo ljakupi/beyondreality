@@ -145,6 +145,9 @@ and in this section together.
   - Each subclass sets `kind` (such as `gate_result`) and `schema_version: Literal["<major>.<minor>"]`.
   - `schema_version` has **no default**. Every file and every LLM output states its version, so a file from an older
     version can never be read as the current one. OpenAI's strict structured outputs need every field required anyway.
+    The one exception is deliberate: `contracts/upgrades.py` maps a saved file of an older minor version to the
+    current one, where the new field can be given safely, as the store reads it (`ArtifactStore.load`). Today that's
+    only storyboard 2.0 to 2.1, with no visual notes (ADR 0034).
     The cost is that code building an artifact passes `schema_version="1.0"`.
   - Validation is **strict**: no `"true"` → `True` or `"0.5"` → `0.5` coercion. A model then accepts exactly what its
     exported schema accepts. JSON input still takes whole numbers for floats and arrays for tuples. Parse files and LLM
@@ -196,7 +199,7 @@ and in this section together.
       column)
     - `RelativePath`, which uses the same safe-segment rule as the brand bible's paths
     - `TIME_TOLERANCE_S` (1 µs), the slack allowed when a computed end (start + duration) is compared with a start
-  - `storyboard.py`: `Storyboard` 2.0 (stage 6, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md))
+  - `storyboard.py`: `Storyboard` 2.1 (stage 6, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md); 2.1 adds `visual_notes`, [ADR 0034](adr/0034-no-topic-specific-instructions-and-per-film-visual-notes.md))
     holds the film's `style` (the look's style line, added to every keyframe prompt) and `scenes`, each made of
     `shots`.
     - A `Shot` has an `id`, its `line_ids` (at least 1), `duration_s`, `prompt` (the keyframe), `negative_prompt`
@@ -997,19 +1000,8 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - `run_retake` makes them through the providers. In one transaction it saves a new keyframes version with
     only those shots replaced (and a new storyboard version for an edited prompt) and registers the files.
     The next `br run` reuses them as the newest of their kinds (ADR 0019).
-- **`br sketch rings`** (`media/ring_geometry.py`, `media/sketch.py`, `media/png.py`, #149) draws a computed
-  composition reference for a still whose geometry matters. Image models draw the shape a prompt suggests, so words
-  alone gave a bowl, a tent and a rainbow for one ring shot.
-  - **The geometry** is pure functions in Earth's frame:
-    - the rings are an annulus in the equatorial plane, 1.5–2.5 Earth radii by default;
-    - the observer stands on the surface at a latitude;
-    - the Sun comes from the local hour and the day of the year;
-    - Earth's shadow is a cylinder of Earth's radius on the side away from the Sun.
-  - **The tests check known results:** from the equator the band is edge-on through the zenith; from 45°N its
-    middle sits low in the south; the band is widest at its highest point; at midnight the gap is on the meridian.
-  - **The sketch** ray-casts a rectilinear camera's pixels as ground, sky, band or gap, at half size, and writes a
-    1920×1080 PNG with a standard-library writer.
-  - **`br retake … --reference IMAGE`** sends extra images after the look's references.
+  - **`--reference IMAGE`** (#149) sends extra images after the look's references, such as a layout the still
+    should follow.
     - It's refused before any call on an image model without `max_images`, past that limit, or for a missing
       file.
     - It warns when no prompt names the extra (`@image_N`).
@@ -1030,7 +1022,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v5`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v6`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1068,7 +1060,17 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       behind the globe, never through it; the narrated phenomenon stays visible.
     - **in `motion`:** "the camera" is the viewpoint, never a vehicle the narration doesn't name, and
       gravity, momentum and orbits behave as they do.
+  - v6 (#152, [ADR 0034](adr/0034-no-topic-specific-instructions-and-per-film-visual-notes.md)) holds nothing
+    specific to one topic:
+    - v5's rings worked example, the Earth and Saturn rules and the rings in its motion rules are gone. Every
+      generic rule stays, with examples from many fields.
+    - **visual notes come first:** for each recurring or impossible subject of the film, the model writes how it
+      really looks (shape, size, material, light), how it moves, and the wrong shapes image models give it. Every
+      shot that shows the subject then uses the same words and puts those pitfalls in its `negative_prompt`. The
+      notes are saved in `visual_notes`; a scene retry keeps them.
+    - `tests/prompts/test_generic_prompts.py` checks that no content word dominates the live prompts.
   - **gate:** `find_problems` checks, deterministically:
+    - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
     - each shot fits the look's video model's `min_clip_s`/`max_clip_s` in `models.yaml`; visuals v0 (#26) makes
       every shot a clip on that model, until the cost router (#45) routes tiers
@@ -1078,10 +1080,10 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       exclusions are added later and don't count
     - no `prompt` opens with the look's lead-in, which code adds in front of it
 
-    Each problem names the scene to fix and how. A problem of the whole storyboard (its length, or lines out of
-    order, which may move lines between scenes) names none. Scores: `line_coverage`,
+    Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
+    lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v5`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v6`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
