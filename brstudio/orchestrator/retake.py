@@ -113,7 +113,8 @@ async def plan_retake(  # noqa: PLR0913  (the setup, the shots and four retake o
     spec = still_spec(ctx, board, keyframes.references)
     if references:
         carried = max(len(listed_subjects(shots[shot_id], spec)) for shot_id in shot_ids)
-        extra = _extra_references(setup, ctx, references, carried)
+        saved = tuple(path for _, path in spec.subjects)
+        extra = _extra_references(setup, ctx, references, carried, saved)
         spec = replace(spec, references=spec.references + extra)
     requests = {
         shot_id: still_request(ctx, shots[shot_id], spec, seeds[shot_id]) for shot_id in shot_ids
@@ -168,10 +169,15 @@ def _max_words(setup: RunSetup) -> int:
 
 
 def _extra_references(
-    setup: RunSetup, ctx: StageContext, references: Sequence[Path], subjects: int
+    setup: RunSetup,
+    ctx: StageContext,
+    references: Sequence[Path],
+    subjects: int,
+    saved: Sequence[Path] = (),
 ) -> tuple[Path, ...]:
     """`references`, once the look's image model takes them all beside the look's own and the
-    `subjects` subject references a retaken shot carries, and every file exists."""
+    `subjects` subject references a retaken shot carries, every file exists, and none repeats
+    the look's images or the `saved` subject reference stills."""
     look = ctx.look
     most = setup.registry.get(look.image_model).limits.max_images
     if most is None:
@@ -190,7 +196,7 @@ def _extra_references(
     if missing:
         raise RetakeRefusedError(f"reference images not found: {', '.join(missing)}")
     style = [ctx.brand_dir / relative for relative in look.references]
-    every = [path.resolve() for path in (*style, *references)]
+    every = [path.resolve() for path in (*style, *saved, *references)]
     if len(set(every)) < len(every):
         raise RetakeRefusedError("the same reference image is sent twice; pass each one once")
     return tuple(references)

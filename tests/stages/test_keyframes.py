@@ -302,7 +302,8 @@ async def test_keyframes_run_sends_the_subject_references_that_fit_in_notes_orde
 
     made = await _run(_taking_at_most(ctx, FLAT_LOOK.image_model, 2))
 
-    assert [r.subject for r in made.artifact.references] == ["The woman", "The dog"]
+    # No still has room for the dog, so no reference is made (or paid for) for it.
+    assert [r.subject for r in made.artifact.references] == ["The woman"]
     woman = next(n.media.path for n in made.media if n.name.startswith("images/ref-the-woman-"))
     for opening in ("Rings at dawn.", "Rings at noon."):
         [request] = _requests_by_prompt(fakes, opening)

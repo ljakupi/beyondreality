@@ -15,7 +15,7 @@ from brstudio.contracts.storyboard import Storyboard
 from brstudio.contracts.visuals import Visuals
 from brstudio.db.models import ArtifactRecord, Asset
 from brstudio.db.productions import find_production
-from brstudio.errors import RetakeRefusedError
+from brstudio.errors import RetakeRefusedError, StageInputError
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.retake import (
     estimate_retake,
@@ -554,6 +554,30 @@ async def test_plan_retake_sends_the_saved_subject_reference_after_the_extras(
     assert (len(request.references), request.references[1]) == (3, EXTRA)
     assert keep_identical("The ring", 3) in request.prompt
     assert unnamed_references(plan, 1) == [2]
+
+
+async def test_plan_retake_refuses_a_saved_subject_reference_passed_again(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    [ring] = (await _latest(setup, Keyframes)).references
+    production = (await plan_retake(setup, "rings", ("sh1",))).production
+    again = production_folder(setup.library_root, production) / ring.still.path
+
+    with pytest.raises(RetakeRefusedError, match="the same reference image is sent twice"):
+        await plan_retake(setup, "rings", ("sh1",), references=(again,))
+
+
+async def test_plan_retake_refuses_when_a_saved_subject_reference_is_missing(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    [ring] = (await _latest(setup, Keyframes)).references
+    production = (await plan_retake(setup, "rings", ("sh1",))).production
+    (production_folder(setup.library_root, production) / ring.still.path).unlink()
+
+    with pytest.raises(StageInputError, match="the saved subject reference stills are missing"):
+        await plan_retake(setup, "rings", ("sh1",))
 
 
 async def test_plan_retake_sends_a_shot_without_the_subject_no_reference(

@@ -53,9 +53,15 @@ def keyframe_prompt(
 def keep_identical(subject: str, number: int) -> str:
     """The sentence that holds `subject` to its reference still, sent as `@image_{number}`."""
     return (
-        f"Keep {subject.strip()} identical to @image_{number}: the same shape, proportions, "
+        f"Keep {_mid_sentence(subject)} identical to @image_{number}: the same shape, proportions, "
         "colours, markings, and any face, hair or clothing."
     )
+
+
+def _mid_sentence(subject: str) -> str:
+    """`subject` as it reads inside a sentence: a leading "The", "A" or "An" lowercased."""
+    first, _, rest = subject.strip().partition(" ")
+    return f"{first.lower()} {rest}" if rest and first in {"The", "A", "An"} else subject.strip()
 
 
 def reference_prompt(note: VisualNote, *, lead_in: str, style: str) -> str:

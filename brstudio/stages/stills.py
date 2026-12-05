@@ -90,9 +90,17 @@ def recurring_subjects(board: Storyboard) -> tuple[VisualNote, ...]:
 
 
 def subjects_to_reference(spec: StillSpec, board: Storyboard) -> tuple[VisualNote, ...]:
-    """The recurring subjects to make a reference still of: none when no still has room for one
-    (the look's image model takes no reference images, or the look's own fill it)."""
-    return recurring_subjects(board) if spec.room > 0 else ()
+    """The recurring subjects to make a reference still of: those some shot's still has room to
+    carry (the first `room` it lists, in the notes' order), so none is made that no still is sent.
+    None when the look's image model takes no reference images, or the look's own fill it."""
+    if spec.room == 0:
+        return ()
+    recurring = recurring_subjects(board)
+    carried: set[str] = set()
+    for shot in board.shots:
+        listed = [note.subject for note in recurring if note.subject in shot.subjects]
+        carried.update(listed[: spec.room])
+    return tuple(note for note in recurring if note.subject in carried)
 
 
 def reference_request(

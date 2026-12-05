@@ -47,9 +47,9 @@ def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot
 
     assert prompt == (
         f"{LEAD_IN} A woman on a beach. "
-        "Keep The woman identical to @image_2: the same shape, proportions, colours, markings, "
+        "Keep the woman identical to @image_2: the same shape, proportions, colours, markings, "
         "and any face, hair or clothing. "
-        "Keep The dog identical to @image_3: the same shape, proportions, colours, markings, "
+        "Keep the dog identical to @image_3: the same shape, proportions, colours, markings, "
         "and any face, hair or clothing. "
         f"Atmosphere: dusk. {STYLE}."
     )

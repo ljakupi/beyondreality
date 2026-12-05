@@ -732,11 +732,11 @@ def test_storyboard_prompt_v8_keeps_the_impossible_trait_visible(
     assert rule in _flat(_storyboard_prompt(make_context, look))
 
 
-
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", SUBJECTS)
 @pytest.mark.parametrize(
-    "render", [pytest.param(_storyboard_prompt, id="whole"), pytest.param(_scenes_prompt, id="scenes")]
+    "render",
+    [pytest.param(_storyboard_prompt, id="whole"), pytest.param(_scenes_prompt, id="scenes")],
 )
 def test_storyboard_prompts_v8_ask_each_shot_for_its_subjects(
     make_context: MakeContext,
@@ -751,6 +751,7 @@ def test_storyboard_prompt_v8_examples_list_their_subjects(make_context: MakeCon
     subjects = _example_fields(_storyboard_prompt(make_context), "subjects")
 
     assert [s.strip() for s in subjects] == ["[]", "[]", "[]"]
+
 
 def test_storyboard_prompt_v8_introduces_the_third_note_as_a_what_if_premise(
     make_context: MakeContext,
