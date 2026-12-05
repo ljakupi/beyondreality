@@ -15,8 +15,9 @@ one per illustrated look, within $100 of live spend:
 - retro sci-fi;
 - stylised 3D.
 
-After the style frames (production `style-frames`, #0009), the user preferred the painterly frames:
-try-5b612a6f and try-e4fd4f94 at first, and try-7aa9c7c6 as the style reference. They chose to take that look
+After the style frames (production `style-frames`, #0009), the user preferred the painterly frames
+try-5b612a6f and try-e4fd4f94. try-5b612a6f became the style frame, and Seedream's try-7aa9c7c6 won the
+reference test made from it. They chose to take that look
 through the whole pipeline before deciding on the others. The film (`earth-rings-painterly`, #0012, render
 master-2e0ef57f) mostly satisfied them. One shot (sh3) drew the rings as a fan of streaks, and fixing a shot
 once its clip exists is #151.
@@ -60,8 +61,13 @@ reference's composition too.
   (try-0a5abcf0, $3.26 for 5 s) came out slightly sharper than Kling 4.0 (try-f95d8420, $0.94). The user chose
   Kling because the difference was small: a 30 s film costs about $7 in clips on Kling and about $23 on Seedance.
 
-**Spend on the test: $13.18 of $100.** That's style frames $1.00, the shoot-out $4.20, the swatch $0.11 and the
-painterly film $7.88.
+**Spend on the test: $13.60 of $100**, from `br cost` per production:
+
+- style frames: $0.9990;
+- the shoot-out: $4.1985;
+- the swatch: $0.1080;
+- the painterly film: $7.8763;
+- realism stills for the storyboard v5 check (`earth-rings-30s-v5`): $0.4202.
 
 ## Consequences
 
@@ -74,5 +80,10 @@ painterly film $7.88.
   - A painted look can still go wrong on geometry: sh3's rings came back as a fan of streaks. Physics stays
     a rule for every look. Specifics are worked out per film (#152), and a bad shot is fixed with
     `br retake` (#153, #151).
+- Not yet proven: Seedream won the reference test with the old ringed-Earth frame. No still has been made
+  with the swatch as `@image_1`, so the next film's stills checkpoint is its first real test. If the
+  painting drifts, the swatch is remade before the look changes.
+- A look's reference isn't versioned per production. Replacing `style.jpg` changes what a regeneration
+  (a retry or retake) of an older painterly production sends. Only #0012 is affected, and it's finished.
 - Revisit when: viewers' retention or comments suggest the painted look doesn't hold attention; when Seedance's
   price falls near Kling's; or when a different image model keeps the swatch's style better.

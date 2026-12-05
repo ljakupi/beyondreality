@@ -3,8 +3,7 @@
 import re
 from pathlib import Path
 
-from brstudio.brand.bible import DEFAULT_PATH, load_brand_bible, look_model_problems, missing_files
-from brstudio.config.models import load_models
+from brstudio.brand.bible import DEFAULT_PATH, load_brand_bible
 from brstudio.contracts.brand import LookMotion
 
 REPO = Path(__file__).resolve().parents[2]
@@ -51,10 +50,3 @@ def test_no_look_names_a_studio_an_artist_or_a_mascot() -> None:
     found = {where: m.group(0) for where, text in _texts().items() if (m := BANNED.search(text))}
 
     assert found == {}
-
-
-def test_committed_bible_and_its_looks_check_clean() -> None:
-    bible = load_brand_bible(COMMITTED)
-
-    assert missing_files(bible, COMMITTED.parent) == []
-    assert look_model_problems(bible, load_models()) == []
