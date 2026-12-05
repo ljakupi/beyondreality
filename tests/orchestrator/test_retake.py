@@ -1,6 +1,8 @@
 """`plan_retake`, `estimate_retake` and `run_retake`: one shot's still redone before the clips."""
 
+import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,14 +15,21 @@ from brstudio.contracts.visuals import Visuals
 from brstudio.db.models import ArtifactRecord, Asset
 from brstudio.db.productions import find_production
 from brstudio.errors import RetakeRefusedError
-from brstudio.orchestrator.retake import estimate_retake, plan_retake, run_retake
+from brstudio.orchestrator.retake import (
+    estimate_retake,
+    plan_retake,
+    run_retake,
+    unnamed_references,
+)
 from brstudio.orchestrator.run import run_production, stages_through
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.fakes import FakeProviders
+from brstudio.providers.fakes.common import fake_request_hash
 from brstudio.store.artifacts import ArtifactStore
 from brstudio.store.productions import NewProduction
 from tests.orchestrator.conftest import MakeSetup
+from tests.stages.conftest import FLAT_LOOK
 
 pytestmark = pytest.mark.integration
 
@@ -271,3 +280,94 @@ async def test_run_production_after_a_retake_makes_the_clips_from_the_new_still(
 
     visuals = next(o.artifact for o in report.outcomes if isinstance(o.artifact, Visuals))
     assert visuals.shots[0].keyframe == retaken
+
+
+# --- extra references (#149) ---------------------------------------------------------------
+
+SKETCH = Path(__file__).resolve().parents[1] / "fixtures" / "media" / "reference_640x360.png"
+REFERENCED = "test-referenced"
+
+
+@pytest.fixture
+def referenced(make_setup: MakeSetup, tmp_path: Path) -> Callable[[FakeProviders], RunSetup]:
+    """A setup whose brand has a look on the reference-image model, with its style frame."""
+    brand_dir = tmp_path / "brand"
+    (brand_dir / "looks" / REFERENCED).mkdir(parents=True)
+    shutil.copy(SKETCH, brand_dir / "looks" / REFERENCED / "style.png")
+    look = FLAT_LOOK.model_copy(
+        update={
+            "references": (f"looks/{REFERENCED}/style.png",),
+            "video_model": "higgsfield_video",
+        }
+    )
+
+    def make(fakes: FakeProviders) -> RunSetup:
+        setup = make_setup(fakes)
+        brand = setup.brand.model_copy(update={"looks": {**setup.brand.looks, REFERENCED: look}})
+        return replace(setup, brand=brand, brand_dir=brand_dir)
+
+    return make
+
+
+async def _referenced_stills(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> RunSetup:
+    production = replace(RINGS, look=REFERENCED)
+    await run_production(referenced(new_fakes()), production, stages_through("keyframes"))
+    return referenced(new_fakes())
+
+
+async def test_plan_retake_sends_extra_references_after_the_looks_own(
+    referenced: Callable[[FakeProviders], RunSetup],
+    new_fakes: Callable[[], FakeProviders],
+    tmp_path: Path,
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,))
+    plain = await plan_retake(setup, "rings", ("sh1",))
+
+    style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
+    assert plan.requests["sh1"].references == (style, SKETCH)
+    assert fake_request_hash(plan.requests["sh1"]) != fake_request_hash(plain.requests["sh1"])
+
+
+async def test_unnamed_references_lists_an_extra_no_prompt_names(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    named = "Keep the band's shape exactly as in @image_2: rings over a dark sea."
+
+    plain = await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,))
+    edited = await plan_retake(setup, "rings", ("sh1",), prompt=named, references=(SKETCH,))
+
+    assert (unnamed_references(plain, 1), unnamed_references(edited, 1)) == ([2], [])
+
+
+async def test_plan_retake_refuses_references_on_a_model_without_them(
+    make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _stills(make_setup, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="takes no reference images"):
+        await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,))
+
+
+async def test_plan_retake_refuses_more_references_than_the_model_takes(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="at most 10 reference images"):
+        await plan_retake(setup, "rings", ("sh1",), references=(SKETCH,) * 10)
+
+
+async def test_plan_retake_refuses_a_missing_reference(
+    referenced: Callable[[FakeProviders], RunSetup],
+    new_fakes: Callable[[], FakeProviders],
+    tmp_path: Path,
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    with pytest.raises(RetakeRefusedError, match="reference images not found"):
+        await plan_retake(setup, "rings", ("sh1",), references=(tmp_path / "nope.png",))

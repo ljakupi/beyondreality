@@ -11,7 +11,8 @@ stage was built on the old stills.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -69,15 +70,20 @@ class RetakeResult:
     after: LedgerSummary
 
 
-async def plan_retake(
+async def plan_retake(  # noqa: PLR0913  (the setup, the shots and three retake options)
     setup: RunSetup,
     slug: str,
     shot_ids: Sequence[str],
     *,
     seed: int | None = None,
     prompt: str | None = None,
+    references: Sequence[Path] = (),
 ) -> RetakePlan:
-    """The stills `shot_ids` would be redone as, or RetakeRefusedError, before any call."""
+    """The stills `shot_ids` would be redone as, or RetakeRefusedError, before any call.
+
+    `references` are extra images sent after the look's own (a composition sketch, #149), so
+    the first is `@image_(n+1)` where the look has n.
+    """
     if prompt is not None and len(shot_ids) != 1:
         raise RetakeRefusedError("--prompt-file edits one shot at a time; name one shot")
     production, board, keyframes, taken = await _saved(setup, slug)
@@ -91,10 +97,46 @@ async def plan_retake(
     shots = {shot.id: shot for shot in board.shots}
     seeds = {shot_id: seed if seed is not None else taken[shot_id] + 1 for shot_id in shot_ids}
     spec = still_spec(ctx, board)
+    if references:
+        spec = replace(spec, references=spec.references + _extra_references(setup, ctx, references))
     requests = {
         shot_id: still_request(ctx, shots[shot_id], spec, seeds[shot_id]) for shot_id in shot_ids
     }
     return RetakePlan(production, board, prompt is not None, keyframes, requests, seeds)
+
+
+def _extra_references(
+    setup: RunSetup, ctx: StageContext, references: Sequence[Path]
+) -> tuple[Path, ...]:
+    """`references`, once the look's image model takes them all and every file exists."""
+    look = ctx.look
+    most = setup.registry.get(look.image_model).limits.max_images
+    if most is None:
+        raise RetakeRefusedError(
+            f"the {ctx.look_name} look's image model, {look.image_model}, takes no reference images"
+        )
+    total = len(look.references) + len(references)
+    if total > most:
+        raise RetakeRefusedError(
+            f"{look.image_model} takes at most {most} reference images; with the look's "
+            f"{len(look.references)} that would be {total}"
+        )
+    missing = [str(path) for path in references if not path.is_file()]
+    if missing:
+        raise RetakeRefusedError(f"reference images not found: {', '.join(missing)}")
+    return tuple(references)
+
+
+def unnamed_references(plan: RetakePlan, extra: int) -> list[int]:
+    """The numbers of the last `extra` references that no retaken still's prompt names
+    (`@image_N`): the image model may ignore those."""
+    unnamed: list[int] = []
+    for request in plan.requests.values():
+        total = len(request.references)
+        for number in range(total - extra + 1, total + 1):
+            if f"@image_{number}" not in request.prompt and number not in unnamed:
+                unnamed.append(number)
+    return unnamed
 
 
 def estimate_retake(
