@@ -981,6 +981,21 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
 - **`--budget USD`** on `br new` and `br run` (#144) sets a new production's `budget_usd` (the column default is
   $20), or changes an existing one's (`store/productions.set_budget`). A budget below what the ledger says is spent
   is refused, naming the amount. The dry run's rehearsal applies it too, so the estimate is checked against it.
+- **`br retake <slug> <shot>… [--seed N] [--prompt-file PATH]`** (`orchestrator/retake.py`, #147) redoes stills
+  after `--stop-after keyframes`, before any clip is paid for.
+  - `plan_retake` loads the newest storyboard and keyframes. It refuses, before any call:
+    - an unknown production or shot;
+    - a production without stills;
+    - one that already has a later stage (narration, visuals…), built on the old stills.
+  - Each still is asked as the keyframes stage asks it (`stages/stills.py`: the look's model, references and
+    prompt), as the shot's next take: its seed plus one, or `--seed`.
+  - `--prompt-file` (one shot) replaces the shot's storyboard prompt. It runs the storyboard's prompt checks
+    first (`storyboard.prompt_problems`: the word limit and a repeated lead-in).
+  - `estimate_retake` prices the stills, as the dry run does. The CLI asks before a paid call; offline it
+    uses the fakes.
+  - `run_retake` makes them through the providers. In one transaction it saves a new keyframes version with
+    only those shots replaced (and a new storyboard version for an edited prompt) and registers the files.
+    The next `br run` reuses them as the newest of their kinds (ADR 0019).
 - **`br try still | clip`** (`orchestrator/tryout.py`, #144) makes one paid still or clip for style frames and
   model shoot-outs:
   - `estimate_try` prices it with the real adapter's pure `estimate_cost`, as the dry run does. That also refuses

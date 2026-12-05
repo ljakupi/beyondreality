@@ -107,6 +107,11 @@ class StageOutputError(BrStudioError):
     """A stage couldn't build a valid artifact from what its model returned (a retry's splice)."""
 
 
+class RetakeRefusedError(BrStudioError):
+    """`br retake` can't redo these stills: no such production or shot, later stages already
+    built on the old stills, or an edited prompt the storyboard's checks refuse."""
+
+
 class StageGateError(BrStudioError):
     """A stage's gate failed, or can't be passed automatically; `feedback` says why."""
 

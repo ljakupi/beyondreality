@@ -56,6 +56,13 @@ from brstudio.logging import (
     resolve_log_options,
 )
 from brstudio.orchestrator.dry_run import RunEstimate, estimate_run
+from brstudio.orchestrator.retake import (
+    RetakePlan,
+    RetakeResult,
+    estimate_retake,
+    plan_retake,
+    run_retake,
+)
 from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production, stages_through
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.orchestrator.tryout import (
@@ -867,6 +874,126 @@ def try_clip(  # noqa: PLR0913, PLR0917
         end_frame=end_frame,
     )
     _try(ctx, request, slug=slug, budget=budget, yes=yes, offline=offline)
+
+
+# --- br retake (#147) ------------------------------------------------------------------
+
+
+async def _retake(  # noqa: PLR0913  (the database, settings, config and the retake's four options)
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    config: PipelineConfig,
+    slug: str,
+    shots: Sequence[str],
+    *,
+    seed: int | None,
+    prompt: str | None,
+    make: bool,
+) -> tuple[RetakePlan, RetakeResult | None]:
+    """Plan the retake and, when `make`, make it: fakes offline, real adapters otherwise. The
+    plan alone builds the fakes, so planning never sends anything."""
+    async with httpx.AsyncClient() as http:
+        services = None
+        run_settings = settings if make else settings.model_copy(update={"offline": True})
+        if not run_settings.offline:
+            ledger = PostgresCallLedger(sessions)
+            services = Services(ledger=ledger, http=http, secrets=SecretStore.from_keychain())
+        providers = build_providers(run_settings, services=services, registry=config.registry)
+        setup = RunSetup(
+            sessions,
+            config.library_root,
+            providers,
+            config.brand,
+            config.gates,
+            config.registry,
+            offline=run_settings.offline,
+            brand_dir=config.brand_dir,
+        )
+        plan = await plan_retake(setup, slug, shots, seed=seed, prompt=prompt)
+        return plan, (await run_retake(setup, plan) if make else None)
+
+
+@app.command("retake")
+# Each parameter is a command-line argument or option.
+def retake(  # noqa: PLR0913, PLR0917
+    ctx: typer.Context,
+    slug: Annotated[str, typer.Argument(help="The production's slug, e.g. earth-rings.")],
+    shots: Annotated[list[str], typer.Argument(help="The shots to redo, e.g. sh1 sh5.")],
+    seed: Annotated[
+        int | None, typer.Option(min=0, help="The take to ask for; the next one by default.")
+    ] = None,
+    prompt_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--prompt-file",
+            dir_okay=False,
+            help="Replace the shot's storyboard prompt with this file's text (one shot only).",
+        ),
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help=YES_HELP)] = False,
+    offline: Annotated[bool, typer.Option("--offline", help=OFFLINE_HELP)] = False,
+    brand: Annotated[
+        Path, typer.Option("--brand", dir_okay=False, help="The brand bible.")
+    ] = DEFAULT_BRAND_BIBLE,
+) -> None:
+    """Redo the stills of named shots before the clips, as a new take or from an edited prompt.
+
+    The next `br run` makes the clips from the new stills. It prints the estimate and asks
+    before spending.
+    """
+    settings = _settings(ctx, offline=offline)
+    try:
+        bible = load_brand_bible(brand)
+    except BrandBibleError as error:
+        raise _problems_found(str(error), error.problems) from error
+    prompt = _prompt_text(None, prompt_file) if prompt_file is not None else None
+    config = PipelineConfig(settings.library_root, bible, load_gates(), load_models(), brand.parent)
+    url = str(settings.database_url)
+
+    def stage(*, make: bool) -> tuple[RetakePlan, RetakeResult | None]:
+        return _with_sessions(
+            url,
+            lambda sessions: _retake(
+                sessions, settings, config, slug, shots, seed=seed, prompt=prompt, make=make
+            ),
+        )
+
+    try:
+        plan, _ = stage(make=False)
+        planned = estimate_retake(
+            config.registry, ResponseCache(settings.library_root / CACHE_DIR), plan
+        )
+    except REFUSALS as error:
+        raise _database_failed(f"nothing was sent: {error}") from error
+    except BrStudioError as error:
+        raise _database_failed(str(error)) from error
+    total = sum((call.cost_usd for call in planned), Decimal(0))
+    if settings.offline:
+        typer.echo("Offline: fake providers, nothing to pay for.")
+    else:
+        call = planned[0]
+        cached = " (cached)" if total == 0 else ""
+        typer.echo(
+            f"Estimate: {call.provider} {call.model}: {_count(len(planned), 'still')}, "
+            f"${total:.4f}{cached}"
+        )
+        if total > 0:
+            _ask_to_spend(total, slug, yes=yes)
+    try:
+        _, result = stage(make=True)
+    except BrStudioError as error:
+        raise _database_failed(str(error)) from error
+    if result is None:  # stage(make=True) always makes it
+        raise _database_failed("the retake made nothing")
+    folder = production_folder(settings.library_root, result.production)
+    for shot_id, ref in result.files.items():
+        typer.echo(f"Retook {shot_id} (take {plan.seeds[shot_id]}): {folder / ref.path}")
+    saved = f"keyframes v{result.keyframes_version}"
+    if result.storyboard_version is not None:
+        saved += f" and storyboard v{result.storyboard_version}"
+    typer.echo(f"Saved {saved}; the next br run makes the clips from them.")
+    typer.echo(f"This retake: ${result.after.total_usd - result.before.total_usd:.4f}")
+    typer.echo(_cost_lines(result.production, result.after)[0])
 
 
 # --- br doctor ----------------------------------------------------------------------
