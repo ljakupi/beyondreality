@@ -4,9 +4,14 @@ The storyboard writes each shot's subject (`prompt`) and its `motion`; code adds
 for every shot: the look's lead-in at the front of the still (#139), the atmosphere, the film's
 style, the camera move and the shot's exclusions (#123). Neither the image nor the video model
 takes a negative prompt, so exclusions go in the text as "Must not appear: …".
+
+A subject that recurs across shots gets a reference still of its own, made from its visual note
+(`reference_prompt`), and each shot showing it names that image (#158).
 """
 
-from brstudio.contracts.storyboard import CameraMove, Shot
+from collections.abc import Sequence
+
+from brstudio.contracts.storyboard import CameraMove, Shot, VisualNote
 
 CAMERA = {
     CameraMove.STATIC: "locked-off camera, no camera movement",
@@ -21,17 +26,44 @@ CAMERA = {
 }
 
 
-def keyframe_prompt(shot: Shot, *, lead_in: str, style: str) -> str:
-    """The still: the look's lead-in, what the shot shows, its mood and light, the film's style
-    and what must not appear. The lead-in is added here, not written by the storyboard model, so
-    its words don't count toward the shot's word limit (#139)."""
+# How a subject's reference still frames it: the subject alone, so only its look carries over.
+ALONE = (
+    "Shown whole and alone, in a three-quarter view against a plain, softly lit neutral "
+    "backdrop, nothing else in the frame."
+)
+
+
+def keyframe_prompt(
+    shot: Shot, *, lead_in: str, style: str, keep: Sequence[tuple[str, int]] = ()
+) -> str:
+    """The still: the look's lead-in, what the shot shows, the subjects to keep identical to
+    their reference images, its mood and light, the film's style and what must not appear. The
+    lead-in is added here, not written by the storyboard model, so its words don't count toward
+    the shot's word limit (#139). `keep` pairs each subject with its `@image_N` number (#158)."""
     parts = [
         lead_in.strip(),
         shot.prompt.strip(),
+        *(keep_identical(subject, number) for subject, number in keep),
         f"Atmosphere: {sentence(shot.atmosphere)}",
         sentence(style),
     ]
     return " ".join([*parts, *exclusions(shot)])
+
+
+def keep_identical(subject: str, number: int) -> str:
+    """The sentence that holds `subject` to its reference still, sent as `@image_{number}`."""
+    return (
+        f"Keep {subject.strip()} identical to @image_{number}: the same shape, proportions, "
+        "colours, markings, and any face, hair or clothing."
+    )
+
+
+def reference_prompt(note: VisualNote, *, lead_in: str, style: str) -> str:
+    """A recurring subject's reference still: the look's lead-in, the subject as its visual
+    note describes it, shown alone, then the film's style. Built from the note alone, so it
+    holds nothing about any one topic (ADR 0034)."""
+    subject = f"{note.subject.strip()}: {sentence(note.appearance)}"
+    return " ".join([lead_in.strip(), subject, ALONE, sentence(style)])
 
 
 def clip_prompt(shot: Shot) -> str:

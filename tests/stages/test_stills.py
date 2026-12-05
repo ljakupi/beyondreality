@@ -1,0 +1,81 @@
+"""Which subjects get a reference still, and what their files are called (#158)."""
+
+import pytest
+
+from brstudio.contracts.storyboard import (
+    CameraMove,
+    Scene,
+    Shot,
+    ShotTier,
+    Storyboard,
+    VisualNote,
+)
+from brstudio.stages.stills import recurring_subjects, subject_slug
+
+
+def _note(subject: str) -> VisualNote:
+    return VisualNote(subject=subject, appearance="Its look.", motion="Still.", pitfalls="none")
+
+
+def _shot(shot_id: str, *subjects: str) -> Shot:
+    return Shot(
+        id=shot_id,
+        line_ids=("h1",),
+        duration_s=4.0,
+        prompt="A shore.",
+        negative_prompt=None,
+        camera_move=CameraMove.STATIC,
+        atmosphere="dusk",
+        motion="Nothing moves.",
+        tier=ShotTier.MOTION,
+        subjects=subjects,
+    )
+
+
+def _board(notes: tuple[VisualNote, ...], *shots: Shot) -> Storyboard:
+    return Storyboard(
+        schema_version="2.2",
+        style="Fine grain",
+        visual_notes=notes,
+        scenes=(Scene(id="sc1", description="The shore.", shots=shots),),
+    )
+
+
+WOMAN, DOG, BOAT = _note("The woman"), _note("The dog"), _note("The boat")
+
+
+def test_recurring_subjects_lists_the_notes_two_or_more_shots_show_in_notes_order() -> None:
+    board = _board(
+        (WOMAN, DOG, BOAT),
+        _shot("sh1", "The dog", "The woman"),
+        _shot("sh2", "The woman", "The boat"),
+        _shot("sh3", "The dog"),
+    )
+
+    assert recurring_subjects(board) == (WOMAN, DOG)
+
+
+def test_recurring_subjects_counts_a_shot_listing_a_subject_twice_once() -> None:
+    board = _board((WOMAN,), _shot("sh1", "The woman", "The woman"), _shot("sh2"))
+
+    assert recurring_subjects(board) == ()
+
+
+def test_recurring_subjects_is_empty_without_visual_notes() -> None:
+    board = _board((), _shot("sh1", "The woman"), _shot("sh2", "The woman"))
+
+    assert recurring_subjects(board) == ()
+
+
+@pytest.mark.parametrize(
+    ("subject", "slug"),
+    [
+        ("The woman", "the-woman"),
+        ("Saturn's B ring", "saturn-s-b-ring"),
+        ("Café owner", "cafe-owner"),
+        ("雪", "subject"),
+        ("A" * 60, "a" * 40),
+    ],
+)
+def test_subject_slug_keeps_letters_and_digits_for_a_file_name(subject: str, slug: str) -> None:
+    assert subject_slug(subject) == slug

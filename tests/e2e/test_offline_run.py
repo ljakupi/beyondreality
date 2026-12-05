@@ -188,11 +188,19 @@ def test_br_run_offline_registers_each_shots_keyframe_and_clip_as_assets(
     folder = library / FOLDER
     visuals = Visuals.model_validate_json((folder / "video/visuals.v1.json").read_bytes())
     narration = Narration.model_validate_json((folder / "audio/narration.v1.json").read_bytes())
+    keyframes = Keyframes.model_validate_json((folder / "images/keyframes.v1.json").read_bytes())
     assert [shot.id for shot in visuals.shots] == [shot.id for shot in narration.shots]
+    # The shipped look takes reference images, so the sample's ring got a reference still (#158).
+    assert [ref.subject for ref in keyframes.references] == ["The ring"]
     expected = sorted(
-        (ref.path, ref.sha256, kind)
-        for shot in visuals.shots
-        for ref, kind in ((shot.keyframe, "image"), (shot.clip, "video"))
+        [
+            *(
+                (ref.path, ref.sha256, kind)
+                for shot in visuals.shots
+                for ref, kind in ((shot.keyframe, "image"), (shot.clip, "video"))
+            ),
+            *((ref.still.path, ref.still.sha256, "image") for ref in keyframes.references),
+        ]
     )
     rows = _query(
         fresh_database_migrated,

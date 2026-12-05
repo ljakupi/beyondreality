@@ -7,32 +7,49 @@ narration, so `br run --stop-after keyframes` stops on them and a rerun makes th
 the saved stills without paying for them again (ADR 0019, ADR 0032). The gate is the schema and
 a still for every shot; keyframe QC arrives with #124. An image model without a seed field
 makes the seed a take number: it changes the request, not the body (ADR 0027).
+
+When the look's image model takes reference images, each subject two or more shots show gets a
+reference still first, made from its visual note; every shot that lists it is then sent that
+still, so the subject looks the same in each (#158). The references are saved in the artifact,
+so a retake or a visuals retry sends the same ones.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from brstudio.contracts.base import FileRef
 from brstudio.contracts.gate import GateResult
-from brstudio.contracts.keyframes import Keyframes, ShotKeyframe
-from brstudio.contracts.storyboard import Shot, Storyboard
+from brstudio.contracts.keyframes import Keyframes, ShotKeyframe, SubjectReference
+from brstudio.contracts.storyboard import Shot, Storyboard, VisualNote
 from brstudio.stages.base import Made, NamedMedia, StageContext, StageSpec, Upstream, schema_gate
-from brstudio.stages.stills import StillSpec, make_stills, named_still, still_request, still_spec
+from brstudio.stages.stills import (
+    StillSpec,
+    make_stills,
+    named_reference,
+    named_still,
+    reference_request,
+    still_request,
+    still_spec,
+    subjects_to_reference,
+)
 
 NAME = "keyframes"
 
 
 @dataclass(frozen=True, slots=True)
 class KeyframesInputs:
-    """Every storyboard shot in screen order, and how their stills are asked for."""
+    """Every storyboard shot in screen order, how their stills are asked for, and the
+    recurring subjects to make a reference still of first."""
 
     shots: tuple[Shot, ...]
     spec: StillSpec
+    subjects: tuple[VisualNote, ...] = ()
 
 
 def inputs(ctx: StageContext, upstream: Upstream) -> KeyframesInputs:
-    """The storyboard's shots, and the look they're made in."""
+    """The storyboard's shots, the look they're made in and its recurring subjects."""
     board = upstream.require(Storyboard)
-    return KeyframesInputs(shots=board.shots, spec=still_spec(ctx, board))
+    spec = still_spec(ctx, board)
+    return KeyframesInputs(board.shots, spec, subjects_to_reference(spec, board))
 
 
 # --- the stage -----------------------------------------------------------------------
@@ -56,9 +73,10 @@ async def gate(ctx: StageContext, artifact: Keyframes) -> GateResult:
 
 
 async def run(ctx: StageContext, inputs: KeyframesInputs) -> Made[Keyframes]:
-    """Make every shot's still; a retry asks each for a new take (the attempt as its seed)."""
+    """Make the subject references, then every shot's still with them; a retry asks each for a
+    new take (the attempt as its seed)."""
     seed = ctx.attempt if ctx.attempt > 1 else None
-    spec = inputs.spec
+    references, reference_media, spec = await _references(ctx, inputs, seed)
     requests = {shot.id: still_request(ctx, shot, spec, seed) for shot in inputs.shots}
     stills = await make_stills(ctx, requests, spec.look.image_model)
     entries: list[ShotKeyframe] = []
@@ -74,11 +92,40 @@ async def run(ctx: StageContext, inputs: KeyframesInputs) -> Made[Keyframes]:
             )
         )
         media.append(named)
-    ctx.log.info("keyframes.made", shots=len(entries), look=spec.look_name, seed=seed)
-    artifact = Keyframes(
-        schema_version="1.1", look=spec.look_name, references=(), shots=tuple(entries)
+    ctx.log.info(
+        "keyframes.made",
+        shots=len(entries),
+        references=len(references),
+        look=spec.look_name,
+        seed=seed,
     )
-    return Made(artifact, tuple(media))
+    artifact = Keyframes(
+        schema_version="1.1", look=spec.look_name, references=references, shots=tuple(entries)
+    )
+    return Made(artifact, (*reference_media, *media))
+
+
+async def _references(
+    ctx: StageContext, inputs: KeyframesInputs, seed: int | None
+) -> tuple[tuple[SubjectReference, ...], tuple[NamedMedia, ...], StillSpec]:
+    """Each recurring subject's reference still, its file, and the spec that sends it."""
+    spec = inputs.spec
+    if not inputs.subjects:
+        return (), (), spec
+    requests = {note.subject: reference_request(ctx, note, spec, seed) for note in inputs.subjects}
+    stills = await make_stills(ctx, requests, spec.look.image_model)
+    named = {
+        subject: named_reference(subject, request, stills[request])
+        for subject, request in requests.items()
+    }
+    references = tuple(
+        SubjectReference(
+            subject=subject, still=FileRef(path=n.name, sha256=n.media.sha256), seed=seed
+        )
+        for subject, n in named.items()
+    )
+    sent = tuple((subject, n.media.path) for subject, n in named.items())
+    return references, tuple(named.values()), replace(spec, subjects=sent)
 
 
 STAGE = StageSpec(name=NAME, output=Keyframes, inputs=inputs, run=run, gate=gate)
