@@ -593,6 +593,9 @@ VISUAL_NOTES = [
         id="which-subjects",
     ),
     pytest.param(
+        "Write at least one: the film's main subject always gets a note", id="at-least-one"
+    ),
+    pytest.param(
         "Words alone give the shape a word suggests, not the one nature makes, so each note works "
         "the real shape out from physics, geometry and scale",
         id="why",

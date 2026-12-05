@@ -196,7 +196,7 @@
       "type": "string"
     },
     "visual_notes": {
-      "description": "Written before any shot: one note for each recurring or impossible subject of this film, worked out from real physics, geometry and scale. Every shot that shows a subject follows its note.",
+      "description": "Written before any shot: one note for each recurring or impossible subject of this film, worked out from real physics, geometry and scale, and at least one (the film's main subject). Every shot that shows a subject follows its note.",
       "items": {
         "$ref": "#/$defs/VisualNote"
       },

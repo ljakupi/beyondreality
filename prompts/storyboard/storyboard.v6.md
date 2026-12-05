@@ -85,9 +85,9 @@ falls on them: the physics stays right in every look.
 
 Before you write any shot, write this film's `visual_notes`: one note for each subject that
 recurs across shots or that no one has photographed (an extinct animal, a machine not yet built,
-a city as it once stood, a process too small or too slow to see). A familiar thing the image
-model already draws well needs none. The notes come first because every shot is written from
-them.
+a city as it once stood, a process too small or too slow to see). Write at least one: the film's
+main subject always gets a note, even when it's familiar. Another familiar thing the image model
+already draws well needs none. The notes come first because every shot is written from them.
 
 Words alone give the shape a word suggests, not the one nature makes, so each note works the
 real shape out from physics, geometry and scale, as seen from this film's vantage points:

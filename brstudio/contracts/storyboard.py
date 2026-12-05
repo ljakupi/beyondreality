@@ -128,8 +128,8 @@ class Storyboard(Artifact):
     visual_notes: tuple[VisualNote, ...] = Field(
         description=(
             "Written before any shot: one note for each recurring or impossible subject of this "
-            "film, worked out from real physics, geometry and scale. Every shot that shows a "
-            "subject follows its note."
+            "film, worked out from real physics, geometry and scale, and at least one (the "
+            "film's main subject). Every shot that shows a subject follows its note."
         )
     )
     scenes: tuple[Scene, ...] = Field(min_length=1, description="The scenes, in order.")

@@ -21,8 +21,9 @@ LIMIT = 6
 # Jinja tags and comments, which aren't words the model reads.
 _TEMPLATE_TAG = re.compile(r"\{[%{#].*?[%}#]\}", re.DOTALL)
 _WORD = re.compile(r"[a-z]+")
-# Common English, and the craft words a storyboard prompt is about. "cloud" and "wave" are here
-# for the motion rules (clouds drift; solid things never wave), not as subjects.
+# Common English, and the craft words a storyboard prompt is about. "wave" is here for the motion
+# rules (solid things never wave). "cloud" is environment vocabulary in the motion rules (clouds
+# drift) and in two examples from different fields (a storm, a tunnel breakthrough's dust).
 COMMON = frozenset(
     {
         # common English
@@ -43,7 +44,8 @@ COMMON = frozenset(
 
 def dominant_words(text: str, limit: int = LIMIT) -> dict[str, int]:
     """Content words of four or more letters used more than `limit` times in `text`, a plural
-    counted with its singular, leaving out COMMON."""
+    counted with its singular, leaving out COMMON. Only "-s" plurals merge ("-es" ones count
+    apart), which is close enough for a cap."""
     words = Counter(w for w in _WORD.findall(_TEMPLATE_TAG.sub(" ", text).lower()) if len(w) >= 4)
     merged: Counter[str] = Counter()
     for word, count in words.items():
