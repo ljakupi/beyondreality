@@ -140,3 +140,13 @@ def test_render_at_midnight_puts_the_gap_at_the_top_of_the_band() -> None:
     edge = [rows[y][4] for y in range(108)]
     assert (Pixel.GAP in centre, Pixel.BAND in centre) == (True, False)
     assert Pixel.BAND in edge
+
+
+def test_classify_keeps_a_band_just_off_the_equator_at_its_true_width() -> None:
+    # From 0.3 degrees north the band is about 0.4 degrees wide: some 7 pixels at this lens.
+    camera = Camera(latitude=0.3, azimuth=180, altitude=85, fov=90)
+    sun = sun_direction(12, MIDSUMMER)
+
+    column = [classify(camera, RINGS, sun, 960, y) for y in range(camera.height)]
+
+    assert column.count(Pixel.BAND) >= 5
