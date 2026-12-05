@@ -59,10 +59,17 @@ def keyframe_prompt(
 
 
 def keep_identical(subject: str, number: int) -> str:
-    """The sentence that holds `subject` to its reference still, sent as `@image_{number}`."""
+    """The sentences that hold `subject` to its reference still, sent as `@image_{number}`.
+
+    The still shows the subject whole, but a shot may show only part of it, a hand or the feet.
+    The second sentence keeps the reference from adding the rest of it elsewhere in the frame,
+    such as the whole person standing behind their own giant hand (#168)."""
+    named = _mid_sentence(subject)
     return (
-        f"Keep {_mid_sentence(subject)} identical to @image_{number}: the same shape, proportions, "
-        "colours, markings, and any face, hair or clothing."
+        f"Keep {named} identical to @image_{number}: the same shape, proportions, "
+        "colours, markings, and any face, hair or clothing. "
+        f"Show only as much of {named} as this shot describes, "
+        f"and nothing more of {named} anywhere else in the frame."
     )
 
 
