@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.1",
+  "schema_version": "2.2",
   "style": "Kodak Portra 400 look, natural colour, fine grain",
   "visual_notes": [
     {
@@ -25,7 +25,8 @@
           "camera_move": "orbit",
           "atmosphere": "Calm, awe, warm rim light",
           "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
-          "tier": "hero"
+          "tier": "hero",
+          "subjects": []
         },
         {
           "id": "sh2",
@@ -39,7 +40,8 @@
           "camera_move": "push_in",
           "atmosphere": "Calm, awe, warm rim light",
           "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
-          "tier": "motion"
+          "tier": "motion",
+          "subjects": []
         }
       ]
     },
@@ -58,7 +60,8 @@
           "camera_move": "static",
           "atmosphere": "Calm, awe, warm rim light",
           "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
-          "tier": "still"
+          "tier": "still",
+          "subjects": []
         },
         {
           "id": "sh4",
@@ -71,7 +74,8 @@
           "camera_move": "push_in",
           "atmosphere": "Calm, awe, warm rim light",
           "motion": "Gentle natural motion in the scene at a slow, steady pace; solid objects and the ring stay perfectly still.",
-          "tier": "motion"
+          "tier": "motion",
+          "subjects": []
         }
       ]
     }

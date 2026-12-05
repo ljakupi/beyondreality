@@ -1,5 +1,5 @@
-from brstudio.contracts.storyboard import CameraMove, Shot, ShotTier
-from brstudio.stages.shot_prompts import keyframe_prompt
+from brstudio.contracts.storyboard import CameraMove, Shot, ShotTier, VisualNote
+from brstudio.stages.shot_prompts import keyframe_prompt, reference_prompt
 
 LEAD_IN = "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
 STYLE = "Kodak Portra 400 look, natural colour, fine grain"
@@ -16,6 +16,7 @@ def _shot(prompt: str, negative_prompt: str | None = None) -> Shot:
         atmosphere="dusk",
         motion="Nothing moves.",
         tier=ShotTier.STILL,
+        subjects=(),
     )
 
 
@@ -34,3 +35,41 @@ def test_keyframe_prompt_leaves_out_the_exclusions_when_a_shot_names_none() -> N
     prompt = keyframe_prompt(_shot("A beach."), lead_in=LEAD_IN, style=STYLE)
 
     assert "Must not appear" not in prompt
+
+
+def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot_shows() -> None:
+    prompt = keyframe_prompt(
+        _shot("A woman on a beach."),
+        lead_in=LEAD_IN,
+        style=STYLE,
+        keep=(("The woman", 2), ("The dog", 3)),
+    )
+
+    assert prompt == (
+        f"{LEAD_IN} A woman on a beach. "
+        "Keep the woman identical to @image_2: the same shape, proportions, colours, markings, "
+        "and any face, hair or clothing. "
+        "Keep the dog identical to @image_3: the same shape, proportions, colours, markings, "
+        "and any face, hair or clothing. "
+        f"Atmosphere: dusk. {STYLE}."
+    )
+
+
+NOTE = VisualNote(
+    subject="The woman",
+    appearance="Tall, olive-green skin across her face and forearms, a cream linen shirt.",
+    motion="Walks slowly.",
+    pitfalls="ordinary skin, a grey shirt",
+)
+
+
+def test_reference_prompt_shows_the_subject_once_in_the_look_and_style() -> None:
+    prompt = reference_prompt(NOTE, lead_in=f" {LEAD_IN} ", style=STYLE)
+
+    assert prompt == (
+        f"{LEAD_IN} The woman: Tall, olive-green skin across her face and forearms, a cream linen "
+        "shirt. Shown once, whole and centred, a single instance in a three-quarter view against "
+        "a plain, softly lit neutral backdrop, nothing else in the frame. "
+        f"{STYLE}. Must not appear: a second copy, twin or repeat of the subject, ordinary skin, "
+        "a grey shirt."
+    )

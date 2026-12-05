@@ -4,12 +4,21 @@ from pathlib import Path
 import pytest
 
 from brstudio.contracts.keyframes import Keyframes
-from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Storyboard
+from brstudio.contracts.storyboard import (
+    CameraMove,
+    Scene,
+    Shot,
+    ShotTier,
+    Storyboard,
+    VisualNote,
+)
 from brstudio.errors import StageInputError
 from brstudio.hashing import sha256_file
+from brstudio.providers.base import ImageRequest
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import keyframes
 from brstudio.stages.base import Made, StageContext, Upstream
+from brstudio.stages.shot_prompts import keep_identical, reference_prompt
 from tests.stages.conftest import FLAT, FLAT_LOOK, MakeContext
 
 STYLE = "Cinematic grade, rich contrast, cool shadows, warm highlights, fine 65 mm film grain"
@@ -27,6 +36,7 @@ def _shot(shot_id: str, prompt: str) -> Shot:
         atmosphere="dusk",
         motion="Waves roll in; the rings stay still.",
         tier=ShotTier.MOTION,
+        subjects=(),
     )
 
 
@@ -35,7 +45,7 @@ THREE = (_shot("sh1", "Rings at dawn."), _shot("sh2", "Rings at noon."), _shot("
 
 def _upstream(*shots: Shot, style: str = STYLE) -> Upstream:
     board = Storyboard(
-        schema_version="2.1",
+        schema_version="2.2",
         style=style,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
@@ -173,3 +183,141 @@ async def test_keyframes_gate_fails_stills_that_arent_the_storyboards_shots(
     assert not result.passed
     assert result.feedback == ("The stills aren't the storyboard's shots in order.",)
     assert result.scores["shots_with_a_still"] == pytest.approx(2 / 3)
+
+
+# --- subject references (#158) ------------------------------------------------------------
+
+
+def _note(subject: str) -> VisualNote:
+    return VisualNote(
+        subject=subject,
+        appearance=f"How {subject} really looks.",
+        motion="Still.",
+        pitfalls="a cartoon",
+    )
+
+
+WOMAN, DOG, BOAT = _note("The woman"), _note("The dog"), _note("The boat")
+
+
+def _listing(shot: Shot, *subjects: str) -> Shot:
+    return shot.model_copy(update={"subjects": subjects})
+
+
+def _with_subjects(make_context: MakeContext, *shots: Shot, **kwargs: object) -> StageContext:
+    board = Storyboard(
+        schema_version="2.2",
+        style=STYLE,
+        visual_notes=(WOMAN, DOG, BOAT),
+        scenes=(Scene(id="sc1", description="The shore.", shots=shots),),
+    )
+    return make_context("keyframes", upstream=Upstream().adding(board), **kwargs)
+
+
+# The woman is in sh1 and sh2, the dog in sh2 alone, the boat in none.
+SHORE = (
+    _listing(THREE[0], "The woman"),
+    _listing(THREE[1], "The dog", "The woman"),
+    THREE[2],
+)
+
+
+def _requests_by_prompt(fakes: FakeProviders, opening: str) -> list[ImageRequest]:
+    return [r for r in fakes.image.requests if opening in r.prompt]
+
+
+async def test_keyframes_run_makes_a_reference_still_only_for_each_recurring_subject(
+    make_context: MakeContext,
+) -> None:
+    made = await _run(_with_subjects(make_context, *SHORE, look=FLAT))
+
+    [reference] = made.artifact.references
+    assert (reference.subject, reference.seed) == ("The woman", None)
+    assert reference.still.path == f"images/ref-the-woman-{reference.still.sha256[:8]}.png"
+    named = {n.name: n.media.sha256 for n in made.media}
+    assert named[reference.still.path] == reference.still.sha256
+
+
+async def test_keyframes_run_asks_a_reference_still_of_the_subject_alone_in_the_look(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    await _run(_with_subjects(make_context, *SHORE, look=FLAT))
+
+    [request] = _requests_by_prompt(fakes, "The woman: ")
+    assert request.prompt == reference_prompt(WOMAN, lead_in=FLAT_LOOK.lead_in, style=STYLE)
+    assert request.references == (brand_dir / "looks" / FLAT / "style.png",)
+    assert (request.model_key, request.width, request.height) == (
+        FLAT_LOOK.image_model,
+        1920,
+        1080,
+    )
+
+
+async def test_keyframes_run_sends_a_shot_its_subjects_reference_and_names_it(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    made = await _run(_with_subjects(make_context, *SHORE, look=FLAT))
+
+    still = next(n.media.path for n in made.media if n.name.startswith("images/ref-"))
+    for opening in ("Rings at dawn.", "Rings at noon."):
+        [request] = _requests_by_prompt(fakes, opening)
+        assert request.references == (brand_dir / "looks" / FLAT / "style.png", still)
+        assert f"{opening} {keep_identical('The woman', 2)} Atmosphere:" in request.prompt
+
+
+async def test_keyframes_run_sends_a_shot_without_a_recurring_subject_no_reference(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    await _run(_with_subjects(make_context, *SHORE, look=FLAT))
+
+    [request] = _requests_by_prompt(fakes, "Dusk.")
+    assert request.references == (brand_dir / "looks" / FLAT / "style.png",)
+    assert "@image_2" not in request.prompt
+
+
+async def test_keyframes_run_makes_no_references_on_a_look_without_reference_images(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    made = await _run(_with_subjects(make_context, *SHORE))
+
+    assert made.artifact.references == ()
+    assert len(fakes.image.requests) == len(SHORE)
+    assert all(r.references == () and "Keep " not in r.prompt for r in fakes.image.requests)
+
+
+def _taking_at_most(ctx: StageContext, model_key: str, most: int) -> StageContext:
+    """`ctx` with `model_key` taking at most `most` reference images."""
+    spec = ctx.registry.get(model_key)
+    limits = spec.limits.model_copy(update={"max_images": most})
+    models = {**ctx.registry.models, model_key: spec.model_copy(update={"limits": limits})}
+    return replace(ctx, registry=ctx.registry.model_copy(update={"models": models}))
+
+
+async def test_keyframes_run_sends_the_subject_references_that_fit_in_notes_order(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    # Both shots show the woman and the dog; the model takes two images, the look's and one more.
+    both = (_listing(THREE[0], "The dog", "The woman"), _listing(THREE[1], "The woman", "The dog"))
+    ctx = _with_subjects(make_context, *both, look=FLAT)
+
+    made = await _run(_taking_at_most(ctx, FLAT_LOOK.image_model, 2))
+
+    # No still has room for the dog, so no reference is made (or paid for) for it.
+    assert [r.subject for r in made.artifact.references] == ["The woman"]
+    woman = next(n.media.path for n in made.media if n.name.startswith("images/ref-the-woman-"))
+    for opening in ("Rings at dawn.", "Rings at noon."):
+        [request] = _requests_by_prompt(fakes, opening)
+        assert request.references == (brand_dir / "looks" / FLAT / "style.png", woman)
+        assert keep_identical("The woman", 2) in request.prompt
+        assert "The dog identical" not in request.prompt
+
+
+async def test_keyframes_retry_asks_the_references_for_a_new_take_too(
+    make_context: MakeContext, fakes: FakeProviders
+) -> None:
+    ctx = _with_subjects(make_context, *SHORE, look=FLAT, attempt=2, feedback=("again",))
+
+    made = await _run(ctx)
+
+    assert [r.seed for r in made.artifact.references] == [2]
+    assert {r.seed for r in fakes.image.requests} == {2}

@@ -8,6 +8,9 @@ references and prompt are the stage's. The result is a new version of the keyfra
 with only those shots replaced (and, for an edited or noted prompt, a new storyboard version),
 which the next `br run` reuses as the newest of its kind (ADR 0019). A retake is refused once a
 stage after keyframes is saved, since that stage was built on the old stills.
+
+A retaken still is sent the production's saved subject references, as the stage sent them, so
+a recurring subject keeps its look (#158). The new keyframes version keeps those references.
 """
 
 from collections.abc import Mapping, Sequence
@@ -32,7 +35,13 @@ from brstudio.providers.estimates import CallPlan, Capability, Estimators, Plann
 from brstudio.providers.ledger import CostLedger, LedgerSummary
 from brstudio.stages.base import ProductionBrief, StageContext
 from brstudio.stages.keyframes import NAME as KEYFRAMES
-from brstudio.stages.stills import make_stills, named_still, still_request, still_spec
+from brstudio.stages.stills import (
+    listed_subjects,
+    make_stills,
+    named_still,
+    still_request,
+    still_spec,
+)
 from brstudio.stages.storyboard import MAX_PROMPT_WORDS, prompt_problems
 from brstudio.stages.storyboard import NAME as STORYBOARD
 from brstudio.store.artifacts import ArtifactStore
@@ -56,6 +65,7 @@ class RetakePlan:
     keyframes: Keyframes
     requests: Mapping[str, ImageRequest]  # by shot id, in the order asked
     seeds: Mapping[str, int]
+    look_references: int  # the look's own reference images, sent before any extra
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +94,8 @@ async def plan_retake(  # noqa: PLR0913  (the setup, the shots and four retake o
 
     `notes` are instructions appended to the shot's own prompt (#153), for this production
     only. `references` are extra images sent after the look's own (a layout to follow, #149),
-    so the first is `@image_(n+1)` where the look has n.
+    so the first is `@image_(n+1)` where the look has n. The saved subject references of the
+    subjects a shot lists come after them (#158).
     """
     _check_edits(shot_ids, prompt, notes)
     production, board, keyframes, taken = await _saved(setup, slug)
@@ -99,13 +110,17 @@ async def plan_retake(  # noqa: PLR0913  (the setup, the shots and four retake o
         board = _with_prompt(setup, board, shot_ids[0], prompt.strip(), ctx)
     shots = {shot.id: shot for shot in board.shots}
     seeds = {shot_id: seed if seed is not None else taken[shot_id] + 1 for shot_id in shot_ids}
-    spec = still_spec(ctx, board)
+    spec = still_spec(ctx, board, keyframes.references)
     if references:
-        spec = replace(spec, references=spec.references + _extra_references(setup, ctx, references))
+        carried = max(len(listed_subjects(shots[shot_id], spec)) for shot_id in shot_ids)
+        saved = tuple(path for _, path in spec.subjects)
+        extra = _extra_references(setup, ctx, references, carried, saved)
+        spec = replace(spec, references=spec.references + extra)
     requests = {
         shot_id: still_request(ctx, shots[shot_id], spec, seeds[shot_id]) for shot_id in shot_ids
     }
-    return RetakePlan(production, board, prompt is not None, keyframes, requests, seeds)
+    looks = len(ctx.look.references)
+    return RetakePlan(production, board, prompt is not None, keyframes, requests, seeds, looks)
 
 
 def _check_edits(shot_ids: Sequence[str], prompt: str | None, notes: Sequence[str]) -> None:
@@ -154,38 +169,46 @@ def _max_words(setup: RunSetup) -> int:
 
 
 def _extra_references(
-    setup: RunSetup, ctx: StageContext, references: Sequence[Path]
+    setup: RunSetup,
+    ctx: StageContext,
+    references: Sequence[Path],
+    subjects: int,
+    saved: Sequence[Path] = (),
 ) -> tuple[Path, ...]:
-    """`references`, once the look's image model takes them all and every file exists."""
+    """`references`, once the look's image model takes them all beside the look's own and the
+    `subjects` subject references a retaken shot carries, every file exists, and none repeats
+    the look's images or the `saved` subject reference stills."""
     look = ctx.look
     most = setup.registry.get(look.image_model).limits.max_images
     if most is None:
         raise RetakeRefusedError(
             f"the {ctx.look_name} look's image model, {look.image_model}, takes no reference images"
         )
-    total = len(look.references) + len(references)
+    total = len(look.references) + len(references) + subjects
     if total > most:
+        plural = "s" if subjects > 1 else ""
+        carried = f" and {subjects} subject reference{plural} the shot carries" if subjects else ""
         raise RetakeRefusedError(
             f"{look.image_model} takes at most {most} reference images; with the look's "
-            f"{len(look.references)} that would be {total}"
+            f"{len(look.references)}{carried} that would be {total}"
         )
     missing = [str(path) for path in references if not path.is_file()]
     if missing:
         raise RetakeRefusedError(f"reference images not found: {', '.join(missing)}")
     style = [ctx.brand_dir / relative for relative in look.references]
-    every = [path.resolve() for path in (*style, *references)]
+    every = [path.resolve() for path in (*style, *saved, *references)]
     if len(set(every)) < len(every):
         raise RetakeRefusedError("the same reference image is sent twice; pass each one once")
     return tuple(references)
 
 
 def unnamed_references(plan: RetakePlan, extra: int) -> list[int]:
-    """The numbers of the last `extra` references that no retaken still's prompt names
-    (`@image_N`): the image model may ignore those."""
+    """The numbers of the `extra` references, sent right after the look's own, that no retaken
+    still's prompt names (`@image_N`): the image model may ignore those."""
     unnamed: list[int] = []
+    first = plan.look_references + 1
     for request in plan.requests.values():
-        total = len(request.references)
-        for number in range(total - extra + 1, total + 1):
+        for number in range(first, first + extra):
             if f"@image_{number}" not in request.prompt and number not in unnamed:
                 unnamed.append(number)
     return unnamed

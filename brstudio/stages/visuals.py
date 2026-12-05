@@ -9,7 +9,7 @@ FFprobe into the artifact, so the gate is a pure check of size, aspect, frame ra
 The first attempt animates the saved stills, so it makes no image calls (#139, ADR 0032). A
 retry redoes only the shots with problems, from a new still (a new seed), because the video
 endpoints take no seed: the same still would bring back the cached clip. It keeps the others'
-files.
+files. A new still is sent the saved subject references, as the keyframes stage sent them (#158).
 """
 
 import asyncio
@@ -79,7 +79,8 @@ def inputs(ctx: StageContext, upstream: Upstream) -> VisualsInputs:
     """
     board = upstream.require(Storyboard)
     narration = upstream.require(Narration)
-    stills = {entry.id: entry for entry in upstream.require(Keyframes).shots}
+    keyframes = upstream.require(Keyframes)
+    stills = {entry.id: entry for entry in keyframes.shots}
     shots = {shot.id: shot for shot in board.shots}
     missing = [t.id for t in narration.shots if t.id not in shots or t.id not in stills]
     if missing:
@@ -112,7 +113,7 @@ def inputs(ctx: StageContext, upstream: Upstream) -> VisualsInputs:
         max_clip_s=model.max_clip_s,
         limits=spec_limits(ctx),
         folder=ctx.production.folder,
-        stills=still_spec(ctx, board),
+        stills=still_spec(ctx, board, keyframes.references),
     )
 
 

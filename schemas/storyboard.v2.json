@@ -115,6 +115,15 @@
         "tier": {
           "$ref": "#/$defs/ShotTier",
           "description": "How the shot is made. Use hero sparingly."
+        },
+        "subjects": {
+          "description": "The visual notes' subjects this shot shows, each exactly as the note's subject is written; empty if none.",
+          "items": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
         }
       },
       "required": [
@@ -126,7 +135,8 @@
         "camera_move",
         "atmosphere",
         "motion",
-        "tier"
+        "tier",
+        "subjects"
       ],
       "title": "Shot",
       "type": "object"
@@ -184,8 +194,8 @@
   "description": "The visual plan of a production: every narration line, shot by shot.",
   "properties": {
     "schema_version": {
-      "const": "2.1",
-      "description": "Version of this contract. Always \"2.1\".",
+      "const": "2.2",
+      "description": "Version of this contract. Always \"2.2\".",
       "title": "Schema Version",
       "type": "string"
     },

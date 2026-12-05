@@ -34,6 +34,7 @@ def _shot(shot_id: str, line_ids: tuple[str, ...], duration_s: float) -> Shot:
         atmosphere="dusk",
         motion="Clouds drift slowly; the ring stays still.",
         tier=ShotTier.MOTION,
+        subjects=(),
     )
 
 
@@ -45,7 +46,7 @@ def _board(total_s: float) -> Storyboard:
         for shot_id, line_id in (("sh1", "h1"), ("sh2", "ch1-l1"), ("sh3", "ch1-l1"))
     )
     return Storyboard(
-        schema_version="2.1",
+        schema_version="2.2",
         style="Kodak Portra 400 look, natural colour, fine grain",
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),

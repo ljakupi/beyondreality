@@ -14,6 +14,8 @@ from brstudio.brand.bible import load_brand_bible
 from brstudio.config.gates import load_gates
 from brstudio.config.models import ModelRegistry, Provider, load_models
 from brstudio.contracts.brand import BrandBible
+from brstudio.contracts.samples import load_sample
+from brstudio.contracts.storyboard import Storyboard
 from brstudio.db.models import ArtifactRecord, Asset, Production
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.dry_run import estimate_run
@@ -21,6 +23,7 @@ from brstudio.orchestrator.run import PIPELINE, PipelineConfig, run_production, 
 from brstudio.providers.estimates import Capability
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import script
+from brstudio.stages.stills import recurring_subjects
 from brstudio.store.productions import NewProduction
 from tests.orchestrator.conftest import REPO, MakeSetup
 from tests.stages.conftest import FLAT, FLAT_LOOK, REFERENCE_IMAGE
@@ -166,6 +169,22 @@ async def test_estimate_run_stopped_after_keyframes_plans_no_clips(
     capabilities = {call.capability for call in estimate.plan.calls}
     assert (Capability.IMAGE in capabilities, Capability.VIDEO in capabilities) == (True, False)
     assert estimate.stages_to_run == ("script", "storyboard", "keyframes")
+
+
+async def test_estimate_run_prices_a_reference_still_for_each_recurring_subject(
+    engine: AsyncEngine, config: PipelineConfig
+) -> None:
+    # The painterly look's image model takes reference images; the fake storyboard's ring is in
+    # three shots, so it gets a reference still before the shots' own (#158).
+    painterly = replace(RINGS, look="painterly-matte")
+
+    estimate = await estimate_run(engine, config, painterly, stages_through("keyframes"))
+
+    board = load_sample(Storyboard)
+    images = [call for call in estimate.plan.calls if call.capability is Capability.IMAGE]
+    assert len(recurring_subjects(board)) == 1
+    assert len(images) == len(board.shots) + 1
+    assert all(call.estimate_usd > 0 for call in images)
 
 
 async def test_estimate_run_keeps_no_rows_and_no_files(

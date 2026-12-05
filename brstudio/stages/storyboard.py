@@ -29,8 +29,8 @@ from brstudio.stages.base import StageContext, StageSpec, Upstream, schema_gate
 from brstudio.stages.prompts import load_prompt
 
 NAME = "storyboard"
-PROMPT = "storyboard/storyboard.v7"
-SCENES_PROMPT = "storyboard/scenes.v6"
+PROMPT = "storyboard/storyboard.v8"
+SCENES_PROMPT = "storyboard/scenes.v7"
 # The registry key from models.yaml (red line 8). Visuals v0 (#26) makes every shot an
 # image-to-video clip on the look's video model, so every shot must fit its limits; the cost
 # router (#45) will route each tier to its own model.
@@ -127,6 +127,7 @@ def find_problems(  # noqa: PLR0913  (the board, its script, two limits and two 
     """Everything wrong with `board` as a picture of `script`, each with the scene to fix."""
     return (
         *_missing_notes(board),
+        *_unknown_subjects(board),
         *_uncovered_lines(board, script),
         *_unknown_lines(board, script),
         *_out_of_order(board, script),
@@ -156,6 +157,27 @@ def _missing_notes(board: Storyboard) -> list[Problem]:
             "impossible subject, how it really looks, moves and is lit, and how image models "
             "get it wrong. Then write every shot to follow them.",
         )
+    ]
+
+
+def _unknown_subjects(board: Storyboard) -> list[Problem]:
+    """Shot subjects that match no visual note's subject (#158). With no notes at all, the
+    missing notes are the problem, so their subjects aren't checked against nothing."""
+    known = [note.subject for note in board.visual_notes]
+    if not known:
+        return []
+    listed = ", ".join(repr(subject) for subject in known)
+    scenes = _scene_of_shots(board)
+    return [
+        Problem(
+            scenes[shot.id],
+            f"Shot {shot.id} lists the subject {subject!r}, which no visual note has: list only "
+            f"the visual notes' subjects, each written exactly as its note writes it ({listed}), "
+            "or leave it out.",
+        )
+        for shot in board.shots
+        for subject in shot.subjects
+        if subject not in known
     ]
 
 

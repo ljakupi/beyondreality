@@ -27,6 +27,7 @@ def _shot(shot_id: str, line_ids: list[str], **overrides: Any) -> dict[str, Any]
         "atmosphere": "Calm, awe, warm rim light",
         "motion": "Clouds drift slowly below; the ring stays rigid and still.",
         "tier": "motion",
+        "subjects": [],
     }
     return shot | overrides
 
@@ -39,7 +40,7 @@ NOTE: dict[str, Any] = {
 }
 
 VALID: dict[str, Any] = {
-    "schema_version": "2.1",
+    "schema_version": "2.2",
     "style": "Kodak Portra 400 look, natural colour, fine grain",
     "visual_notes": [NOTE],
     "scenes": [
@@ -47,7 +48,7 @@ VALID: dict[str, Any] = {
             "id": "sc1",
             "description": "The hook: a ringed Earth from space.",
             "shots": [
-                _shot("sh1", ["h1"], tier="hero", camera_move="orbit"),
+                _shot("sh1", ["h1"], tier="hero", camera_move="orbit", subjects=[NOTE["subject"]]),
                 _shot("sh2", ["h1", "ch1-l1"], negative_prompt=None),
             ],
         },
@@ -184,7 +185,7 @@ def test_storyboard_schema_leaves_out_the_derived_values() -> None:
 
 
 def test_storyboard_reports_its_kind_and_version() -> None:
-    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.1")
+    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.2")
 
 
 @pytest.mark.parametrize("model", [Storyboard, VisualNote, Scene, Shot])
@@ -202,7 +203,7 @@ def test_storyboard_needs_each_shots_motion() -> None:
         _validate(data)
 
 
-@pytest.mark.parametrize("old", ["1.0", "1.1", "2.0"])
+@pytest.mark.parametrize("old", ["1.0", "1.1", "2.0", "2.1"])
 def test_storyboard_refuses_an_older_version(old: str) -> None:
     with pytest.raises(ValidationError, match="schema_version"):
         _validate(_with("schema_version", old))
@@ -244,3 +245,22 @@ def test_storyboard_schema_asks_for_the_visual_notes_before_the_scenes() -> None
     names = list(Storyboard.model_json_schema()["properties"])
 
     assert names.index("visual_notes") < names.index("scenes")
+
+
+def test_storyboard_keeps_the_subjects_each_shot_shows() -> None:
+    board = _validate(VALID)
+
+    assert [shot.subjects for shot in board.shots] == [(NOTE["subject"],), (), (), ()]
+
+
+def test_storyboard_needs_each_shots_subjects_stated() -> None:
+    data = _with("scenes.0.shots.1.subjects", [])
+    del data["scenes"][0]["shots"][1]["subjects"]
+
+    with pytest.raises(ValidationError, match="subjects"):
+        _validate(data)
+
+
+def test_storyboard_rejects_a_blank_subject() -> None:
+    with pytest.raises(ValidationError, match="subjects"):
+        _validate(_with("scenes.0.shots.0.subjects", ["  "]))

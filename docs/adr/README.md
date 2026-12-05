@@ -38,3 +38,4 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0032](0032-named-looks-a-keyframes-stage-and-stop-after.md) | Named looks in the brand bible, a keyframes stage of its own, and `br run --stop-after` | Accepted |
 | [0033](0033-painterly-matte-is-the-channels-look.md) | Painterly matte is the channel's look, guided by a subject-free style swatch | Accepted |
 | [0034](0034-no-topic-specific-instructions-and-per-film-visual-notes.md) | No topic-specific instructions; each film works out its own visual notes | Accepted |
+| [0035](0035-recurring-subjects-get-a-reference-still.md) | Recurring subjects get a reference still, sent with every shot that lists them | Accepted |

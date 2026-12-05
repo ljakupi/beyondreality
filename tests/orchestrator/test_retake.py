@@ -15,7 +15,7 @@ from brstudio.contracts.storyboard import Storyboard
 from brstudio.contracts.visuals import Visuals
 from brstudio.db.models import ArtifactRecord, Asset
 from brstudio.db.productions import find_production
-from brstudio.errors import RetakeRefusedError
+from brstudio.errors import RetakeRefusedError, StageInputError
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.retake import (
     estimate_retake,
@@ -30,8 +30,9 @@ from brstudio.providers.fakes import FakeProviders
 from brstudio.providers.fakes.common import fake_request_hash
 from brstudio.providers.higgsfield.common import HiggsfieldConfig
 from brstudio.providers.higgsfield.image import estimate_cost
+from brstudio.stages.shot_prompts import keep_identical
 from brstudio.store.artifacts import ArtifactStore
-from brstudio.store.productions import NewProduction
+from brstudio.store.productions import NewProduction, production_folder
 from tests.orchestrator.conftest import MakeSetup
 from tests.stages.conftest import FLAT_LOOK
 
@@ -487,7 +488,7 @@ async def test_plan_retake_sends_extra_references_after_the_looks_own(
     plain = await plan_retake(setup, "rings", ("sh1",))
 
     style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
-    assert plan.requests["sh1"].references == (style, EXTRA)
+    assert plan.requests["sh1"].references[:2] == (style, EXTRA)
     assert fake_request_hash(plan.requests["sh1"]) != fake_request_hash(plain.requests["sh1"])
     # The real adapter's request hash covers the extra image too, by its content.
     call = estimate_cost(HiggsfieldConfig(registry=setup.registry), plan.requests["sh1"])
@@ -520,6 +521,98 @@ async def test_unnamed_references_counts_a_reference_a_note_names(
     )
 
     assert unnamed_references(plan, 1) == []
+
+
+# --- saved subject references (#158) -------------------------------------------------------
+
+
+async def test_plan_retake_sends_a_shot_its_saved_subject_reference_and_names_it(
+    referenced: Callable[[FakeProviders], RunSetup],
+    new_fakes: Callable[[], FakeProviders],
+    tmp_path: Path,
+) -> None:
+    # The sample storyboard's ring is in sh1, sh2 and sh4, so the stage made it a reference.
+    setup = await _referenced_stills(referenced, new_fakes)
+    [ring] = (await _latest(setup, Keyframes)).references
+
+    plan = await plan_retake(setup, "rings", ("sh1",))
+
+    style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
+    still = production_folder(setup.library_root, plan.production) / ring.still.path
+    assert plan.requests["sh1"].references == (style, still)
+    assert keep_identical("The ring", 2) in plan.requests["sh1"].prompt
+
+
+async def test_plan_retake_sends_the_saved_subject_reference_after_the_extras(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
+
+    request = plan.requests["sh1"]
+    assert (len(request.references), request.references[1]) == (3, EXTRA)
+    assert keep_identical("The ring", 3) in request.prompt
+    assert unnamed_references(plan, 1) == [2]
+
+
+async def test_plan_retake_refuses_a_saved_subject_reference_passed_again(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    [ring] = (await _latest(setup, Keyframes)).references
+    production = (await plan_retake(setup, "rings", ("sh1",))).production
+    again = production_folder(setup.library_root, production) / ring.still.path
+
+    with pytest.raises(RetakeRefusedError, match="the same reference image is sent twice"):
+        await plan_retake(setup, "rings", ("sh1",), references=(again,))
+
+
+async def test_plan_retake_refuses_when_a_saved_subject_reference_is_missing(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    [ring] = (await _latest(setup, Keyframes)).references
+    production = (await plan_retake(setup, "rings", ("sh1",))).production
+    (production_folder(setup.library_root, production) / ring.still.path).unlink()
+
+    with pytest.raises(StageInputError, match="the saved subject reference stills are missing"):
+        await plan_retake(setup, "rings", ("sh1",))
+
+
+async def test_plan_retake_sends_a_shot_without_the_subject_no_reference(
+    referenced: Callable[[FakeProviders], RunSetup],
+    new_fakes: Callable[[], FakeProviders],
+    tmp_path: Path,
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    plan = await plan_retake(setup, "rings", ("sh3",))
+
+    style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
+    assert plan.requests["sh3"].references == (style,)
+
+
+async def test_plan_retake_counts_the_subject_references_against_the_models_limit(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+
+    # The look's 1, these 9 and the ring's 1 make 11 for a model that takes 10.
+    with pytest.raises(RetakeRefusedError, match="1 subject reference the shot carries"):
+        await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,) * 9)
+
+
+async def test_run_retake_keeps_the_saved_subject_references(
+    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup = await _referenced_stills(referenced, new_fakes)
+    before = (await _latest(setup, Keyframes)).references
+
+    await run_retake(setup, await plan_retake(setup, "rings", ("sh1",)))
+
+    after = await _latest(setup, Keyframes)
+    assert (after.references, before != ()) == (before, True)
 
 
 async def test_plan_retake_refuses_references_on_a_model_without_them(

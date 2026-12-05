@@ -1,4 +1,5 @@
 import asyncio
+import shutil
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -8,10 +9,17 @@ import pytest
 from brstudio.config.models import Provider, ProviderLimits
 from brstudio.contracts.asset import Resolution
 from brstudio.contracts.base import FileRef
-from brstudio.contracts.keyframes import Keyframes, ShotKeyframe
+from brstudio.contracts.keyframes import Keyframes, ShotKeyframe, SubjectReference
 from brstudio.contracts.narration import Narration, ShotTiming
 from brstudio.contracts.samples import load_sample
-from brstudio.contracts.storyboard import CameraMove, Scene, Shot, ShotTier, Storyboard
+from brstudio.contracts.storyboard import (
+    CameraMove,
+    Scene,
+    Shot,
+    ShotTier,
+    Storyboard,
+    VisualNote,
+)
 from brstudio.contracts.visuals import Visuals
 from brstudio.errors import BudgetPausedError, StageInputError
 from brstudio.hashing import sha256_file, sha256_hex
@@ -19,8 +27,8 @@ from brstudio.providers.base import GeneratedMedia, ImageRequest, VideoGenerator
 from brstudio.providers.fakes import FakeProviders
 from brstudio.stages import visuals
 from brstudio.stages.base import Made, StageContext, Upstream
-from brstudio.stages.shot_prompts import clip_prompt
-from tests.stages.conftest import FLAT, FLAT_LOOK, RINGS, MakeContext
+from brstudio.stages.shot_prompts import clip_prompt, keep_identical
+from tests.stages.conftest import FLAT, FLAT_LOOK, REFERENCE_IMAGE, RINGS, MakeContext
 
 NARRATION = load_sample(Narration)
 STYLE = "Kodak Portra 400 look, natural colour, fine grain"
@@ -38,6 +46,7 @@ def _shot(shot_id: str, prompt: str = "Rings over a city.") -> Shot:
         atmosphere="dusk",
         motion="Leaves sway in a light breeze; the ring stays rigid and still.",
         tier=ShotTier.MOTION,
+        subjects=(),
     )
 
 
@@ -51,7 +60,7 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     """A storyboard of `shots`, a saved still for each, and a narration fitting each shot to
     `fitted_s` on screen."""
     board = Storyboard(
-        schema_version="2.1",
+        schema_version="2.2",
         style=STYLE,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
@@ -63,8 +72,9 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     # model_copy skips validation: the gate only reads the fitted shots.
     narration = NARRATION.model_copy(update={"shots": timings})
     stills = Keyframes(
-        schema_version="1.0",
+        schema_version="1.1",
         look="cinematic-realism",
+        references=(),
         shots=tuple(ShotKeyframe(id=s.id, keyframe=_still(s), seed=None) for s in shots),
     )
     return Upstream().adding(board).adding(stills).adding(narration)
@@ -429,6 +439,41 @@ async def test_visuals_retry_asks_the_looks_image_model_and_references_for_a_new
         (brand_dir / "looks" / FLAT / "style.png",),
     )
     assert still.prompt.startswith(FLAT_LOOK.lead_in)
+
+
+def _in_folder(ctx: StageContext, folder: Path) -> StageContext:
+    return replace(ctx, production=replace(ctx.production, folder=folder))
+
+
+async def test_visuals_retry_sends_a_new_still_the_saved_subject_reference(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path, tmp_path: Path
+) -> None:
+    # The woman is in sh1 and sh2, so the keyframes stage saved a reference still of her.
+    woman = VisualNote(subject="The woman", appearance="Tall.", motion="Still.", pitfalls="none")
+    shots = tuple(s.model_copy(update={"subjects": ("The woman",)}) for s in THREE[:2])
+    plain = _setup(*shots, THREE[2])
+    board = plain.require(Storyboard).model_copy(update={"visual_notes": (woman,)})
+    still = tmp_path / "images" / "ref-the-woman-c1c1c1c1.png"
+    still.parent.mkdir()
+    shutil.copy(REFERENCE_IMAGE, still)
+    saved = SubjectReference(
+        subject="The woman",
+        still=FileRef(path="images/ref-the-woman-c1c1c1c1.png", sha256=sha256_file(still)),
+        seed=None,
+    )
+    keyframes = plain.require(Keyframes).model_copy(update={"references": (saved,)})
+    upstream = plain.adding(board).adding(keyframes)
+    first = await _run(_in_folder(_context(make_context, upstream, look=FLAT), tmp_path))
+    previous = _with_spec(first.artifact, 1, fps=12.0)
+    ctx = _context(
+        make_context, upstream, attempt=2, feedback=("fps",), previous=previous, look=FLAT
+    )
+
+    await _run(replace(_in_folder(ctx, tmp_path), previous_media=first.media))
+
+    (request,) = fakes.image.requests
+    assert request.references == (brand_dir / "looks" / FLAT / "style.png", still)
+    assert keep_identical("The woman", 2) in request.prompt
 
 
 @pytest.mark.parametrize(("saved", "attempt", "seed"), [(None, 2, 2), (2, 2, 4), (0, 2, 2)])

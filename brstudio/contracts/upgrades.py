@@ -1,4 +1,4 @@
-"""Saved artifacts of an older minor version, read as the current one (#152, ADR 0034).
+"""Saved artifacts of an older minor version, read as the current one (#152, #158, ADR 0034).
 
 A contract accepts one version (ADR 0008). When a minor bump adds a field that older files can
 be given safely, the file is upgraded as it's read, so a production made before the bump still
@@ -16,9 +16,36 @@ def _storyboard_2_0(data: dict[str, object]) -> dict[str, object]:
     return {**data, "schema_version": "2.1", "visual_notes": []}
 
 
+def _storyboard_2_1(data: dict[str, object]) -> dict[str, object]:
+    """2.1 to 2.2: a shot written before shots listed their subjects lists none."""
+    result: dict[str, object] = {**data, "schema_version": "2.2"}
+    if isinstance(scenes := data.get("scenes"), list):
+        result["scenes"] = [_with_shot_subjects(scene) for scene in scenes]
+    return result
+
+
+def _with_shot_subjects(scene: object) -> object:
+    """`scene` with `"subjects": []` on each of its shots (anything else left for validation)."""
+    if not isinstance(scene, dict) or not isinstance(shots := scene.get("shots"), list):
+        return scene
+    return {**scene, "shots": [_with_subjects(shot) for shot in shots]}
+
+
+def _with_subjects(shot: object) -> object:
+    """`shot` listing no subjects, if it's an object."""
+    return {**shot, "subjects": []} if isinstance(shot, dict) else shot
+
+
+def _keyframes_1_0(data: dict[str, object]) -> dict[str, object]:
+    """1.0 to 1.1: stills made before subject references have none."""
+    return {**data, "schema_version": "1.1", "references": []}
+
+
 # (kind, the version a file says) to the step that brings it one version on.
 UPGRADES: dict[tuple[str, str], Upgrade] = {
     ("storyboard", "2.0"): _storyboard_2_0,
+    ("storyboard", "2.1"): _storyboard_2_1,
+    ("keyframes", "1.0"): _keyframes_1_0,
 }
 
 
