@@ -46,6 +46,18 @@ def test_painterly_matte_is_animated_from_its_style_swatch() -> None:
     )
 
 
+def test_looks_folder_holds_only_the_reference_images_the_bible_uses() -> None:
+    # Every film shares only the style (#152): no film's prompts or test material live in brand/.
+    bible = load_brand_bible(COMMITTED)
+    used = {reference for look in bible.looks.values() for reference in look.references}
+
+    held = {
+        str(path.relative_to(COMMITTED.parent)) for path in LOOKS_DIR.rglob("*") if path.is_file()
+    }
+
+    assert held == used
+
+
 def test_no_look_names_a_studio_an_artist_or_a_mascot() -> None:
     found = {where: m.group(0) for where, text in _texts().items() if (m := BANNED.search(text))}
 
