@@ -28,7 +28,7 @@ The control was the same prompt with only the look's style swatch and no leaf re
 We choose option 4. A reference still is worth its cost only where words can't hold an identity, and the evidence says that's people and animals, not things. The storyboard model decides per note, because it knows what each subject is. Code doesn't guess from the subject's name.
 
 - **Contract:** storyboard 2.3 adds the required `VisualNote.reference: bool`. A saved 2.2 file upgrades with `reference: true` on every note, so a production made before this keeps its reference stills, and its reruns and retakes send the same requests.
-- **The keyframes stage:** `stills.recurring_subjects` keeps only notes with `reference: true`. Keyframes, retakes, visuals retries and the dry run all follow from it.
+- **The keyframes stage:** `stills.recurring_subjects` keeps only notes with `reference: true`, so the keyframes stage and the dry run make reference stills only for those. Retakes and visuals retries send the references saved in the Keyframes artifact, so they keep whatever the keyframes stage made.
 - **Prompts:** storyboard v12 and scenes v11 explain the field. The three example notes (an organ, a storm, a river) set it to false.
 
 This amends ADR 0035: its mechanism stays, and only which subjects get a reference changes.
@@ -40,5 +40,7 @@ This amends ADR 0035: its mechanism stays, and only which subjects get a referen
 - Bad / accepted costs:
   - an object whose look drifts between shots (a machine, a vehicle) now relies on its words alone;
   - the storyboard model can mark a note wrongly, and nothing checks it;
-  - a person or animal with a reference may still have its pose copied when a shot describes it much as its reference shows it.
+  - a person or animal with a reference may still have its pose copied when a shot describes it much as its reference shows it;
+  - a 2.2 production whose keyframes haven't run yet upgrades with a reference for every note, so it still makes object references when it resumes; only a new storyboard gets the new behaviour;
+  - the storyboard's "One design for a recurring subject" rule, and the note's `appearance`, still ask for the subject's place in the frame. For an object that pulls shots toward one layout in words. That's for #173 (plain shot prompts).
 - Revisit when an object visibly drifts between shots, or a living subject's pose is copied against its shot. A reference that keeps identity without layout (such as a multi-view sheet, option 2) would then be worth testing.
