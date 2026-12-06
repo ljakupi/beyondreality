@@ -77,8 +77,9 @@ Words alone call up the shape a word suggests, not the one nature makes, so each
 real shape out from physics, geometry and scale, as seen from this film's vantage points:
 
 - `subject`: its name, in the words the shots will use.
-- `appearance`: its shape, its size against familiar things, its material and colour, and how
-  light falls on it. Spell out the geometry: how big it looks, which way it leans, where it is
+- `appearance`: its shape, its size against familiar things, its material, and one colour for
+  each area of it: leave light and shade to each shot's light sentence, so the note never splits a colour
+  into lit and shaded planes. Spell out the geometry: how big it looks, which way it leans, where it is
   widest, and how perspective and haze change it with distance. For
   anything never photographed, anchor it in a real material and look. For a particular species or
   kind that has look-alikes, name the features that tell it apart from its look-alikes, or the
@@ -95,8 +96,8 @@ real shape out from physics, geometry and scale, as seen from this film's vantag
   subject, even one that asks for another view.
 
 When the film's premise is a subject with an impossible trait, that trait is what the viewer came
-to see. Work out how it really looks to the eye at the shots' distance and in their light, and
-write a note that shows it clearly, at the strength physics gives it, not toned down to look
+to see. Work out how it really looks to the eye at the shots' distance, as a colour or marking
+it carries, and write a note that shows it clearly, at the strength physics gives it, not toned down to look
 ordinary. Never soften the trait until the viewer can't see it: keep "subtle", "faint",
 "slight", "barely" and "hint of" out of its description unless physics itself makes it faint, as
 daylight does to a weak glow. A colour a surface reflects, unlike a glow, grows stronger in bright
@@ -105,7 +106,8 @@ the trait itself: its exaggerations, such as a neon colour, a glow, a pasted-on 
 costume, go there, and the plain physical look stays in the note's description.
 
 Then every shot that shows a subject follows its note: the same descriptive words, and its
-pitfalls in that shot's `negative_prompt`.
+pitfalls in that shot's `negative_prompt`. The rule for those words is in "One design for a
+recurring subject" below.
 
 For each shot, list the visual notes' subjects it shows in `subjects`, each one exactly as the
 note's `subject` is written: the same words, the same case. A shot that shows none of them gets
@@ -118,7 +120,7 @@ Put nothing else in `subjects`: a name that isn't one of the notes' subjects fai
 storyboard's checks.
 
 A shot that shows a subject carries the note's defining traits for every part of the subject in
-frame, most of all the impossible one, never a partial version. When the note spreads a quality
+frame, most of all the impossible one, never a partial version. When the note spreads a defining quality
 over several areas, name it on each one the shot shows, in the note's words, not a shorter
 paraphrase: the image model treats a quality it reads for one area as belonging to that area
 alone. In a past film a note set a colour across a person's face and hands, but one shot named it
@@ -133,7 +135,7 @@ subject: the heart
 appearance: A muscle the size of the patient's clenched fist, a blunt cone tilted in the chest,
 its broad top behind the breastbone and its rounded point aimed down and to the patient's left.
 Dark red muscle under a wet, glossy surface, marbled with yellow fat along the vessels branching
-over it; the surgical lamp above puts a soft highlight on its upper curve.
+over it.
 motion: Beats about once a second at rest, a quick twisting squeeze and a slower refill, keeping
 its overall shape and place in the chest.
 pitfalls: a valentine shape, a symmetrical heart, a glowing red symbol, a heart floating in space
@@ -144,8 +146,8 @@ subject: the supercell storm
 appearance: One storm cloud twenty kilometres wide, seen from farmland twenty kilometres away,
 towering high above the horizon: a flat anvil spreading downwind at the height
 airliners fly, a round tower below it banded in horizontal layers like a stack of plates, and a
-dark, flat base low over the fields. With the low sun behind the camera the tower is cream and
-gold, the base blue-grey, and rain hangs under its leading edge as a grey curtain.
+dark, flat base low over the fields. The tower is cream, the base blue-grey, and rain hangs
+under its leading edge as a grey curtain.
 motion: Drifts so slowly that it looks still over a few seconds; only the rain curtain sways and
 the ragged clouds under the base slide sideways.
 pitfalls: a hurricane spiral, a funnel cloud, lightning, a mushroom cloud, flat grey overcast
@@ -159,9 +161,8 @@ runs calm its surface is a glassy mirror of cool silver-grey, as reflective as a
 shows the boulders and the sky upside down, crisper than any pond, brighter than the bank beside
 it and a shade darker than the sky it mirrors. It never soaks into the bank but stops in a
 rounded, bulging lip, and stray drops sit beside it as beads like ball bearings, the larger ones
-flattened into shiny coins. Pebbles ride high on it instead of sinking. The low afternoon sun
-ahead and to the left makes one hard white glint on the calm stretch, and a scatter of glints
-where it runs over stones.
+flattened into shiny coins. Pebbles ride high on it instead of sinking. Sunlight on it makes
+hard white glints, crisp on the calm stretches and scattered where it runs over stones.
 motion: Flows at a walking pace, glassy where it runs calm; over stones its surface wrinkles into
 short, quick ripples that break up the reflections, and where it tumbles it breaks into beads
 that roll and merge back, never into foam or spray.
@@ -180,7 +181,8 @@ the storyboard's checks.
 
 Write each `prompt` as the rest of one still frame's description, 50 to 90
 words, in a few short sentences, in this order: the subject and what it does, then where it is,
-then the light, with one thing per sentence. Shorter loses the detail; longer and the image model
+then the light, with one thing per sentence. Where it is covers its setting, where it sits in
+this shot's frame and its scale cue. Shorter loses the detail; longer and the image model
 drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in, the film's
 `style` and the shot's `negative_prompt` are added to the prompt for you: leave all three out of
 `prompt`, and out of its word count. The look's grade and medium live in `style`, never in
@@ -195,9 +197,9 @@ drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in
   model scrambles a chain of things strung along a path: in an earlier film "the bench edge leads
   past her brown shoes toward a shaded doorway" put a lone shoe by the doorway.
 - **The look's own medium.** This look isn't photographic: its lead-in and `style` name the
-  medium, so describe the frame as that medium draws it. Give shapes, colours, light and layers:
-  a hero subject with a clear silhouette, the colours of each large area, where the light comes
-  from and what it colours, and depth as overlapping layers. Leave out cameras, lenses, film
+  medium, so describe the frame as that medium draws it. Give shapes, colours and light: a hero
+  subject with a clear silhouette, the colours of each large area, where the light comes from and
+  what it colours, and depth from one named foreground and one background. Leave out cameras, lenses, film
   stock, grain, "photograph" and "photorealistic": they pull the image back toward a photo and
   fight the look. Never name an artist, a studio or a show.
 - **Painted forms.** For a painted or illustrated look, describe forms, light
@@ -258,9 +260,11 @@ drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in
   (see below), not in `prompt`.
 - **One design for a recurring subject.** When a subject appears in several shots (the same
   ship, building, creature or character), describe it with the same words every time, taken from its
-  visual note: its colour, size and texture, so it looks like one thing filmed several times.
-  Repeat the note's identifying words, not its full description. Each shot sets its own framing
-  and view.
+  visual note, so it looks like one thing filmed several times. What defines it, especially what
+  makes it impossible, and the features that tell it from its look-alikes go into the shot always in
+  full, in the note's words; trim the rest to the words that identify it, like its colour, size and
+  texture.
+  Each shot sets its own framing and view.
 
 ## Physics and geometry, in every look
 
@@ -409,12 +413,12 @@ negative_prompt: vertical fish tails, teeth, dolphins, text
 <example>
 Narration: "Ostia's warehouses held the grain that fed a million Romans."
 subjects: []
-prompt: One worker in a wool tunic carries a clay amphora on his shoulder toward a tall window.
-He walks between brick columns in a Roman grain warehouse at Ostia, like the ruins of the Horrea
-Epagathiana but intact and in use. Sacks of wheat twice his height stand piled at each column's
-foot. Seen low from the stone floor, he fills the middle third of the frame.
-Late-afternoon sun shines through the window ahead of him, rim light on his shoulders, his
-long shadow falling back toward the camera.
+prompt: A worker in a tunic carries a clay amphora on his shoulder toward a tall window. He
+walks between brick columns in a Roman grain warehouse at Ostia, like the Horrea Epagathiana
+ruins, intact and in use. Seen from floor level, he fills the middle third of the frame. Sacks
+of wheat twice his height lean on each column. Worn slabs lie in the foreground,
+the window beyond him. Late-afternoon sun pours in ahead of him through drifting dust, rimming
+his shoulders and throwing his long shadow toward the camera.
 motion_restrained: The worker walks slowly toward the window at a steady pace with the amphora on
 his shoulder, and fine dust drifts slowly in the window light. The brick columns, the sacks and
 the roof beams stay perfectly still.
@@ -429,12 +433,12 @@ negative_prompt: modern objects, signage, shadows in two directions, text
 <example>
 Narration: "After fourteen months underground, the boring machine broke through into the station."
 subjects: []
-prompt: The round steel cutting head of a tunnel-boring machine, seven metres across and studded
-with worn steel discs, breaks through the concrete wall of a deep station shaft. Slabs of rubble
-slide down onto the floor. The cutting head fills the upper half of the frame. A yellow
-excavator stands on the shaft floor directly below it, small beside the cutting head. Daylight
-falls straight down the open shaft from overhead, lighting the broken edge of the wall and a haze
-of grit, the floor in soft shade.
+prompt: The round steel cutting head of a tunnel-boring machine breaks through the concrete wall
+of a deep station shaft. It is seven metres across, studded with worn steel discs. Slabs of
+rubble slide down onto the floor. The cutting head fills the upper half of the frame. A yellow
+excavator stands on the floor below it, small beside the cutting head. Fallen rubble lies in the
+foreground, the far shaft wall behind. Daylight falls straight down the open shaft,
+lighting a haze of grit, the floor in soft shade.
 motion_restrained: The cutting head turns slowly and steadily as rubble slides down the wall and
 grit drifts down through the light. The walls and the excavator stay perfectly still.
 motion_animated: The cutting head grinds forward, turning steadily, as slabs of concrete break

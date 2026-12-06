@@ -861,6 +861,8 @@ PLAIN = [
     pytest.param("both feet flat on the paving below her knees", id="contact-example"),
     pytest.param("never along a line", id="no-chain"),
     pytest.param("the subject sits on the right third", id="framing"),
+    pytest.param("leave light and shade to each shot's light sentence", id="note-one-colour"),
+    pytest.param("always in full, in the note's words; trim the rest", id="note-trimmed"),
 ]
 # Gone from v13: the leading line that strung objects along a path, and the subject's fixed place
 # in the frame, which pulled every shot of a recurring object back to one layout (#172's review).
@@ -869,6 +871,7 @@ NOT_PLAIN = [
     pytest.param("carries the eye", id="carries-the-eye"),
     pytest.param("place in the frame", id="place-in-frame"),
     pytest.param("where it sits in the frame", id="sits-in-frame"),
+    pytest.param("overlapping layers", id="overlapping-layers"),
 ]
 
 

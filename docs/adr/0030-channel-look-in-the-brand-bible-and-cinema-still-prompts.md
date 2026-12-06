@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-02
 - Issue / PR: #136
+- Amended: storyboard v13 (#173) drops the layered composition with its leading line, which strung objects along a path the image model scrambled (#0024). A shot now names where its subject sits in the frame, plus one foreground and one background. The rest of this decision stands.
 
 ## Context
 

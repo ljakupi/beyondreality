@@ -143,7 +143,9 @@ Before the scenes, return the storyboard's `visual_notes` exactly as they are ab
 unchanged and in the same order. They are the film's design for its recurring and impossible
 subjects, worked out from real physics, geometry and scale, and the scenes you keep already
 follow them. Then write each rewritten shot from them: a subject with a note is described in the
-note's words, and the note's pitfalls go in that shot's `negative_prompt`.
+note's words, and the note's pitfalls go in that shot's `negative_prompt`. Take one colour for each
+area of a subject from its note, and leave light and shade to each shot's light sentence, even
+where a note splits a colour into lit and shaded planes.
 
 For each rewritten shot, list the visual notes' subjects it shows in `subjects`, each one exactly
 as the note's `subject` is written: the same words, the same case. A shot that shows none of them
@@ -156,7 +158,7 @@ counts. Put nothing else in `subjects`: a name that isn't one of the notes' subj
 storyboard's checks.
 
 A shot that shows a subject carries the note's defining traits for every part of the subject in
-frame, most of all the impossible one, never a partial version. When the note spreads a quality
+frame, most of all the impossible one, never a partial version. When the note spreads a defining quality
 over several areas, name it on each one the shot shows, in the note's words, not a shorter
 paraphrase: the image model treats a quality it reads for one area as belonging to that area
 alone. In a past film a note set a colour across a person's face and hands, but one shot named it
@@ -189,7 +191,8 @@ the storyboard's checks.
 
 Write each `prompt` as the rest of one still frame's description, 50 to 90
 words, in a few short sentences, in this order: the subject and what it does, then where it is,
-then the light, with one thing per sentence. Shorter loses the detail; longer and the image model
+then the light, with one thing per sentence. Where it is covers its setting, where it sits in
+this shot's frame and its scale cue. Shorter loses the detail; longer and the image model
 drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in, the film's
 `style` and the shot's `negative_prompt` are added to the prompt for you: leave all three out of
 `prompt`, and out of its word count. The look's grade and medium live in `style`, never in
@@ -264,9 +267,11 @@ drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in
   (see below), not in `prompt`.
 - **One design for a recurring subject.** When a subject appears in several shots (the same
   ship, building, creature or character), describe it with the same words every time, taken from its
-  visual note: its colour, size and texture, so it looks like one thing filmed several times.
-  Repeat the note's identifying words, not its full description. Each shot sets its own framing
-  and view.
+  visual note, so it looks like one thing filmed several times. What defines it, especially what
+  makes it impossible, and the features that tell it from its look-alikes go into the shot always in
+  full, in the note's words; trim the rest to the words that identify it, like its colour, size and
+  texture.
+  Each shot sets its own framing and view.
 
 ## Physics and geometry, in every look
 
@@ -411,12 +416,12 @@ negative_prompt: vertical fish tails, teeth, dolphins, text
 <example>
 Narration: "Ostia's warehouses held the grain that fed a million Romans."
 subjects: []
-prompt: One worker in a wool tunic carries a clay amphora on his shoulder toward a tall window.
-He walks between brick columns in a Roman grain warehouse at Ostia, like the ruins of the Horrea
-Epagathiana but intact and in use. Sacks of wheat twice his height stand piled at each column's
-foot. Seen low from the stone floor, he fills the middle third of the frame.
-Late-afternoon sun shines through the window ahead of him, rim light on his shoulders, his
-long shadow falling back toward the camera.
+prompt: A worker in a tunic carries a clay amphora on his shoulder toward a tall window. He
+walks between brick columns in a Roman grain warehouse at Ostia, like the Horrea Epagathiana
+ruins, intact and in use. Seen from floor level, he fills the middle third of the frame. Sacks
+of wheat twice his height lean on each column. Worn slabs lie in the foreground,
+the window beyond him. Late-afternoon sun pours in ahead of him through drifting dust, rimming
+his shoulders and throwing his long shadow toward the camera.
 motion_restrained: The worker walks slowly toward the window at a steady pace with the amphora on
 his shoulder, and fine dust drifts slowly in the window light. The brick columns, the sacks and
 the roof beams stay perfectly still.
@@ -431,12 +436,12 @@ negative_prompt: modern objects, signage, shadows in two directions, text
 <example>
 Narration: "After fourteen months underground, the boring machine broke through into the station."
 subjects: []
-prompt: The round steel cutting head of a tunnel-boring machine, seven metres across and studded
-with worn steel discs, breaks through the concrete wall of a deep station shaft. Slabs of rubble
-slide down onto the floor. The cutting head fills the upper half of the frame. A yellow
-excavator stands on the shaft floor directly below it, small beside the cutting head. Daylight
-falls straight down the open shaft from overhead, lighting the broken edge of the wall and a haze
-of grit, the floor in soft shade.
+prompt: The round steel cutting head of a tunnel-boring machine breaks through the concrete wall
+of a deep station shaft. It is seven metres across, studded with worn steel discs. Slabs of
+rubble slide down onto the floor. The cutting head fills the upper half of the frame. A yellow
+excavator stands on the floor below it, small beside the cutting head. Fallen rubble lies in the
+foreground, the far shaft wall behind. Daylight falls straight down the open shaft,
+lighting a haze of grit, the floor in soft shade.
 motion_restrained: The cutting head turns slowly and steadily as rubble slides down the wall and
 grit drifts down through the light. The walls and the excavator stay perfectly still.
 motion_animated: The cutting head grinds forward, turning steadily, as slabs of concrete break

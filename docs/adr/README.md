@@ -33,7 +33,7 @@ Write new ones with `/write-adr`. Template: [0000-template.md](0000-template.md)
 | [0027](0027-visuals-on-kling-image-4-and-kling-4-with-per-model-request-bodies.md) | Visuals on Kling Image 4.0 and Kling 4.0 at 1080p, each Higgsfield model with its own request body | Accepted |
 | [0028](0028-master-at-24-fps-the-clip-models-rate.md) | The master is rendered at 24 fps, the clip models' own rate | Accepted |
 | [0029](0029-storyboard-2-0-directs-motion-and-one-film-style.md) | Storyboard 2.0: each shot directs its motion, and the film has one style | Accepted |
-| [0030](0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md) | The channel's look lives in the brand bible, and keyframe prompts read as cinema stills | Accepted |
+| [0030](0030-channel-look-in-the-brand-bible-and-cinema-still-prompts.md) | The channel's look lives in the brand bible, and keyframe prompts read as cinema stills | Accepted (amended by #173) |
 | [0031](0031-reference-images-and-end-frames-on-higgsfield.md) | Reference images and end frames on Higgsfield; Seedance 2.5 added, Cinema Studio left out | Accepted |
 | [0032](0032-named-looks-a-keyframes-stage-and-stop-after.md) | Named looks in the brand bible, a keyframes stage of its own, and `br run --stop-after` | Accepted |
 | [0033](0033-painterly-matte-is-the-channels-look.md) | Painterly matte is the channel's look, guided by a subject-free style swatch | Accepted |
