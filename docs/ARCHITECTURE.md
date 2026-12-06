@@ -1104,13 +1104,16 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       only its edge (a backlit hand lost its noted colour)
   - v11 (#170; scenes prompt `scenes.v10`), one more physics rule, close shots of a body part, from #0023's
     stills:
-    - one simple action the image model draws well (holding, resting, touching, pressing), never fine work
-      with cloth, string or small parts (turning back a cuff came out as two hands wringing a loose sheet)
+    - one simple action the image model draws well (holding, resting, touching, pressing); for fine work
+      with cloth, string or small parts, the moment just before or after it, and `motion` keeps to the same
+      simple action (turning back a cuff came out as two hands wringing a loose sheet)
     - a held or touched thing is sized next to the fingers or palm, so it can't grow (the cuff became a sheet)
-    - a resting limb presses into its support, and the prompt says where they meet (a forearm meant to lie
-      on a sill floated above it)
-    - the limb enters the frame through the border nearest the body, and a sleeve, a shoulder or the line
-      of the arm shows the body going on, never an empty sleeve
+    - a resting limb puts its weight on its support, and the prompt says where they meet (a forearm meant to
+      lie on a sill floated above it)
+    - the limb runs out of the frame toward its body, and a sleeve, a shoulder, a hip or the line of the limb
+      shows the body going on, never an empty sleeve
+    - the "which hand does what" example in bodies as they are is now a bandage pressed on, not a watch
+      fastened, so it stays a simple action
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids

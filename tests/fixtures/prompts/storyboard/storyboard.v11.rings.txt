@@ -264,19 +264,20 @@ as rows of identical faces. Only a prompt that spells out the geometry comes bac
   and reddens), how the light falls on it, and where its shadows fall.
 - **Bodies as they are.** A person or animal has the limbs its body has, no more and no fewer: a
   person has two arms and two legs. When a shot shows someone using both arms, say which hand does
-  what, as in "his right hand sets the watch on his left wrist". An arm can tend the same person's
+  what, as in "his right hand presses a bandage onto his left forearm". An arm can tend the same person's
   other arm, never itself, so no one grips one of their own arms with both arms, though both may
   grip someone else's. A prompt that leaves this unclear lets the image model add a third arm.
 - **Close shots of a body part.** A close shot of fingers or a limb shows one simple action
   that the image model renders well: holding, resting, touching or pressing. Fine work with
   cloth, string or small parts (rolling a sleeve, tying a knot, threading a needle) comes back
-  garbled, so show the moment just before or after it. Describe a held or touched thing by its
-  size next to the fingers or palm, as in "a key as long as a finger". A limb that rests on
-  something touches it and presses into its support, and the prompt says where they meet, as in
-  "the forearm lies along the tabletop, its underside pressed flat on the wood". The limb enters
-  the frame through the border nearest the body, and a sleeve, a shoulder or the line of the arm
-  shows the body going on just outside the frame, never an empty sleeve. Without this the image
-  model enlarges a held thing, floats a limb in the air or cuts it off at the frame.
+  garbled, so show the moment just before or after it, and keep its `motion` to the same simple
+  action. Describe a held or touched thing by its size next to the fingers or palm, as in "a key
+  as long as a finger". A limb that rests on something touches it and puts its weight on its
+  support, and the prompt says where they meet, as in "the forearm lies along the tabletop, its
+  underside pressed flat on the wood". The limb runs out of the frame toward its body, and a
+  sleeve, a shoulder, a hip or the line of the limb shows the body going on just outside it,
+  never an empty sleeve. Without this the image model enlarges a held thing, floats a limb in the
+  air or detaches it from its body.
 - **One light source.** Each shot has one light source, or one main one, and every shadow,
   highlight and rim light agrees with it. Shadows fall away from it, and lit sides face it.
 - **Noted qualities never in silhouette.** A subject whose note sets a defining quality, a

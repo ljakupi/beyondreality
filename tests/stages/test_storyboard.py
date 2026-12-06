@@ -806,8 +806,9 @@ def test_storyboard_prompts_v11_keep_bodies_species_and_traits_true(
 CLOSE_SHOTS = [
     pytest.param("one simple action", id="action"),
     pytest.param("its size next to the fingers or palm", id="size"),
-    pytest.param("presses into its support", id="contact"),
-    pytest.param("enters the frame through the border nearest the body", id="attached"),
+    pytest.param("puts its weight on its support", id="contact"),
+    pytest.param("runs out of the frame toward its body", id="attached"),
+    pytest.param("keep its `motion` to the same simple action", id="motion"),
 ]
 
 
