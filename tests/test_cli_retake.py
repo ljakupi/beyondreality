@@ -300,3 +300,56 @@ def test_br_retake_refuses_a_reference_on_a_look_without_reference_images(
 
     assert code == 1
     assert "takes no reference images" in stderr
+
+
+# --- br retake --subject (#162) ------------------------------------------------------------
+
+# The painterly look takes reference images, so the sample's ring gets a reference still.
+PAINTED = ("run", RINGS, "--minutes", "1.5", "--look", "painterly-matte", "--offline")
+
+
+def test_br_retake_subject_offline_saves_the_reference_and_the_shots_that_show_it(
+    fresh_database_migrated: URL, tmp_path: Path
+) -> None:
+    library = tmp_path / "library"
+    code, _, stderr = _invoke(
+        fresh_database_migrated, library, *PAINTED, "--stop-after", "keyframes"
+    )
+    assert code == 0, stderr
+
+    code, stdout, stderr = _invoke(
+        fresh_database_migrated, library, "retake", SLUG, "--subject", "The ring", "--offline"
+    )
+
+    assert code == 0, stderr
+    folder = library / FOLDER
+    before = Keyframes.model_validate_json((folder / "images/keyframes.v1.json").read_bytes())
+    after = Keyframes.model_validate_json((folder / "images/keyframes.v2.json").read_bytes())
+    assert [r.seed for r in after.references] == [2]
+    changed = [a.id for a, b in zip(after.shots, before.shots, strict=True) if a != b]
+    assert changed == ["sh1", "sh2", "sh4"]
+    assert "Retook the reference of The ring (take 2)" in stdout
+    assert "Retook sh4 (take 2)" in stdout
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        pytest.param((), "name the shots to redo, or a subject with --subject", id="neither"),
+        pytest.param(("sh1", "--subject", "The ring"), "not both", id="both"),
+        pytest.param(
+            ("--subject", "The ring", "--reference", BRAND),
+            "--prompt-file and --reference edit a shot",
+            id="reference",
+        ),
+    ],
+)
+def test_br_retake_refuses_a_subject_mixed_with_shot_options(
+    fresh_database_migrated: URL, tmp_path: Path, args: tuple[str, ...], problem: str
+) -> None:
+    library = tmp_path / "library"
+
+    code, _, stderr = _invoke(fresh_database_migrated, library, "retake", SLUG, *args, "--offline")
+
+    assert code == 1
+    assert problem in stderr

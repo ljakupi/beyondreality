@@ -44,7 +44,7 @@ Option 3:
   - The dry run prices the references, because it runs the same stage.
 - Bad / accepted costs:
   - One extra still per recurring subject, about $0.11 each on the painterly look.
-  - If a reference comes out wrong, every shot inherits it. Redoing a reference and its shots is #162; until then, rerun under a new `--slug`.
+  - If a reference comes out wrong, every shot inherits it. `br retake <slug> --subject NAME` (#162) redoes the reference and its shots together.
   - A shot that forgets to list a subject loses the reference.
 - Revisit when:
   - an image model holds an identity from text alone;

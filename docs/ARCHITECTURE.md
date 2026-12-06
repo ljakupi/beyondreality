@@ -1012,6 +1012,16 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     - It's refused before any call on an image model without `max_images`, past that limit, or for a missing
       file.
     - It warns when no prompt names the extra (`@image_N`).
+  - **`--subject NAME`** (#162, `orchestrator/retake_subject.py`) redoes a recurring subject's reference
+    still (#158) and the still of every shot that is sent it, since those shots copy a wrong reference.
+    - The reference gets its next take (or `--seed`), and each shot its own next take, so none is a cache hit.
+    - `--note TEXT` is added to the reference's prompt, which code builds from the visual note, for this take
+      only; the storyboard is unchanged.
+    - The estimate prices the reference and each shot's still (the shots as they'd be sent with the old
+      reference: the new one doesn't exist until it's made, and the new takes keep both off the cache).
+    - One new keyframes version saves the new reference (with its seed) and those shots; the rest stay.
+    - Refused, before any call, with shot names, `--prompt-file` or `--reference`, for a subject without a
+      saved reference (naming those with one), or once a later stage is saved.
 - **`br try still | clip`** (`orchestrator/tryout.py`, #144) makes one paid still or clip for style frames and
   model shoot-outs:
   - `estimate_try` prices it with the real adapter's pure `estimate_cost`, as the dry run does. That also refuses

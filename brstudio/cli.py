@@ -64,6 +64,13 @@ from brstudio.orchestrator.retake import (
     run_retake,
     unnamed_references,
 )
+from brstudio.orchestrator.retake_subject import (
+    SubjectRetakePlan,
+    SubjectRetakeResult,
+    estimate_subject_retake,
+    plan_subject_retake,
+    run_subject_retake,
+)
 from brstudio.orchestrator.run import PipelineConfig, RunReport, run_production, stages_through
 from brstudio.orchestrator.runner import RunSetup
 from brstudio.orchestrator.tryout import (
@@ -77,6 +84,7 @@ from brstudio.orchestrator.tryout import (
 from brstudio.providers.base import ImageRequest, VideoRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.call_ledger import PostgresCallLedger
+from brstudio.providers.estimates import PlannedCall
 from brstudio.providers.factory import CACHE_DIR, Services, build_providers
 from brstudio.providers.ledger import CostLedger, LedgerSummary
 from brstudio.providers.priced import REFUSALS
@@ -896,26 +904,140 @@ async def _retake(  # noqa: PLR0913  (the database, settings, config and the ret
     """Plan the retake and, when `make`, make it: fakes offline, real adapters otherwise. The
     plan alone builds the fakes, so planning never sends anything."""
     async with httpx.AsyncClient() as http:
-        services = None
-        run_settings = settings if make else settings.model_copy(update={"offline": True})
-        if not run_settings.offline:
-            ledger = PostgresCallLedger(sessions)
-            services = Services(ledger=ledger, http=http, secrets=SecretStore.from_keychain())
-        providers = build_providers(run_settings, services=services, registry=config.registry)
-        setup = RunSetup(
-            sessions,
-            config.library_root,
-            providers,
-            config.brand,
-            config.gates,
-            config.registry,
-            offline=run_settings.offline,
-            brand_dir=config.brand_dir,
-        )
+        setup = _retake_setup(sessions, settings, config, http, make=make)
         plan = await plan_retake(
             setup, slug, shots, seed=seed, prompt=prompt, notes=notes, references=references
         )
         return plan, (await run_retake(setup, plan) if make else None)
+
+
+def _retake_setup(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    config: PipelineConfig,
+    http: httpx.AsyncClient,
+    *,
+    make: bool,
+) -> RunSetup:
+    """A retake's run setup: fakes when offline or only planning, real adapters otherwise."""
+    services = None
+    run_settings = settings if make else settings.model_copy(update={"offline": True})
+    if not run_settings.offline:
+        ledger = PostgresCallLedger(sessions)
+        services = Services(ledger=ledger, http=http, secrets=SecretStore.from_keychain())
+    providers = build_providers(run_settings, services=services, registry=config.registry)
+    return RunSetup(
+        sessions,
+        config.library_root,
+        providers,
+        config.brand,
+        config.gates,
+        config.registry,
+        offline=run_settings.offline,
+        brand_dir=config.brand_dir,
+    )
+
+
+async def _retake_subject(  # noqa: PLR0913  (the database, settings, config and three options)
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    config: PipelineConfig,
+    slug: str,
+    subject: str,
+    *,
+    seed: int | None,
+    notes: Sequence[str],
+    make: bool,
+) -> tuple[SubjectRetakePlan, SubjectRetakeResult | None]:
+    """Plan a subject retake and, when `make`, make it; planning alone sends nothing."""
+    async with httpx.AsyncClient() as http:
+        setup = _retake_setup(sessions, settings, config, http, make=make)
+        plan = await plan_subject_retake(setup, slug, subject, seed=seed, notes=notes)
+        return plan, (await run_subject_retake(setup, plan) if make else None)
+
+
+def _check_retake_args(
+    shots: Sequence[str], subject: str | None, *, prompt_file: bool, references: bool
+) -> None:
+    """Refuse a retake that names neither shots nor a subject, or mixes the two kinds."""
+    if subject is None and not shots:
+        raise _database_failed("name the shots to redo, or a subject with --subject")
+    if subject is not None and shots:
+        raise _database_failed(
+            "--subject redoes the subject's reference and every shot that shows it: name shots "
+            "or --subject, not both"
+        )
+    if subject is not None and (prompt_file or references):
+        raise _database_failed(
+            "--prompt-file and --reference edit a shot; use them without --subject"
+        )
+
+
+def _subject_retake_command(  # noqa: PLR0913  (the settings, config, slug and three options)
+    settings: Settings,
+    config: PipelineConfig,
+    slug: str,
+    subject: str,
+    *,
+    seed: int | None,
+    notes: Sequence[str],
+    yes: bool,
+) -> None:
+    """`br retake <slug> --subject NAME`: price the reference and its shots, confirm, make them."""
+    url = str(settings.database_url)
+
+    def stage(*, make: bool) -> tuple[SubjectRetakePlan, SubjectRetakeResult | None]:
+        return _with_sessions(
+            url,
+            lambda sessions: _retake_subject(
+                sessions, settings, config, slug, subject, seed=seed, notes=notes, make=make
+            ),
+        )
+
+    try:
+        plan, _ = stage(make=False)
+        planned = estimate_subject_retake(
+            config.registry, ResponseCache(settings.library_root / CACHE_DIR), plan
+        )
+    except REFUSALS as error:
+        raise _database_failed(f"nothing was sent: {error}") from error
+    except BrStudioError as error:
+        raise _database_failed(str(error)) from error
+    _confirm_retake(settings, slug, planned, yes=yes)
+    try:
+        _, result = stage(make=True)
+    except BrStudioError as error:
+        raise _database_failed(str(error)) from error
+    if result is None:  # stage(make=True) always makes it
+        raise _database_failed("the retake made nothing")
+    folder = production_folder(settings.library_root, result.production)
+    typer.echo(
+        f"Retook the reference of {subject} (take {plan.reference_seed}): "
+        f"{folder / result.reference.path}"
+    )
+    for shot_id, ref in result.files.items():
+        typer.echo(f"Retook {shot_id} (take {plan.seeds[shot_id]}): {folder / ref.path}")
+    typer.echo(f"Saved keyframes v{result.keyframes_version}; the next br run makes the clips.")
+    typer.echo(f"This retake: ${result.after.total_usd - result.before.total_usd:.4f}")
+    typer.echo(_cost_lines(result.production, result.after)[0])
+
+
+def _confirm_retake(
+    settings: Settings, slug: str, planned: Sequence[PlannedCall], *, yes: bool
+) -> None:
+    """Print a retake's estimate and, when it costs anything, ask before spending."""
+    if settings.offline:
+        typer.echo("Offline: fake providers, nothing to pay for.")
+        return
+    total = sum((call.cost_usd for call in planned), Decimal(0))
+    call = planned[0]
+    cached = " (cached)" if total == 0 else ""
+    typer.echo(
+        f"Estimate: {call.provider} {call.model}: {_count(len(planned), 'still')}, "
+        f"${total:.4f}{cached}"
+    )
+    if total > 0:
+        _ask_to_spend(total, slug, yes=yes)
 
 
 @app.command("retake")
@@ -923,7 +1045,17 @@ async def _retake(  # noqa: PLR0913  (the database, settings, config and the ret
 def retake(  # noqa: PLR0913, PLR0917
     ctx: typer.Context,
     slug: Annotated[str, typer.Argument(help="The production's slug, e.g. earth-rings.")],
-    shots: Annotated[list[str], typer.Argument(help="The shots to redo, e.g. sh1 sh5.")],
+    shots: Annotated[
+        list[str] | None, typer.Argument(help="The shots to redo, e.g. sh1 sh5.")
+    ] = None,
+    subject: Annotated[
+        str | None,
+        typer.Option(
+            "--subject",
+            help="Redo this visual-note subject's reference still, as its note names it, and "
+            "the still of every shot that shows it. Not with shots, --prompt-file or --reference.",
+        ),
+    ] = None,
     seed: Annotated[
         int | None, typer.Option(min=0, help="The take to ask for; the next one by default.")
     ] = None,
@@ -941,7 +1073,8 @@ def retake(  # noqa: PLR0913, PLR0917
             "--note",
             help="An instruction added to the end of the shot's prompt (repeatable; one shot "
             'only), e.g. "her face is the same olive green". It builds on the newest prompt, so a '
-            "note already given stays. Not with --prompt-file.",
+            "note already given stays. Not with --prompt-file. With --subject, it is added to "
+            "the reference still's prompt for this take.",
         ),
     ] = None,
     reference: Annotated[
@@ -959,17 +1092,26 @@ def retake(  # noqa: PLR0913, PLR0917
     ] = DEFAULT_BRAND_BIBLE,
 ) -> None:
     """Redo the stills of named shots before the clips: a new take, an edited prompt or a note.
+    Or, with --subject, a recurring subject's reference still and every shot that shows it.
 
     The next `br run` makes the clips from the new stills. It prints the estimate and asks
     before spending.
     """
+    shots = shots or []
+    _check_retake_args(
+        shots, subject, prompt_file=prompt_file is not None, references=bool(reference)
+    )
     settings = _settings(ctx, offline=offline)
     try:
         bible = load_brand_bible(brand)
     except BrandBibleError as error:
         raise _problems_found(str(error), error.problems) from error
-    prompt = _prompt_text(None, prompt_file) if prompt_file is not None else None
     config = PipelineConfig(settings.library_root, bible, load_gates(), load_models(), brand.parent)
+    if subject is not None:
+        notes = tuple(note or ())
+        _subject_retake_command(settings, config, slug, subject, seed=seed, notes=notes, yes=yes)
+        return
+    prompt = _prompt_text(None, prompt_file) if prompt_file is not None else None
     url = str(settings.database_url)
     extras = tuple(reference or ())
 
@@ -999,23 +1141,12 @@ def retake(  # noqa: PLR0913, PLR0917
         raise _database_failed(f"nothing was sent: {error}") from error
     except BrStudioError as error:
         raise _database_failed(str(error)) from error
-    total = sum((call.cost_usd for call in planned), Decimal(0))
     for number in unnamed_references(plan, len(extras)):
         typer.echo(
             f"warning: no prompt names @image_{number}, so the model may ignore that reference",
             err=True,
         )
-    if settings.offline:
-        typer.echo("Offline: fake providers, nothing to pay for.")
-    else:
-        call = planned[0]
-        cached = " (cached)" if total == 0 else ""
-        typer.echo(
-            f"Estimate: {call.provider} {call.model}: {_count(len(planned), 'still')}, "
-            f"${total:.4f}{cached}"
-        )
-        if total > 0:
-            _ask_to_spend(total, slug, yes=yes)
+    _confirm_retake(settings, slug, planned, yes=yes)
     try:
         _, result = stage(make=True)
     except BrStudioError as error:
