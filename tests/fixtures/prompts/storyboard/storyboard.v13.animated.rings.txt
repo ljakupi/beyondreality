@@ -63,7 +63,7 @@ keyframe prompt, so every shot of the film shares one look. Keep it out of each 
 grade, film stock, grain or medium words there. The look also opens every keyframe with its
 lead-in and decides how much moves in each clip; the rules below say how to write for both. The
 look changes how things are drawn, never where they are, how big they look or how the light
-falls on them: the physics stays right in every look.
+falls on them: the physics stays true in every look.
 
 ## First, before any shot: the film's `visual_notes`
 
@@ -78,8 +78,8 @@ real shape out from physics, geometry and scale, as seen from this film's vantag
 
 - `subject`: its name, in the words the shots will use.
 - `appearance`: its shape, its size against familiar things, its material and colour, and how
-  light falls on it. Spell out the geometry: where it sits in the frame, how big it looks, which
-  way it leans, where it is widest, and how perspective and haze change it with distance. For
+  light falls on it. Spell out the geometry: how big it looks, which way it leans, where it is
+  widest, and how perspective and haze change it with distance. For
   anything never photographed, anchor it in a real material and look. For a particular species or
   kind that has look-alikes, name the features that tell it apart from its look-alikes, or the
   image model draws the commonest one.
@@ -142,7 +142,7 @@ reference: false
 <note>
 subject: the supercell storm
 appearance: One storm cloud twenty kilometres wide, seen from farmland twenty kilometres away,
-filling the upper two thirds of the frame: a flat anvil spreading downwind at the height
+towering high above the horizon: a flat anvil spreading downwind at the height
 airliners fly, a round tower below it banded in horizontal layers like a stack of plates, and a
 dark, flat base low over the fields. With the low sun behind the camera the tower is cream and
 gold, the base blue-grey, and rain hangs under its leading edge as a grey curtain.
@@ -179,12 +179,21 @@ the lead-in: the image model would read it twice, and a prompt that opens with i
 the storyboard's checks.
 
 Write each `prompt` as the rest of one still frame's description, 50 to 90
-words: the hero subject, the layers from foreground to background, and the light, in that order.
-Shorter loses the detail; longer and the image model drops parts of it, so a longer prompt fails
-the storyboard's checks. The lead-in, the film's `style` and the shot's `negative_prompt` are
-added to the prompt for you: leave all three out of `prompt`, and out of its word count. The
-look's grade and medium live in `style`, never in `prompt`.
+words, in a few short sentences, in this order: the subject and what it does, then where it is,
+then the light, with one thing per sentence. Shorter loses the detail; longer and the image model
+drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in, the film's
+`style` and the shot's `negative_prompt` are added to the prompt for you: leave all three out of
+`prompt`, and out of its word count. The look's grade and medium live in `style`, never in
+`prompt`.
 
+- **Plain bodies and colours.** Describe a body by its pose and what it is doing, never a list of
+  anatomy: "she sits on a stone bench, her knees bent, her feet on the paving". Use one colour per
+  surface instead of splitting it into lit and shaded planes; the shading comes from the light
+  sentence. Every extra part or tone is one more thing the image model can get wrong.
+- **Placed by contact.** Place each thing in the scene by what it touches, or by where it is next
+  to the subject, as in "both feet flat on the paving below her knees", never along a line. The image
+  model scrambles a chain of things strung along a path: in an earlier film "the bench edge leads
+  past her brown shoes toward a shaded doorway" put a lone shoe by the doorway.
 - **The look's own medium.** This look isn't photographic: its lead-in and `style` name the
   medium, so describe the frame as that medium draws it. Give shapes, colours, light and layers:
   a hero subject with a clear silhouette, the colours of each large area, where the light comes
@@ -211,9 +220,9 @@ look's grade and medium live in `style`, never in `prompt`.
   lantern in a dark cave, a surgical lamp straight overhead, a moon path on water. Add
   haze for depth only when the shot doesn't invite aurora or light beams, which still go in
   `negative_prompt`.
-- **Layered.** Compose in three layers: a foreground with natural texture (wet sand, lichen on
-  granite, weathered plaster, wheat), a middle ground and a background, with a leading line (a
-  shoreline, a road, a ridge, a river) that carries the eye to the subject.
+- **Framed.** Say by name where the subject sits in this shot's frame, in words like "the subject
+  sits on the right third". Name one foreground (wet sand, lichen on granite, weathered plaster,
+  wheat) and one background plainly, each in its own words, never chained to the next.
 - **Literal.** Name concrete things, not figures of speech.
   Narration uses figures of speech, and the image model draws every noun it reads, so translate
   each figure into the physical thing: "a river of traffic" becomes "a long line of cars with
@@ -249,8 +258,9 @@ look's grade and medium live in `style`, never in `prompt`.
   (see below), not in `prompt`.
 - **One design for a recurring subject.** When a subject appears in several shots (the same
   ship, building, creature or character), describe it with the same words every time, taken from its
-  visual note: its colour, size, texture and place in the frame, so it looks like one thing
-  filmed several times.
+  visual note: its colour, size and texture, so it looks like one thing filmed several times.
+  Repeat the note's identifying words, not its full description. Each shot sets its own framing
+  and view.
 
 ## Physics and geometry, in every look
 
@@ -330,7 +340,7 @@ through the frame, and what keeps moving behind it.
   crosses a square, a blood cell tumbles along a vessel, a storm front rolls over a plain.
   Something may turn, spin or circle when the line is about that motion.
 - **Secondary motion.** Behind the action the world keeps moving: waves roll in, particles and
-  dust drift, clouds slide past, grass bends, smoke rises. Each layer has its own pace, the
+  dust drift, clouds slide by, grass bends, smoke rises. Each layer has its own pace, the
   background slower than the foreground.
 - **Solid things keep their shape.** They may move, turn and travel, but bones, rocks,
   buildings, machines and planets never wave, ripple, bend, melt or stretch.
@@ -359,7 +369,7 @@ through the frame, and what keeps moving behind it.
 - `negative_prompt` is the shot's list of what must not appear, comma-separated: "text", the
   pitfalls from the visual note of each subject in the shot, and the two to five other things
   this shot invites, such as "aurora, light beams, lens flare". Neither the image model nor the
-  video model has a negative-prompt field, so the list is always added to both the keyframe and
+  video model has a negative-prompt field, so it is always added to both the keyframe and
   the clip prompt as "Must not appear: …". Use null only when nothing, not even text, could
   slip in.
 
@@ -370,20 +380,22 @@ text that follows its film's lead-in, so none repeats it, and none carries its f
 Each example gives two `motion` lines: `motion_restrained` for a restrained look and
 `motion_animated` for an animated one. This film's look is `animated`, so write each `motion`
 the way `motion_animated` does. Their scale cues differ on purpose: a skiff, a worker where
-the work is the point, an excavator. Match their hero idea, dramatic light, layers and length,
-and their physics: one light that every shadow agrees with, and the subject's usual mistakes in
-`negative_prompt`. Don't reuse their subjects, places or wording. Their films' visual notes aren't
+the work is the point, an excavator. Match their order (subject, setting, light), their
+hero idea, dramatic light, framing and length, how they set each thing where it touches another,
+and their physics: one light that every shadow agrees with, and the subject's usual
+mistakes in `negative_prompt`. Don't reuse their subjects, places or wording. Their films' visual notes aren't
 shown here, so each example's `subjects` is empty; yours name every noted subject a shot shows.
 
 <examples>
 <example>
 Narration: "Humpback whales hunt together, blowing nets of bubbles to trap their prey."
 subjects: []
-prompt: Five humpback whales burst up through the surface of an Alaskan bay, mouths wide open
-and throats pleated and swollen, inside a circle of rising bubbles thirty metres across. A small
-aluminium skiff waits at the circle's edge, tiny beside the nearest of them. Behind, dark
-spruce slopes and a snow-capped ridge turn paler and bluer with distance. Low morning sun from
-the left lights the spray gold and leaves their right sides in shade.
+prompt: Five humpback whales burst up through the water with their mouths wide open. They rise
+inside a circle of bubbles thirty metres across, in an Alaskan bay. The circle fills most of the
+frame. A small aluminium skiff floats at the near rim of the circle, tiny beside the nearest
+whale. Dark spruce slopes and a snow-capped ridge stand far behind, paler and bluer with
+distance. Low morning sun from the left lights the spray gold and leaves their right sides in
+shade.
 motion_restrained: The whales rise slowly out of the water and the spray falls back at its
 natural pace, while small waves roll toward the skiff. The ridge, the spruce slopes and the
 skiff's hull keep their shape throughout.
@@ -397,11 +409,12 @@ negative_prompt: vertical fish tails, teeth, dolphins, text
 <example>
 Narration: "Ostia's warehouses held the grain that fed a million Romans."
 subjects: []
-prompt: Inside a Roman grain warehouse at Ostia, like the ruins of the Horrea Epagathiana but
-intact and in use. A low view from the stone floor down a brick colonnade between sacks of wheat
-stacked twice a man's height. One worker in a wool tunic carries a clay amphora toward a tall
-window, backlit by late-afternoon sun, rim light on his shoulders, his long shadow falling back
-toward the camera, dust hanging in the warm air.
+prompt: One worker in a wool tunic carries a clay amphora on his shoulder toward a tall window.
+He walks between brick columns in a Roman grain warehouse at Ostia, like the ruins of the Horrea
+Epagathiana but intact and in use. Sacks of wheat twice his height stand piled at each column's
+foot. Seen low from the stone floor, he fills the middle third of the frame.
+Late-afternoon sun shines through the window ahead of him, rim light on his shoulders, his
+long shadow falling back toward the camera.
 motion_restrained: The worker walks slowly toward the window at a steady pace with the amphora on
 his shoulder, and fine dust drifts slowly in the window light. The brick columns, the sacks and
 the roof beams stay perfectly still.
@@ -417,10 +430,11 @@ negative_prompt: modern objects, signage, shadows in two directions, text
 Narration: "After fourteen months underground, the boring machine broke through into the station."
 subjects: []
 prompt: The round steel cutting head of a tunnel-boring machine, seven metres across and studded
-with worn steel discs, breaks through the concrete wall of a deep station shaft, slabs of rubble
-sliding down to the floor. A yellow excavator waits on the floor below, small beside the cutting
-head. Daylight falls straight down the open shaft from the top of the frame, lighting the wall's
-broken edge and a haze of grit in the air, the floor in soft shade.
+with worn steel discs, breaks through the concrete wall of a deep station shaft. Slabs of rubble
+slide down onto the floor. The cutting head fills the upper half of the frame. A yellow
+excavator stands on the shaft floor directly below it, small beside the cutting head. Daylight
+falls straight down the open shaft from overhead, lighting the broken edge of the wall and a haze
+of grit, the floor in soft shade.
 motion_restrained: The cutting head turns slowly and steadily as rubble slides down the wall and
 grit drifts down through the light. The walls and the excavator stay perfectly still.
 motion_animated: The cutting head grinds forward, turning steadily, as slabs of concrete break

@@ -1029,7 +1029,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v12`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v13`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1119,6 +1119,14 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     whose face, markings, hair or clothing must match across shots. Objects, plants, places and phenomena are
     held by their words, since a reference still fixes its subject's pose and framing (a leaf asked for
     edge-on copied its reference's face-on view in five takes). The example notes set it to false
+  - v13 (#173; scenes prompt `scenes.v12`), plain shot prompts, from #0024's stills:
+    - a few short sentences, in order: the subject and what it does, where it is, then the light; one thing
+      per sentence; a body by its pose, never a list of anatomy; one colour per surface
+    - each object is placed by what it touches or where it is next to the subject, never along a line (a
+      bench edge that "leads past her shoes toward a doorway" left a lone shoe by the doorway)
+    - framing replaces the leading line: the shot says where the subject sits in the frame
+    - a recurring subject repeats its note's identifying words but not a place in the frame, and a note's
+      `appearance` no longer fixes one, so each shot sets its own framing and view
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
@@ -1134,7 +1142,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
     lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v11`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v12`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.

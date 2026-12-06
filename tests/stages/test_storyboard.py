@@ -498,11 +498,11 @@ LOOKS = [pytest.param(None, id="restrained"), pytest.param(FLAT, id="animated")]
 @pytest.mark.parametrize(
     ("look", "fixture"),
     [
-        pytest.param(None, "storyboard.v12.rings.txt", id="restrained"),
-        pytest.param(FLAT, "storyboard.v12.animated.rings.txt", id="animated"),
+        pytest.param(None, "storyboard.v13.rings.txt", id="restrained"),
+        pytest.param(FLAT, "storyboard.v13.animated.rings.txt", id="animated"),
     ],
 )
-def test_storyboard_prompt_v12_renders_as_its_fixture(
+def test_storyboard_prompt_v13_renders_as_its_fixture(
     make_context: MakeContext, look: str | None, fixture: str
 ) -> None:
     text = _storyboard_prompt(make_context, look)
@@ -510,14 +510,14 @@ def test_storyboard_prompt_v12_renders_as_its_fixture(
     assert text == (FIXTURES / fixture).read_text(encoding="utf-8")
 
 
-def test_storyboard_scenes_prompt_v11_renders_as_its_fixture(make_context: MakeContext) -> None:
+def test_storyboard_scenes_prompt_v12_renders_as_its_fixture(make_context: MakeContext) -> None:
     text = _scenes_prompt(make_context)
 
-    assert text == (FIXTURES / "scenes.v11.rings.txt").read_text(encoding="utf-8")
+    assert text == (FIXTURES / "scenes.v12.rings.txt").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_scenes_prompt_v11_carries_the_same_shot_rules(
+def test_storyboard_scenes_prompt_v12_carries_the_same_shot_rules(
     make_context: MakeContext, look: str | None
 ) -> None:
     whole, scenes = _storyboard_prompt(make_context, look), _scenes_prompt(make_context, look)
@@ -542,7 +542,6 @@ EVERY_LOOK = [
     pytest.param("a scale contrast (something familiar, small against the subject)", id="hero"),
     pytest.param("Build every shot, `still` shots included, around one hero idea", id="hero-idea"),
     pytest.param("Name the light source and where it comes from", id="motivated-light"),
-    pytest.param("Compose in three layers", id="layered"),
     pytest.param("Describe what the eye sees, never the physics behind it", id="seen"),
     pytest.param('"ruler-straight" produced a ruler', id="literal-not-figurative"),
     pytest.param("Shadows always fall away from the light source.", id="shadow-direction"),
@@ -621,8 +620,7 @@ VISUAL_NOTES = [
         id="why",
     ),
     pytest.param(
-        "Spell out the geometry: where it sits in the frame, how big it looks, which way it leans, "
-        "where it is widest",
+        "Spell out the geometry: how big it looks, which way it leans, where it is widest",
         id="concrete-geometry",
     ),
     pytest.param(
@@ -696,7 +694,7 @@ ANIMATED_ONLY = [
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", EVERY_LOOK)
-def test_storyboard_prompt_v12_teaches_every_look_the_shot_rule(
+def test_storyboard_prompt_v13_teaches_every_look_the_shot_rule(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
@@ -704,14 +702,14 @@ def test_storyboard_prompt_v12_teaches_every_look_the_shot_rule(
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", PHYSICS)
-def test_storyboard_prompt_v12_teaches_every_look_physics_and_geometry(
+def test_storyboard_prompt_v13_teaches_every_look_physics_and_geometry(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_scenes_prompt_v11_carries_the_physics_rules(
+def test_storyboard_scenes_prompt_v12_carries_the_physics_rules(
     make_context: MakeContext, look: str | None
 ) -> None:
     text = _flat(_scenes_prompt(make_context, look))
@@ -723,7 +721,7 @@ def test_storyboard_scenes_prompt_v11_carries_the_physics_rules(
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", VISUAL_NOTES)
-def test_storyboard_prompt_v12_teaches_the_visual_notes_method(
+def test_storyboard_prompt_v13_teaches_the_visual_notes_method(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
@@ -731,7 +729,7 @@ def test_storyboard_prompt_v12_teaches_the_visual_notes_method(
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", VISIBLE_TRAIT)
-def test_storyboard_prompt_v12_keeps_the_impossible_trait_visible(
+def test_storyboard_prompt_v13_keeps_the_impossible_trait_visible(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
@@ -743,7 +741,7 @@ def test_storyboard_prompt_v12_keeps_the_impossible_trait_visible(
     "render",
     [pytest.param(_storyboard_prompt, id="whole"), pytest.param(_scenes_prompt, id="scenes")],
 )
-def test_storyboard_prompts_v12_ask_each_shot_for_its_subjects(
+def test_storyboard_prompts_v13_ask_each_shot_for_its_subjects(
     make_context: MakeContext,
     render: Callable[[MakeContext, str | None], str],
     look: str | None,
@@ -762,14 +760,14 @@ RENDERS = [
 
 
 @pytest.mark.parametrize("render", RENDERS)
-def test_storyboard_prompts_v12_ask_a_painted_look_for_forms_not_surface_texture(
+def test_storyboard_prompts_v13_ask_a_painted_look_for_forms_not_surface_texture(
     make_context: MakeContext, render: Callable[[MakeContext, str | None], str]
 ) -> None:
     assert PAINTED_FORMS in _flat(render(make_context, FLAT))
 
 
 @pytest.mark.parametrize("render", RENDERS)
-def test_storyboard_prompts_v12_leave_the_surface_texture_rule_out_of_a_photographic_look(
+def test_storyboard_prompts_v13_leave_the_surface_texture_rule_out_of_a_photographic_look(
     make_context: MakeContext, render: Callable[[MakeContext, str | None], str]
 ) -> None:
     assert PAINTED_FORMS not in _flat(render(make_context, None))
@@ -792,7 +790,7 @@ ACCURACY = [
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", ACCURACY)
 @pytest.mark.parametrize("render", RENDERS)
-def test_storyboard_prompts_v12_keep_bodies_species_and_traits_true(
+def test_storyboard_prompts_v13_keep_bodies_species_and_traits_true(
     make_context: MakeContext,
     render: Callable[[MakeContext, str | None], str],
     look: str | None,
@@ -815,7 +813,7 @@ CLOSE_SHOTS = [
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", CLOSE_SHOTS)
 @pytest.mark.parametrize("render", RENDERS)
-def test_storyboard_prompts_v12_keep_close_shots_of_a_body_part_drawable(
+def test_storyboard_prompts_v13_keep_close_shots_of_a_body_part_drawable(
     make_context: MakeContext,
     render: Callable[[MakeContext, str | None], str],
     look: str | None,
@@ -836,7 +834,7 @@ REFERENCE_RULES = [
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("render", RENDERS)
-def test_storyboard_prompts_v12_send_a_reference_only_where_a_note_asks(
+def test_storyboard_prompts_v13_send_a_reference_only_where_a_note_asks(
     make_context: MakeContext, render: Callable[[MakeContext, str | None], str], look: str | None
 ) -> None:
     assert REFERENCE_SENT in _flat(render(make_context, look))
@@ -844,19 +842,75 @@ def test_storyboard_prompts_v12_send_a_reference_only_where_a_note_asks(
 
 @pytest.mark.parametrize("look", LOOKS)
 @pytest.mark.parametrize("rule", REFERENCE_RULES)
-def test_storyboard_prompt_v12_says_which_notes_need_a_reference(
+def test_storyboard_prompt_v13_says_which_notes_need_a_reference(
     make_context: MakeContext, look: str | None, rule: str
 ) -> None:
     assert rule in _flat(_storyboard_prompt(make_context, look))
 
 
-def test_storyboard_prompt_v12_examples_list_their_subjects(make_context: MakeContext) -> None:
+# Plain shot prompts (#173): in #0024 the clause "the bench edge leads past her brown shoes toward
+# a shaded doorway" left a lone shoe by the doorway, while a plain retake of the same shot came
+# out right. Objects go where they touch the subject; framing replaces the leading line.
+PLAIN = [
+    pytest.param("in a few short sentences", id="short"),
+    pytest.param("the subject and what it does, then where it is, then the light", id="order"),
+    pytest.param("one thing per sentence", id="one-thing"),
+    pytest.param("never a list of anatomy", id="no-anatomy"),
+    pytest.param("one colour per surface", id="one-colour"),
+    pytest.param("by what it touches, or by where it is next to the subject", id="contact"),
+    pytest.param("both feet flat on the paving below her knees", id="contact-example"),
+    pytest.param("never along a line", id="no-chain"),
+    pytest.param("the subject sits on the right third", id="framing"),
+]
+# Gone from v13: the leading line that strung objects along a path, and the subject's fixed place
+# in the frame, which pulled every shot of a recurring object back to one layout (#172's review).
+NOT_PLAIN = [
+    pytest.param("leading line", id="leading-line"),
+    pytest.param("carries the eye", id="carries-the-eye"),
+    pytest.param("place in the frame", id="place-in-frame"),
+    pytest.param("where it sits in the frame", id="sits-in-frame"),
+]
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("rule", PLAIN)
+@pytest.mark.parametrize("render", RENDERS)
+def test_storyboard_prompts_v13_keep_shot_prompts_plain(
+    make_context: MakeContext,
+    render: Callable[[MakeContext, str | None], str],
+    look: str | None,
+    rule: str,
+) -> None:
+    assert rule in _flat(render(make_context, look))
+
+
+@pytest.mark.parametrize("look", LOOKS)
+@pytest.mark.parametrize("phrase", NOT_PLAIN)
+@pytest.mark.parametrize("render", RENDERS)
+def test_storyboard_prompts_v13_drop_the_leading_line_and_fixed_framing(
+    make_context: MakeContext,
+    render: Callable[[MakeContext, str | None], str],
+    look: str | None,
+    phrase: str,
+) -> None:
+    assert phrase not in _flat(render(make_context, look))
+
+
+def test_storyboard_prompt_v13_examples_place_nothing_along_a_line(
+    make_context: MakeContext,
+) -> None:
+    prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
+
+    assert [p for p in prompts if re.search(r"\blead(s|ing)?\b", p)] == []
+
+
+def test_storyboard_prompt_v13_examples_list_their_subjects(make_context: MakeContext) -> None:
     subjects = _example_fields(_storyboard_prompt(make_context), "subjects")
 
     assert [s.strip() for s in subjects] == ["[]", "[]", "[]"]
 
 
-def test_storyboard_prompt_v12_introduces_the_third_note_as_a_what_if_premise(
+def test_storyboard_prompt_v13_introduces_the_third_note_as_a_what_if_premise(
     make_context: MakeContext,
 ) -> None:
     text = _flat(_storyboard_prompt(make_context))
@@ -867,7 +921,7 @@ def test_storyboard_prompt_v12_introduces_the_third_note_as_a_what_if_premise(
     ) in text
 
 
-def test_storyboard_prompt_v12_third_note_is_an_impossible_subject(
+def test_storyboard_prompt_v13_third_note_is_an_impossible_subject(
     make_context: MakeContext,
 ) -> None:
     subjects = _note_fields(_storyboard_prompt(make_context), "subject")
@@ -876,7 +930,7 @@ def test_storyboard_prompt_v12_third_note_is_an_impossible_subject(
 
 
 @pytest.mark.parametrize("note", [0, 1, 2])
-def test_storyboard_prompt_v12_note_examples_never_soften_appearance(
+def test_storyboard_prompt_v13_note_examples_never_soften_appearance(
     make_context: MakeContext, note: int
 ) -> None:
     appearance = _flat(_note_fields(_storyboard_prompt(make_context), "appearance")[note]).lower()
@@ -884,7 +938,7 @@ def test_storyboard_prompt_v12_note_examples_never_soften_appearance(
     assert [word for word in SOFTENING if word in appearance] == []
 
 
-def test_storyboard_prompt_v12_impossible_note_pitfalls_name_the_cartoon_version(
+def test_storyboard_prompt_v13_impossible_note_pitfalls_name_the_cartoon_version(
     make_context: MakeContext,
 ) -> None:
     pitfalls = _note_fields(_storyboard_prompt(make_context), "pitfalls")[2]
@@ -892,7 +946,7 @@ def test_storyboard_prompt_v12_impossible_note_pitfalls_name_the_cartoon_version
     assert "cartoon" in pitfalls
 
 
-def test_storyboard_prompt_v12_impossible_note_keeps_its_pitfalls_out_of_its_appearance(
+def test_storyboard_prompt_v13_impossible_note_keeps_its_pitfalls_out_of_its_appearance(
     make_context: MakeContext,
 ) -> None:
     text = _storyboard_prompt(make_context)
@@ -918,7 +972,7 @@ def test_storyboard_prompt_v12_impossible_note_keeps_its_pitfalls_out_of_its_app
         ),
     ],
 )
-def test_storyboard_prompts_v12_ask_for_the_visual_notes_before_the_shots(
+def test_storyboard_prompts_v13_ask_for_the_visual_notes_before_the_shots(
     make_context: MakeContext, render: Callable[[MakeContext], str], ask: str
 ) -> None:
     text = _flat(render(make_context))
@@ -934,7 +988,7 @@ def test_storyboard_prompts_v12_ask_for_the_visual_notes_before_the_shots(
         pytest.param(2, "a drill bit", id="cutting-head-not-a-drill"),
     ],
 )
-def test_storyboard_prompt_v12_examples_name_their_physics_mistakes(
+def test_storyboard_prompt_v13_examples_name_their_physics_mistakes(
     make_context: MakeContext, example: int, mistake: str
 ) -> None:
     text = _storyboard_prompt(make_context)
@@ -944,7 +998,7 @@ def test_storyboard_prompt_v12_examples_name_their_physics_mistakes(
 
 
 @pytest.mark.parametrize("rule", RESTRAINED_ONLY)
-def test_storyboard_prompt_v12_keeps_todays_restraint_for_a_restrained_look(
+def test_storyboard_prompt_v13_keeps_todays_restraint_for_a_restrained_look(
     make_context: MakeContext, rule: str
 ) -> None:
     restrained, animated = (_flat(_storyboard_prompt(make_context, look)) for look in (None, FLAT))
@@ -953,7 +1007,7 @@ def test_storyboard_prompt_v12_keeps_todays_restraint_for_a_restrained_look(
 
 
 @pytest.mark.parametrize("rule", ANIMATED_ONLY)
-def test_storyboard_prompt_v12_directs_action_for_an_animated_look(
+def test_storyboard_prompt_v13_directs_action_for_an_animated_look(
     make_context: MakeContext, rule: str
 ) -> None:
     restrained, animated = (_flat(_storyboard_prompt(make_context, look)) for look in (None, FLAT))
@@ -962,7 +1016,7 @@ def test_storyboard_prompt_v12_directs_action_for_an_animated_look(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v12_shows_the_looks_lead_in_as_written_by_code(
+def test_storyboard_prompt_v13_shows_the_looks_lead_in_as_written_by_code(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -976,7 +1030,7 @@ def test_storyboard_prompt_v12_shows_the_looks_lead_in_as_written_by_code(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v12_gives_the_looks_style_as_fixed(
+def test_storyboard_prompt_v13_gives_the_looks_style_as_fixed(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -987,20 +1041,20 @@ def test_storyboard_prompt_v12_gives_the_looks_style_as_fixed(
     assert "Write `style` once, for the whole storyboard" not in text
 
 
-def test_storyboard_scenes_prompt_v11_keeps_the_films_style(make_context: MakeContext) -> None:
+def test_storyboard_scenes_prompt_v12_keeps_the_films_style(make_context: MakeContext) -> None:
     text = _flat(_scenes_prompt(make_context))
 
     assert "Return the storyboard's `style` exactly as it is above" in text
 
 
-def test_storyboard_prompt_v12_examples_keep_the_word_limit(make_context: MakeContext) -> None:
+def test_storyboard_prompt_v13_examples_keep_the_word_limit(make_context: MakeContext) -> None:
     prompts = _example_fields(_storyboard_prompt(make_context), "prompt")
 
     assert [50 <= len(p.split()) <= 90 for p in prompts] == [True, True, True]
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v12_examples_leave_out_the_lead_in(
+def test_storyboard_prompt_v13_examples_leave_out_the_lead_in(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -1012,7 +1066,7 @@ def test_storyboard_prompt_v12_examples_leave_out_the_lead_in(
 
 
 @pytest.mark.parametrize("look", LOOKS)
-def test_storyboard_prompt_v12_examples_leave_style_and_exclusions_out_of_prompt(
+def test_storyboard_prompt_v13_examples_leave_style_and_exclusions_out_of_prompt(
     make_context: MakeContext, look: str | None
 ) -> None:
     ctx = _ctx(make_context, look=look)
@@ -1033,7 +1087,7 @@ def test_storyboard_prompt_v12_examples_leave_style_and_exclusions_out_of_prompt
     assert leaks == []
 
 
-def test_storyboard_prompt_v12_examples_avoid_generated_look_words(
+def test_storyboard_prompt_v13_examples_avoid_generated_look_words(
     make_context: MakeContext,
 ) -> None:
     prompts = " ".join(_example_fields(_storyboard_prompt(make_context), "prompt")).lower()
@@ -1043,7 +1097,7 @@ def test_storyboard_prompt_v12_examples_avoid_generated_look_words(
 
 
 @pytest.mark.parametrize("field", ["motion_restrained", "motion_animated"])
-def test_storyboard_prompt_v12_examples_direct_motion_for_both_looks(
+def test_storyboard_prompt_v13_examples_direct_motion_for_both_looks(
     make_context: MakeContext, field: str
 ) -> None:
     motions = _example_fields(_storyboard_prompt(make_context), field)
@@ -1054,7 +1108,7 @@ def test_storyboard_prompt_v12_examples_direct_motion_for_both_looks(
 @pytest.mark.parametrize(
     ("look", "motion"), [pytest.param(None, "restrained"), pytest.param(FLAT, "animated")]
 )
-def test_storyboard_prompt_v12_tells_the_model_which_example_motion_to_follow(
+def test_storyboard_prompt_v13_tells_the_model_which_example_motion_to_follow(
     make_context: MakeContext, look: str | None, motion: str
 ) -> None:
     text = _flat(_storyboard_prompt(make_context, look))
