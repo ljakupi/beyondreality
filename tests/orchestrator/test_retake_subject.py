@@ -147,6 +147,17 @@ async def test_plan_subject_retake_adds_a_note_to_the_reference_prompt_only(
     assert all(note not in request.prompt for request in plan.priced.values())
 
 
+async def test_plan_subject_retake_ends_a_note_with_one_mark(
+    referenced: MakeSetup, new_fakes: Callable[[], FakeProviders]
+) -> None:
+    setup, _ = await _retake_setup(referenced, new_fakes)
+
+    plan = await plan_subject_retake(setup, "rings", RING, notes=("Show it edge-on!",))
+
+    assert "Show it edge-on." in plan.reference.prompt
+    assert "!." not in plan.reference.prompt
+
+
 # --- the estimate ----------------------------------------------------------------------------
 
 

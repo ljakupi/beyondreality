@@ -1,5 +1,7 @@
 """Which subjects get a reference still, and what their files are called (#158)."""
 
+from pathlib import Path
+
 import pytest
 
 from brstudio.contracts.storyboard import (
@@ -10,7 +12,8 @@ from brstudio.contracts.storyboard import (
     Storyboard,
     VisualNote,
 )
-from brstudio.stages.stills import recurring_subjects, subject_slug
+from brstudio.stages.stills import StillSpec, recurring_subjects, shots_sent, subject_slug
+from tests.stages.conftest import FLAT_LOOK
 
 
 def _note(subject: str, *, reference: bool = True) -> VisualNote:
@@ -82,6 +85,25 @@ def test_recurring_subjects_is_empty_without_visual_notes() -> None:
     board = _board((), _shot("sh1", "The woman"), _shot("sh2", "The woman"))
 
     assert recurring_subjects(board) == ()
+
+
+def _spec(max_images: int) -> StillSpec:
+    """A spec with one look reference and saved references for the woman, then the dog."""
+    subjects = (("The woman", Path("ref-woman.png")), ("The dog", Path("ref-dog.png")))
+    return StillSpec("flat", FLAT_LOOK, "Fine grain", (Path("style.png"),), max_images, subjects)
+
+
+def test_shots_sent_lists_the_shots_that_carry_a_subjects_reference() -> None:
+    board = _board((WOMAN, DOG), _shot("sh1", "The woman"), _shot("sh2"), _shot("sh3", "The woman"))
+
+    assert shots_sent(board, _spec(max_images=3), "The woman") == ("sh1", "sh3")
+
+
+def test_shots_sent_leaves_out_a_shot_with_no_room_for_the_subjects_reference() -> None:
+    # Room for one subject beside the look's reference: sh1 carries the woman, not the dog.
+    board = _board((WOMAN, DOG), _shot("sh1", "The woman", "The dog"), _shot("sh2", "The dog"))
+
+    assert shots_sent(board, _spec(max_images=2), "The dog") == ("sh2",)
 
 
 @pytest.mark.parametrize(

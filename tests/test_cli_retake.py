@@ -342,6 +342,11 @@ def test_br_retake_subject_offline_saves_the_reference_and_the_shots_that_show_i
             "--prompt-file and --reference edit a shot",
             id="reference",
         ),
+        pytest.param(
+            ("--subject", "The ring", "--prompt-file", BRAND),
+            "--prompt-file and --reference edit a shot",
+            id="prompt-file",
+        ),
     ],
 )
 def test_br_retake_refuses_a_subject_mixed_with_shot_options(

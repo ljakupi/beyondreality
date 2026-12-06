@@ -32,14 +32,14 @@ from brstudio.providers.base import ImageRequest
 from brstudio.providers.cache import ResponseCache
 from brstudio.providers.estimates import CallPlan, Capability, Estimators, PlannedCall
 from brstudio.providers.ledger import CostLedger, LedgerSummary
-from brstudio.stages.base import NamedMedia, StageContext
+from brstudio.stages.base import NamedMedia
 from brstudio.stages.stills import (
     StillSpec,
-    carried_subjects,
     make_stills,
     named_reference,
     named_still,
     reference_request,
+    shots_sent,
     still_request,
     still_spec,
 )
@@ -92,12 +92,17 @@ async def plan_subject_retake(
     stored = await load_saved(setup, slug)
     board, keyframes = stored.storyboard, stored.keyframes
     saved = _saved_reference(slug, keyframes, subject)
-    note = next(n for n in board.visual_notes if n.subject == saved.subject)
+    note = next((n for n in board.visual_notes if n.subject == saved.subject), None)
+    if note is None:
+        raise RetakeRefusedError(
+            f"the newest storyboard has no visual note for {subject!r}, so its reference "
+            "still can't be made again"
+        )
     ctx = keyframes_context(setup, stored.production)
     spec = still_spec(ctx, board, keyframes.references)
     reference_seed = seed if seed is not None else _reference_take(stored.history, subject) + 1
     reference = reference_request(ctx, _with_notes(note, notes), spec, reference_seed)
-    showing = _showing(ctx, board, spec, subject)
+    showing = shots_sent(board, spec, subject)
     taken = shot_takes(stored.history)
     seeds = {shot_id: taken[shot_id] + 1 for shot_id in showing}
     shots = {shot.id: shot for shot in board.shots}
@@ -139,16 +144,13 @@ def _with_notes(note: VisualNote, notes: Sequence[str]) -> VisualNote:
     if not notes:
         return note
     appearance = " ".join(as_sentence(text) for text in (note.appearance, *notes))
+    # The reference prompt ends the appearance with a full stop of its own (`sentence`), so a
+    # closing "!", "?" or ellipsis is dropped here rather than doubled into "!.".
+    appearance = appearance.rstrip(_OTHER_ENDS)
     return note.model_copy(update={"appearance": appearance})
 
 
-def _showing(ctx: StageContext, board: Storyboard, spec: StillSpec, subject: str) -> list[str]:
-    """The shots whose still is sent `subject`'s reference, in screen order."""
-    return [
-        shot.id
-        for shot in board.shots
-        if any(name == subject for name, _ in carried_subjects(ctx, shot, spec))
-    ]
+_OTHER_ENDS = "!?" + chr(0x2026)
 
 
 def estimate_subject_retake(
