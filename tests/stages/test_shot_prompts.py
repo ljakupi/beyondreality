@@ -58,9 +58,17 @@ def test_keyframe_prompt_gives_the_looks_exclusions_when_the_shot_names_none() -
 def test_keep_identical_limits_a_subject_to_what_the_shot_describes() -> None:
     sentence = keep_identical("The walker", 2)
 
-    assert sentence.endswith(
+    assert (
         "Show only as much of the walker as this shot describes, "
         "and nothing more of the walker anywhere else in the frame."
+    ) in sentence
+
+
+def test_keep_identical_follows_the_shots_own_framing() -> None:
+    sentence = keep_identical("The leaf", 3)
+
+    assert sentence.endswith(
+        "Follow this shot's own angle, pose, position and framing, not those of @image_3."
     )
 
 
@@ -77,9 +85,11 @@ def test_keyframe_prompt_names_each_subjects_reference_image_after_what_the_shot
         "Keep the woman identical to @image_2: the same shape, proportions, colours, markings, "
         "and any face, hair or clothing. Show only as much of the woman as this shot describes, "
         "and nothing more of the woman anywhere else in the frame. "
+        "Follow this shot's own angle, pose, position and framing, not those of @image_2. "
         "Keep the dog identical to @image_3: the same shape, proportions, colours, markings, "
         "and any face, hair or clothing. Show only as much of the dog as this shot describes, "
         "and nothing more of the dog anywhere else in the frame. "
+        "Follow this shot's own angle, pose, position and framing, not those of @image_3. "
         f"Atmosphere: dusk. {STYLE}."
     )
 

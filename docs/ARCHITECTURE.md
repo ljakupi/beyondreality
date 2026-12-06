@@ -1151,7 +1151,10 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     a plain backdrop, the film's style, and a "Must not appear" of copies of it, the note's pitfalls, then the look's `avoid`), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
     sends it after the look's references, and its prompt adds "Keep <subject> identical to `@image_n`: …", then
     "Show only as much of <subject> as this shot describes, and nothing more of <subject> anywhere else in the
-    frame" (#168). Without it, a shot of only a hand once drew the whole person standing behind it too. When the
+    frame" (#168). Without it, a shot of only a hand once drew the whole person standing behind it too. A third
+    sentence, "Follow this shot's own angle, pose, position and framing, not those of `@image_n`" (#172), keeps
+    the shot's view: without it a leaf asked for nearly edge-on came back three times in its reference's
+    face-on pose and framing. When the
     model's `max_images` leaves no room, the subjects that fit are sent, in notes order. The references are saved in
     the Keyframes artifact (1.1 `references`), so `br retake` and visuals retries send the same ones. Older 1.0
     keyframes and 2.1 storyboards upgrade on read with none. The dry run prices them like any still.
