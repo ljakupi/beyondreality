@@ -112,9 +112,8 @@ real shape out from physics, geometry and scale, as seen from this film's vantag
   subject, even one that asks for another view.
 
 When the film's premise is a subject with an impossible trait, that trait is what the viewer came
-to see. Work out how it really looks to the eye at the shots' distance, as a colour or marking
-it carries, and write a note that shows it clearly, at the strength physics gives it, not toned down to look
-ordinary. Never soften the trait until the viewer can't see it: keep "subtle", "faint",
+to see. Work out how it really looks to the eye at the shots' distance, and write a note that
+shows it clearly, at the strength physics gives it, not toned down to look ordinary. Never soften the trait until the viewer can't see it: keep "subtle", "faint",
 "slight", "barely" and "hint of" out of its description unless physics itself makes it faint, as
 daylight does to a weak glow. A colour a surface reflects, unlike a glow, grows stronger in bright
 light. Use `pitfalls` to rule out the cartoon version of the trait, never
@@ -198,7 +197,7 @@ the storyboard's checks.
 Write each `prompt` as the rest of one still frame's description, 50 to {{ max_prompt_words }}
 words, in a few short sentences, in this order: the subject and what it does, then where it is,
 then the light, with one thing per sentence. Where it is covers its setting, where it sits in
-this shot's frame and its scale cue. Shorter loses the detail; longer and the image model
+this shot's frame, its scale cue, and one foreground and one background. Shorter loses the detail; longer and the image model
 drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in, the film's
 `style` and the shot's `negative_prompt` are added to the prompt for you: leave all three out of
 `prompt`, and out of its word count. The look's grade and medium live in `style`, never in

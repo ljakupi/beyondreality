@@ -115,7 +115,7 @@ the storyboard's checks.
 Write each `prompt` as the rest of one still frame's description, 50 to {{ max_prompt_words }}
 words, in a few short sentences, in this order: the subject and what it does, then where it is,
 then the light, with one thing per sentence. Where it is covers its setting, where it sits in
-this shot's frame and its scale cue. Shorter loses the detail; longer and the image model
+this shot's frame, its scale cue, and one foreground and one background. Shorter loses the detail; longer and the image model
 drops parts of it, so a longer prompt fails the storyboard's checks. The lead-in, the film's
 `style` and the shot's `negative_prompt` are added to the prompt for you: leave all three out of
 `prompt`, and out of its word count. The look's grade and medium live in `style`, never in
