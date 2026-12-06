@@ -114,7 +114,7 @@ async def test_artifact_store_load_reads_a_storyboard_saved_before_visual_notes(
     board = await store.load_latest(production, Storyboard)
 
     assert board is not None
-    assert (board.schema_version, board.visual_notes) == ("2.2", ())
+    assert (board.schema_version, board.visual_notes) == ("2.3", ())
     assert {shot.subjects for shot in board.shots} == {()}
 
 

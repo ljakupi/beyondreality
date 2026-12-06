@@ -171,19 +171,20 @@ async def test_estimate_run_stopped_after_keyframes_plans_no_clips(
     assert estimate.stages_to_run == ("script", "storyboard", "keyframes")
 
 
-async def test_estimate_run_prices_a_reference_still_for_each_recurring_subject(
+async def test_estimate_run_prices_no_reference_still_for_a_subject_that_needs_none(
     engine: AsyncEngine, config: PipelineConfig
 ) -> None:
-    # The painterly look's image model takes reference images; the fake storyboard's ring is in
-    # three shots, so it gets a reference still before the shots' own (#158).
+    # The painterly look's image model takes reference images, and the fake storyboard's ring is
+    # in three shots; but a ring is an object its words hold, so its note asks for no reference
+    # still and only the shots' own stills are priced (#172).
     painterly = replace(RINGS, look="painterly-matte")
 
     estimate = await estimate_run(engine, config, painterly, stages_through("keyframes"))
 
     board = load_sample(Storyboard)
     images = [call for call in estimate.plan.calls if call.capability is Capability.IMAGE]
-    assert len(recurring_subjects(board)) == 1
-    assert len(images) == len(board.shots) + 1
+    assert recurring_subjects(board) == ()
+    assert len(images) == len(board.shots)
     assert all(call.estimate_usd > 0 for call in images)
 
 

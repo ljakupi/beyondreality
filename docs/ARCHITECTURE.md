@@ -1029,7 +1029,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
   - lines cite no claims until the research dossier arrives (#40)
   - a retry prompt (attempt 2 and later) lists the last gate's feedback
 - **Storyboard v0** (`stages/storyboard.py`, `prompts/storyboard/`):
-  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v11`), with the brand bible's shot
+  - asks `openai_text` for a `Storyboard` from the script (`storyboard.v12`), with the brand bible's shot
     lengths kept inside the clip limits of the look's video model
   - v2 (#123, [ADR 0029](adr/0029-storyboard-2-0-directs-motion-and-one-film-style.md)) asks for:
     - each keyframe `prompt` written as a real photograph within `max_prompt_words`: literal nouns, camera and
@@ -1114,6 +1114,11 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
       shows the body going on, never an empty sleeve
     - the "which hand does what" example in bodies as they are is now a bandage pressed on, not a watch
       fastened, so it stays a simple action
+  - v12 (#172, [ADR 0037](adr/0037-subject-references-only-for-living-beings-whose-identity-drifts.md); scenes
+    prompt `scenes.v11`, storyboard 2.3): each visual note sets `reference`, true only for a person or animal
+    whose face, markings, hair or clothing must match across shots. Objects, plants, places and phenomena are
+    held by their words, since a reference still fixes its subject's pose and framing (a leaf asked for
+    edge-on copied its reference's face-on view in five takes). The example notes set it to false
   - **gate:** `find_problems` checks, deterministically:
     - the storyboard has its film's visual notes (a whole-board problem: the notes come before the shots)
     - every script line is shown by a shot, in the script's order, using only the script's line ids
@@ -1129,7 +1134,7 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     Each problem names the scene to fix and how. A problem of the whole storyboard (its length, missing notes, or
     lines out of order, which may move lines between scenes) names none. Scores: `line_coverage`,
     `shots_within_clip_limits`, `duration_ratio`.
-  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v10`) and spliced back
+  - **retry** (L3, `max_attempts: 2`): only the scenes with problems are rewritten (`scenes.v11`) and spliced back
     by id.
     - A problem of the whole storyboard rewrites all of it.
     - A new shot whose id a kept scene already has is renumbered to the next free `sh<N>`.
@@ -1144,9 +1149,11 @@ There are 16 stages. Each one reads typed inputs, writes a versioned artifact an
     painterly look rules out a photograph
   - stills fan out behind the provider's semaphore, one request per distinct still; the media go to the runner
     as `images/kf-<shot>-<sha8>.<png|jpg|webp>`
-  - **subject references** (#158, [ADR 0035](adr/0035-recurring-subjects-get-a-reference-still.md)): when the look's
-    image model takes references, a subject that two or more shots list in `subjects` (`recurring_subjects`)
-    first gets one reference still. Code builds its prompt from the note (`shot_prompts.reference_prompt`: the
+  - **subject references** (#158, [ADR 0035](adr/0035-recurring-subjects-get-a-reference-still.md); #172,
+    [ADR 0037](adr/0037-subject-references-only-for-living-beings-whose-identity-drifts.md)): when the look's
+    image model takes references, a subject whose note sets `reference` (a person or animal) and that two or
+    more shots list in `subjects` (`recurring_subjects`) first gets one reference still. A saved 2.2
+    storyboard upgrades with `reference: true` on every note, so it keeps the references it had. Code builds its prompt from the note (`shot_prompts.reference_prompt`: the
     lead-in, the subject and its appearance, the subject once, whole and alone in a three-quarter view against
     a plain backdrop, the film's style, and a "Must not appear" of copies of it, the note's pitfalls, then the look's `avoid`), as `images/ref-<subject>-<sha8>.<ext>`. Every shot that lists the subject then
     sends it after the look's references, and its prompt adds "Keep <subject> identical to `@image_n`: …", then

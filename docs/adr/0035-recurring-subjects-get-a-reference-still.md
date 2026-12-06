@@ -1,6 +1,6 @@
 # 0035. Recurring subjects get a reference still, sent with every shot that lists them
 
-- Status: Accepted
+- Status: Accepted (which subjects get a reference amended by [0037](0037-subject-references-only-for-living-beings-whose-identity-drifts.md))
 - Date: 2026-12-05
 - Issue / PR: #158
 

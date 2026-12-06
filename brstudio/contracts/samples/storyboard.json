@@ -1,12 +1,13 @@
 {
-  "schema_version": "2.2",
+  "schema_version": "2.3",
   "style": "Kodak Portra 400 look, natural colour, fine grain",
   "visual_notes": [
     {
       "subject": "The ring",
       "appearance": "A flat, thin disc of pale ice and rock in the plane of the equator, lit by the Sun; from orbit a bright band crossing in front of the globe.",
       "motion": "Rigid: it never ripples, bends or pulses.",
-      "pitfalls": "a rainbow, a halo, a tilted ellipse floating free of the globe"
+      "pitfalls": "a rainbow, a halo, a tilted ellipse floating free of the globe",
+      "reference": false
     }
   ],
   "scenes": [

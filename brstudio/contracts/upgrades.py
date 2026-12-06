@@ -1,4 +1,4 @@
-"""Saved artifacts of an older minor version, read as the current one (#152, #158, ADR 0034).
+"""Saved artifacts of an older minor version, read as the current one (#152, #158, #172).
 
 A contract accepts one version (ADR 0008). When a minor bump adds a field that older files can
 be given safely, the file is upgraded as it's read, so a production made before the bump still
@@ -36,6 +36,17 @@ def _with_subjects(shot: object) -> object:
     return {**shot, "subjects": []} if isinstance(shot, dict) else shot
 
 
+def _storyboard_2_2(data: dict[str, object]) -> dict[str, object]:
+    """2.2 to 2.3: a note written before notes said whether they need a reference still keeps
+    one, as every recurring subject then had (#172)."""
+    result: dict[str, object] = {**data, "schema_version": "2.3"}
+    if isinstance(notes := data.get("visual_notes"), list):
+        result["visual_notes"] = [
+            {**note, "reference": True} if isinstance(note, dict) else note for note in notes
+        ]
+    return result
+
+
 def _keyframes_1_0(data: dict[str, object]) -> dict[str, object]:
     """1.0 to 1.1: stills made before subject references have none."""
     return {**data, "schema_version": "1.1", "references": []}
@@ -45,6 +56,7 @@ def _keyframes_1_0(data: dict[str, object]) -> dict[str, object]:
 UPGRADES: dict[tuple[str, str], Upgrade] = {
     ("storyboard", "2.0"): _storyboard_2_0,
     ("storyboard", "2.1"): _storyboard_2_1,
+    ("storyboard", "2.2"): _storyboard_2_2,
     ("keyframes", "1.0"): _keyframes_1_0,
 }
 

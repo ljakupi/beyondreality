@@ -45,7 +45,7 @@ THREE = (_shot("sh1", "Rings at dawn."), _shot("sh2", "Rings at noon."), _shot("
 
 def _upstream(*shots: Shot, style: str = STYLE) -> Upstream:
     board = Storyboard(
-        schema_version="2.2",
+        schema_version="2.3",
         style=style,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
@@ -203,6 +203,7 @@ def _note(subject: str) -> VisualNote:
         appearance=f"How {subject} really looks.",
         motion="Still.",
         pitfalls="a cartoon",
+        reference=True,
     )
 
 
@@ -215,7 +216,7 @@ def _listing(shot: Shot, *subjects: str) -> Shot:
 
 def _with_subjects(make_context: MakeContext, *shots: Shot, **kwargs: object) -> StageContext:
     board = Storyboard(
-        schema_version="2.2",
+        schema_version="2.3",
         style=STYLE,
         visual_notes=(WOMAN, DOG, BOAT),
         scenes=(Scene(id="sc1", description="The shore.", shots=shots),),
