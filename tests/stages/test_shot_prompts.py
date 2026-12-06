@@ -89,6 +89,7 @@ NOTE = VisualNote(
     appearance="Tall, olive-green skin across her face and forearms, a cream linen shirt.",
     motion="Walks slowly.",
     pitfalls="ordinary skin, a grey shirt",
+    reference=True,
 )
 
 

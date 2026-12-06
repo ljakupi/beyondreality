@@ -86,7 +86,13 @@ real shape out from physics, geometry and scale, as seen from this film's vantag
 - `motion`: how it moves and at what pace (gravity, momentum, wind, muscles or engines), or that
   it stays perfectly still and rigid.
 - `pitfalls`: the wrong shapes image models tend to draw for it, comma-separated: what the bare
-  word would produce, such as a symbol, a cartoon, a poster cliché or the thing it was anchored to.
+  word produces, such as a symbol, a cartoon, a poster cliché or the thing it was anchored to.
+- Set `reference` to true only for a person or animal whose face, markings, hair or clothing must
+  stay the same in every shot that shows it: code makes one still of it that those shots copy.
+  Set it to false for everything else (a tool, a plant, a place, a material, a phenomenon): its
+  `appearance` words keep it consistent, and a reference still would fix its pose and framing,
+  since the image model copies that still's pose and layout into every shot that shows the
+  subject, even one that asks for another view.
 
 When the film's premise is a subject with an impossible trait, that trait is what the viewer came
 to see. Work out how it really looks to the eye at the shots' distance and in their light, and
@@ -103,9 +109,10 @@ pitfalls in that shot's `negative_prompt`.
 
 For each shot, list the visual notes' subjects it shows in `subjects`, each one exactly as the
 note's `subject` is written: the same words, the same case. A shot that shows none of them gets
-an empty list. Code sends each noted subject's reference image with every shot that lists it, so
-the subject looks like one thing from shot to shot. A shot that shows a subject but leaves it out
-of `subjects` loses that reference: the image model redraws the subject from words alone, and it
+an empty list. Name every noted subject a shot shows, because `subjects` ties the shot to that
+subject's note, its words and its pitfalls. Code also sends the subject's still with every shot
+that lists it, but only for a note whose `reference` is true, so that subject keeps one identity
+from shot to shot; a shot that leaves it out of `subjects` loses that still, and the subject
 drifts. A subject only partly in frame, such as a hand, a shoe or the tip of a wing, still counts.
 Put nothing else in `subjects`: a name that isn't one of the notes' subjects fails the
 storyboard's checks.
@@ -130,6 +137,7 @@ over it; the surgical lamp above puts a soft highlight on its upper curve.
 motion: Beats about once a second at rest, a quick twisting squeeze and a slower refill, keeping
 its overall shape and place in the chest.
 pitfalls: a valentine shape, a symmetrical heart, a glowing red symbol, a heart floating in space
+reference: false
 </note>
 <note>
 subject: the supercell storm
@@ -141,6 +149,7 @@ gold, the base blue-grey, and rain hangs under its leading edge as a grey curtai
 motion: Drifts so slowly that it looks still over a few seconds; only the rain curtain sways and
 the ragged clouds under the base slide sideways.
 pitfalls: a hurricane spiral, a funnel cloud, lightning, a mushroom cloud, flat grey overcast
+reference: false
 </note>
 <note>
 subject: the mercury river
@@ -158,6 +167,7 @@ short, quick ripples that break up the reflections, and where it tumbles it brea
 that roll and merge back, never into foam or spray.
 pitfalls: a cartoon river of chrome paint, glowing molten metal, orange lava, a rainbow oil
 sheen, green fumes or steam, white foam, a frozen, icy stream
+reference: false
 </note>
 </note_examples>
 
@@ -238,7 +248,7 @@ look's grade and medium live in `style`, never in `prompt`.
   anything labelled. When a shot invites one of these, name it in the shot's `negative_prompt`
   (see below), not in `prompt`.
 - **One design for a recurring subject.** When a subject appears in several shots (the same
-  ship, building, animal or person), describe it with the same words every time, taken from its
+  ship, building, creature or character), describe it with the same words every time, taken from its
   visual note: its colour, size, texture and place in the frame, so it looks like one thing
   filmed several times.
 

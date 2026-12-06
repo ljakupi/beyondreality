@@ -17,9 +17,23 @@ def _without_subjects(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _without_references(data: dict[str, Any]) -> dict[str, Any]:
+    """`data`, a storyboard, with no visual note saying whether it needs a reference still."""
+    for note in data.get("visual_notes", []):
+        del note["reference"]
+    return data
+
+
+def _storyboard_2_2() -> bytes:
+    """The sample storyboard as a 2.2 file: no note says whether it needs a reference still."""
+    data = _without_references(json.loads(sample_path("storyboard").read_text()))
+    data["schema_version"] = "2.2"
+    return json.dumps(data).encode()
+
+
 def _storyboard_2_1() -> bytes:
     """The sample storyboard as a 2.1 file: no shot lists its subjects."""
-    data = _without_subjects(json.loads(sample_path("storyboard").read_text()))
+    data = _without_subjects(json.loads(_storyboard_2_2()))
     data["schema_version"] = "2.1"
     return json.dumps(data).encode()
 
@@ -43,15 +57,32 @@ def _keyframes_1_0() -> bytes:
 def test_upgraded_reads_a_2_0_storyboard_as_current_without_visual_notes_or_subjects() -> None:
     board = Storyboard.model_validate_json(upgraded("storyboard", _storyboard_2_0()))
 
-    assert (board.schema_version, board.visual_notes) == ("2.2", ())
+    assert (board.schema_version, board.visual_notes) == ("2.3", ())
     assert {shot.subjects for shot in board.shots} == {()}
 
 
-def test_upgraded_reads_a_2_1_storyboard_as_2_2_with_no_subjects_on_any_shot() -> None:
+def test_upgraded_reads_a_2_1_storyboard_as_current_with_no_subjects_on_any_shot() -> None:
     board = Storyboard.model_validate_json(upgraded("storyboard", _storyboard_2_1()))
 
-    assert board.schema_version == "2.2"
+    assert board.schema_version == "2.3"
     assert {shot.subjects for shot in board.shots} == {()}
+
+
+def test_upgraded_reads_a_2_2_storyboard_as_2_3_with_a_reference_for_every_note() -> None:
+    # A storyboard made before #172 gave every recurring subject a reference still; it keeps them.
+    board = Storyboard.model_validate_json(upgraded("storyboard", _storyboard_2_2()))
+
+    assert board.schema_version == "2.3"
+    assert board.visual_notes
+    assert {note.reference for note in board.visual_notes} == {True}
+
+
+def test_upgraded_keeps_the_rest_of_a_2_2_storyboard() -> None:
+    old = json.loads(_storyboard_2_2())
+
+    new = json.loads(upgraded("storyboard", _storyboard_2_2()))
+
+    assert _without_references(new) | {"schema_version": "2.2"} == old
 
 
 def test_upgraded_keeps_the_rest_of_a_2_1_storyboard() -> None:
@@ -59,7 +90,7 @@ def test_upgraded_keeps_the_rest_of_a_2_1_storyboard() -> None:
 
     new = json.loads(upgraded("storyboard", _storyboard_2_1()))
 
-    assert _without_subjects(new) | {"schema_version": "2.1"} == old
+    assert _without_references(_without_subjects(new)) | {"schema_version": "2.1"} == old
 
 
 def test_upgraded_keeps_the_rest_of_a_2_0_storyboard() -> None:

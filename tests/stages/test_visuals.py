@@ -60,7 +60,7 @@ def _setup(*shots: Shot, fitted_s: float = 2.2) -> Upstream:
     """A storyboard of `shots`, a saved still for each, and a narration fitting each shot to
     `fitted_s` on screen."""
     board = Storyboard(
-        schema_version="2.2",
+        schema_version="2.3",
         style=STYLE,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
@@ -449,7 +449,9 @@ async def test_visuals_retry_sends_a_new_still_the_saved_subject_reference(
     make_context: MakeContext, fakes: FakeProviders, brand_dir: Path, tmp_path: Path
 ) -> None:
     # The woman is in sh1 and sh2, so the keyframes stage saved a reference still of her.
-    woman = VisualNote(subject="The woman", appearance="Tall.", motion="Still.", pitfalls="none")
+    woman = VisualNote(
+        subject="The woman", appearance="Tall.", motion="Still.", pitfalls="none", reference=True
+    )
     shots = tuple(s.model_copy(update={"subjects": ("The woman",)}) for s in THREE[:2])
     plain = _setup(*shots, THREE[2])
     board = plain.require(Storyboard).model_copy(update={"visual_notes": (woman,)})

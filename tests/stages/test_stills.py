@@ -13,8 +13,14 @@ from brstudio.contracts.storyboard import (
 from brstudio.stages.stills import recurring_subjects, subject_slug
 
 
-def _note(subject: str) -> VisualNote:
-    return VisualNote(subject=subject, appearance="Its look.", motion="Still.", pitfalls="none")
+def _note(subject: str, *, reference: bool = True) -> VisualNote:
+    return VisualNote(
+        subject=subject,
+        appearance="Its look.",
+        motion="Still.",
+        pitfalls="none",
+        reference=reference,
+    )
 
 
 def _shot(shot_id: str, *subjects: str) -> Shot:
@@ -34,7 +40,7 @@ def _shot(shot_id: str, *subjects: str) -> Shot:
 
 def _board(notes: tuple[VisualNote, ...], *shots: Shot) -> Storyboard:
     return Storyboard(
-        schema_version="2.2",
+        schema_version="2.3",
         style="Fine grain",
         visual_notes=notes,
         scenes=(Scene(id="sc1", description="The shore.", shots=shots),),
@@ -59,6 +65,17 @@ def test_recurring_subjects_counts_a_shot_listing_a_subject_twice_once() -> None
     board = _board((WOMAN,), _shot("sh1", "The woman", "The woman"), _shot("sh2"))
 
     assert recurring_subjects(board) == ()
+
+
+def test_recurring_subjects_leaves_out_a_note_that_needs_no_reference() -> None:
+    leaf = _note("The leaf", reference=False)
+    board = _board(
+        (WOMAN, leaf),
+        _shot("sh1", "The woman", "The leaf"),
+        _shot("sh2", "The woman", "The leaf"),
+    )
+
+    assert recurring_subjects(board) == (WOMAN,)
 
 
 def test_recurring_subjects_is_empty_without_visual_notes() -> None:

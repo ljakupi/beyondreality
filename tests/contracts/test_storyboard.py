@@ -37,10 +37,11 @@ NOTE: dict[str, Any] = {
     "appearance": "A flat, thin disc of pale ice in the equatorial plane, lit by the Sun.",
     "motion": "Rigid: it never ripples or bends.",
     "pitfalls": "a rainbow, a halo, a tilted ellipse floating free of the globe",
+    "reference": False,
 }
 
 VALID: dict[str, Any] = {
-    "schema_version": "2.2",
+    "schema_version": "2.3",
     "style": "Kodak Portra 400 look, natural colour, fine grain",
     "visual_notes": [NOTE],
     "scenes": [
@@ -185,7 +186,7 @@ def test_storyboard_schema_leaves_out_the_derived_values() -> None:
 
 
 def test_storyboard_reports_its_kind_and_version() -> None:
-    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.2")
+    assert (Storyboard.kind, schema_version_of(Storyboard)) == ("storyboard", "2.3")
 
 
 @pytest.mark.parametrize("model", [Storyboard, VisualNote, Scene, Shot])
@@ -203,7 +204,7 @@ def test_storyboard_needs_each_shots_motion() -> None:
         _validate(data)
 
 
-@pytest.mark.parametrize("old", ["1.0", "1.1", "2.0", "2.1"])
+@pytest.mark.parametrize("old", ["1.0", "1.1", "2.0", "2.1", "2.2"])
 def test_storyboard_refuses_an_older_version(old: str) -> None:
     with pytest.raises(ValidationError, match="schema_version"):
         _validate(_with("schema_version", old))
@@ -219,6 +220,14 @@ def test_storyboard_needs_the_films_style() -> None:
 
 def test_storyboard_keeps_its_visual_notes() -> None:
     assert _validate(VALID).visual_notes == (VisualNote(**NOTE),)
+
+
+def test_storyboard_needs_each_visual_note_to_say_whether_it_needs_a_reference() -> None:
+    data = _with("style", VALID["style"])
+    del data["visual_notes"][0]["reference"]
+
+    with pytest.raises(ValidationError, match="reference"):
+        _validate(data)
 
 
 def test_storyboard_accepts_an_empty_list_of_visual_notes() -> None:

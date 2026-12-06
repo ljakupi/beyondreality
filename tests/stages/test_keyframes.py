@@ -45,7 +45,7 @@ THREE = (_shot("sh1", "Rings at dawn."), _shot("sh2", "Rings at noon."), _shot("
 
 def _upstream(*shots: Shot, style: str = STYLE) -> Upstream:
     board = Storyboard(
-        schema_version="2.2",
+        schema_version="2.3",
         style=style,
         visual_notes=(),
         scenes=(Scene(id="sc1", description="The sky.", shots=shots),),
@@ -197,12 +197,13 @@ async def test_keyframes_gate_fails_stills_that_arent_the_storyboards_shots(
 # --- subject references (#158) ------------------------------------------------------------
 
 
-def _note(subject: str) -> VisualNote:
+def _note(subject: str, *, reference: bool = True) -> VisualNote:
     return VisualNote(
         subject=subject,
         appearance=f"How {subject} really looks.",
         motion="Still.",
         pitfalls="a cartoon",
+        reference=reference,
     )
 
 
@@ -213,11 +214,16 @@ def _listing(shot: Shot, *subjects: str) -> Shot:
     return shot.model_copy(update={"subjects": subjects})
 
 
-def _with_subjects(make_context: MakeContext, *shots: Shot, **kwargs: object) -> StageContext:
+def _with_subjects(
+    make_context: MakeContext,
+    *shots: Shot,
+    notes: tuple[VisualNote, ...] = (WOMAN, DOG, BOAT),
+    **kwargs: object,
+) -> StageContext:
     board = Storyboard(
-        schema_version="2.2",
+        schema_version="2.3",
         style=STYLE,
-        visual_notes=(WOMAN, DOG, BOAT),
+        visual_notes=notes,
         scenes=(Scene(id="sc1", description="The shore.", shots=shots),),
     )
     return make_context("keyframes", upstream=Upstream().adding(board), **kwargs)
@@ -245,6 +251,22 @@ async def test_keyframes_run_makes_a_reference_still_only_for_each_recurring_sub
     assert reference.still.path == f"images/ref-the-woman-{reference.still.sha256[:8]}.png"
     named = {n.name: n.media.sha256 for n in made.media}
     assert named[reference.still.path] == reference.still.sha256
+
+
+async def test_keyframes_run_makes_no_reference_for_a_recurring_subject_that_needs_none(
+    make_context: MakeContext, fakes: FakeProviders, brand_dir: Path
+) -> None:
+    # A note without `reference` is held by its words: a reference would fix its pose (#172).
+    held_by_words = _note("The woman", reference=False)
+
+    made = await _run(_with_subjects(make_context, *SHORE, notes=(held_by_words,), look=FLAT))
+
+    assert made.artifact.references == ()
+    assert _requests_by_prompt(fakes, "The woman: ") == []
+    for opening in ("Rings at dawn.", "Rings at noon."):
+        [request] = _requests_by_prompt(fakes, opening)
+        assert request.references == (brand_dir / "looks" / FLAT / "style.png",)
+        assert "Keep the woman identical" not in request.prompt
 
 
 async def test_keyframes_run_asks_a_reference_still_of_the_subject_alone_in_the_look(

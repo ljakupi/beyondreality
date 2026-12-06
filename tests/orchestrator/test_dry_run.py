@@ -175,7 +175,8 @@ async def test_estimate_run_prices_a_reference_still_for_each_recurring_subject(
     engine: AsyncEngine, config: PipelineConfig
 ) -> None:
     # The painterly look's image model takes reference images; the fake storyboard's ring is in
-    # three shots, so it gets a reference still before the shots' own (#158).
+    # three shots and its note asks for a reference, so it gets a reference still before the
+    # shots' own (#158, #172).
     painterly = replace(RINGS, look="painterly-matte")
 
     estimate = await estimate_run(engine, config, painterly, stages_through("keyframes"))

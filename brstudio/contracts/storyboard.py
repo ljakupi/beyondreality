@@ -3,8 +3,10 @@
 2.1 adds the film's `visual_notes` (#152, ADR 0034): how each of its recurring or impossible
 subjects really looks and moves, worked out from the topic before any shot is written. 2.2 adds
 each shot's `subjects` (#158): the notes' subjects it shows, so a subject that recurs is drawn
-from one reference still. A saved 2.0 or 2.1 file reads as 2.2 without notes or subjects where
-it had none (`contracts/upgrades.py`).
+from one reference still. 2.3 adds each note's `reference` (#172, ADR 0037): only a subject whose
+identity drifts without one, a person's or animal's face, markings or clothing, gets that still.
+A saved 2.0 or 2.1 file reads as 2.3 without notes or subjects where it had none, and a 2.2 file
+with a reference for every note, as it had (`contracts/upgrades.py`).
 """
 
 from enum import StrEnum
@@ -109,6 +111,15 @@ class VisualNote(ContractModel):
             "the negative prompt of every shot that shows it."
         )
     )
+    reference: bool = Field(
+        description=(
+            "True for a person or animal whose face, markings, hair or clothing must stay the "
+            "same in every shot that shows it: it gets one reference still that those shots "
+            "copy. False for an object, plant, place, material or phenomenon, which its "
+            "appearance words hold; a reference still would fix its pose and framing in every "
+            "shot."
+        )
+    )
 
 
 class Scene(ContractModel):
@@ -125,8 +136,9 @@ class Storyboard(Artifact):
     kind: ClassVar[str] = "storyboard"
 
     # 2.0 added each shot's required `motion` and the film's required `style` (#123, ADR 0029);
-    # 2.1 the film's `visual_notes` (#152, ADR 0034); 2.2 each shot's `subjects` (#158).
-    schema_version: Literal["2.2"] = Field(description='Version of this contract. Always "2.2".')
+    # 2.1 the film's `visual_notes` (#152, ADR 0034); 2.2 each shot's `subjects` (#158); 2.3
+    # each note's `reference` (#172, ADR 0037).
+    schema_version: Literal["2.3"] = Field(description='Version of this contract. Always "2.3".')
     style: NonBlank = Field(
         description=(
             "One short phrase for the whole film's photographic look, such as a film stock or "

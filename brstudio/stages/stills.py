@@ -74,8 +74,9 @@ def still_spec(
 
 
 def recurring_subjects(board: Storyboard) -> tuple[VisualNote, ...]:
-    """The visual notes whose subject two or more shots list, in the notes' order: the subjects
-    worth a reference still of their own."""
+    """The visual notes that ask for a reference still and whose subject two or more shots
+    list, in the notes' order. A note without `reference` is held by its words: a reference
+    still would fix its pose and framing in every shot (#172, ADR 0037)."""
     counts: dict[str, int] = {}
     for shot in board.shots:
         for subject in set(shot.subjects):
@@ -83,7 +84,7 @@ def recurring_subjects(board: Storyboard) -> tuple[VisualNote, ...]:
     seen: set[str] = set()
     recurring: list[VisualNote] = []
     for note in board.visual_notes:
-        if counts.get(note.subject, 0) >= RECURRING and note.subject not in seen:
+        if note.reference and counts.get(note.subject, 0) >= RECURRING and note.subject not in seen:
             seen.add(note.subject)
             recurring.append(note)
     return tuple(recurring)
