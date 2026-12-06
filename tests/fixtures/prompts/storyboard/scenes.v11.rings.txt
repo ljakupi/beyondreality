@@ -32,7 +32,7 @@ and the shot rules below are how the storyboard gets there.
       "appearance": "A flat, thin disc of pale ice and rock in the plane of the equator, lit by the Sun; from orbit a bright band crossing in front of the globe.",
       "motion": "Rigid: it never ripples, bends or pulses.",
       "pitfalls": "a rainbow, a halo, a tilted ellipse floating free of the globe",
-      "reference": false
+      "reference": true
     }
   ],
   "scenes": [
