@@ -128,6 +128,16 @@ def listed_subjects(shot: Shot, spec: StillSpec) -> tuple[tuple[str, Path], ...]
     return tuple((subject, path) for subject, path in spec.subjects if subject in shot.subjects)
 
 
+def shots_sent(board: Storyboard, spec: StillSpec, subject: str) -> tuple[str, ...]:
+    """The shots whose still is sent `subject`'s reference: those that list it, within the
+    image model's room after the look's own (as `carried_subjects` sends them), in screen order."""
+    return tuple(
+        shot.id
+        for shot in board.shots
+        if any(name == subject for name, _ in listed_subjects(shot, spec)[: spec.room])
+    )
+
+
 def carried_subjects(
     ctx: StageContext, shot: Shot, spec: StillSpec
 ) -> tuple[tuple[str, Path], ...]:

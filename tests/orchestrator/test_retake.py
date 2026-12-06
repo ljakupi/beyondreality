@@ -1,8 +1,6 @@
 """`plan_retake`, `estimate_retake` and `run_retake`: one shot's still redone before the clips."""
 
-import shutil
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -14,7 +12,6 @@ from brstudio.contracts.samples import load_sample
 from brstudio.contracts.storyboard import Storyboard
 from brstudio.contracts.visuals import Visuals
 from brstudio.db.models import ArtifactRecord, Asset
-from brstudio.db.productions import find_production
 from brstudio.errors import RetakeRefusedError, StageInputError
 from brstudio.hashing import sha256_file
 from brstudio.orchestrator.retake import (
@@ -31,15 +28,18 @@ from brstudio.providers.fakes.common import fake_request_hash
 from brstudio.providers.higgsfield.common import HiggsfieldConfig
 from brstudio.providers.higgsfield.image import estimate_cost
 from brstudio.stages.shot_prompts import keep_identical
-from brstudio.store.artifacts import ArtifactStore
-from brstudio.store.productions import NewProduction, production_folder
-from tests.orchestrator.conftest import MakeSetup
-from tests.stages.conftest import FLAT_LOOK
+from brstudio.store.productions import production_folder
+from tests.orchestrator.conftest import (
+    EXTRA,
+    REFERENCED,
+    RINGS,
+    MakeSetup,
+    latest,
+    referenced_stills,
+)
 
 pytestmark = pytest.mark.integration
 
-# Realism takes no reference images, so the plain retakes need none.
-RINGS = NewProduction("What if Earth had rings", 1.5, slug="rings", look="cinematic-realism")
 LEAD_IN = "Film still from a large-format science documentary, shot on ARRI Alexa 65:"
 
 
@@ -47,15 +47,6 @@ async def _stills(make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders])
     """A production stopped after its keyframes, and a setup on fresh fakes to retake with."""
     await run_production(make_setup(new_fakes()), RINGS, stages_through("keyframes"))
     return make_setup(new_fakes())
-
-
-async def _latest[A: Keyframes | Storyboard](setup: RunSetup, model: type[A]) -> A:
-    async with setup.sessions() as session:
-        production = await find_production(session, "rings")
-        assert production is not None
-        artifact = await ArtifactStore(session, setup.library_root).load_latest(production, model)
-        assert artifact is not None
-        return artifact
 
 
 async def _versions(sessions: async_sessionmaker[AsyncSession], kind: str) -> list[int]:
@@ -75,11 +66,11 @@ async def test_run_retake_replaces_only_the_named_shots_still(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
-    before = await _latest(setup, Keyframes)
+    before = await latest(setup, Keyframes)
 
     result = await run_retake(setup, await plan_retake(setup, "rings", ("sh1",)))
 
-    after = await _latest(setup, Keyframes)
+    after = await latest(setup, Keyframes)
     assert await _versions(sessions, "keyframes") == [1, 2]
     assert result.keyframes_version == 2
     first, *rest = after.shots
@@ -168,7 +159,7 @@ async def test_run_retake_with_a_prompt_saves_a_storyboard_with_it_and_a_still_f
         retake_setup, await plan_retake(retake_setup, "rings", ("sh1",), prompt=prompt)
     )
 
-    board = await _latest(setup, Storyboard)
+    board = await latest(setup, Storyboard)
     assert board.shots[0].prompt == prompt
     assert board.visual_notes == load_sample(Storyboard).visual_notes
     assert await _versions(sessions, "storyboard") == [1, 2]
@@ -229,11 +220,11 @@ async def test_run_retake_with_a_note_saves_the_shots_prompt_with_it_appended(
     make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
-    before = await _latest(setup, Storyboard)
+    before = await latest(setup, Storyboard)
 
     await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
 
-    board = await _latest(setup, Storyboard)
+    board = await latest(setup, Storyboard)
     assert board.shots[0].prompt == f"{_ended(before.shots[0].prompt)} {NOTE}"
 
 
@@ -254,11 +245,11 @@ async def test_run_retake_with_a_note_leaves_the_other_shots_unchanged(
     make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
-    before = (await _latest(setup, Storyboard), await _latest(setup, Keyframes))
+    before = (await latest(setup, Storyboard), await latest(setup, Keyframes))
 
     await run_retake(setup, await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,)))
 
-    after = (await _latest(setup, Storyboard), await _latest(setup, Keyframes))
+    after = (await latest(setup, Storyboard), await latest(setup, Keyframes))
     assert (after[0].shots[1:], after[1].shots[1:]) == (before[0].shots[1:], before[1].shots[1:])
 
 
@@ -267,7 +258,7 @@ async def test_plan_retake_asks_for_the_still_with_the_note_in_its_prompt(
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
 
-    original = (await _latest(setup, Storyboard)).shots[0].prompt
+    original = (await latest(setup, Storyboard)).shots[0].prompt
 
     plan = await plan_retake(setup, "rings", ("sh1",), notes=(NOTE,))
 
@@ -278,7 +269,7 @@ async def test_plan_retake_joins_several_notes_each_ending_its_sentence(
     make_setup: MakeSetup, new_fakes: Callable[[], FakeProviders]
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
-    original = (await _latest(setup, Storyboard)).shots[0].prompt
+    original = (await latest(setup, Storyboard)).shots[0].prompt
 
     plan = await plan_retake(setup, "rings", ("sh1",), notes=(" no moon ", "The sea is calm!"))
 
@@ -357,7 +348,7 @@ async def test_plan_retake_refuses_a_note_that_takes_the_prompt_past_the_limit(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
-    words = len((await _latest(setup, Storyboard)).shots[0].prompt.split())
+    words = len((await latest(setup, Storyboard)).shots[0].prompt.split())
     note = " ".join(["calm"] * (93 - words))
 
     with pytest.raises(
@@ -434,7 +425,7 @@ async def test_run_production_after_a_retake_makes_the_clips_from_the_new_still(
 ) -> None:
     setup = await _stills(make_setup, new_fakes)
     await run_retake(setup, await plan_retake(setup, "rings", ("sh1",)))
-    retaken = (await _latest(setup, Keyframes)).shots[0].keyframe
+    retaken = (await latest(setup, Keyframes)).shots[0].keyframe
 
     report = await run_production(make_setup(new_fakes()), RINGS)
 
@@ -444,45 +435,13 @@ async def test_run_production_after_a_retake_makes_the_clips_from_the_new_still(
 
 # --- extra references (#149) ---------------------------------------------------------------
 
-EXTRA = Path(__file__).resolve().parents[1] / "fixtures" / "media" / "reference_640x360.png"
-REFERENCED = "test-referenced"
-
-
-@pytest.fixture
-def referenced(make_setup: MakeSetup, tmp_path: Path) -> Callable[[FakeProviders], RunSetup]:
-    """A setup whose brand has a look on the reference-image model, with its style frame."""
-    brand_dir = tmp_path / "brand"
-    (brand_dir / "looks" / REFERENCED).mkdir(parents=True)
-    shutil.copy(EXTRA, brand_dir / "looks" / REFERENCED / "style.png")
-    look = FLAT_LOOK.model_copy(
-        update={
-            "references": (f"looks/{REFERENCED}/style.png",),
-            "video_model": "higgsfield_video",
-        }
-    )
-
-    def make(fakes: FakeProviders) -> RunSetup:
-        setup = make_setup(fakes)
-        brand = setup.brand.model_copy(update={"looks": {**setup.brand.looks, REFERENCED: look}})
-        return replace(setup, brand=brand, brand_dir=brand_dir)
-
-    return make
-
-
-async def _referenced_stills(
-    referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
-) -> RunSetup:
-    production = replace(RINGS, look=REFERENCED)
-    await run_production(referenced(new_fakes()), production, stages_through("keyframes"))
-    return referenced(new_fakes())
-
 
 async def test_plan_retake_sends_extra_references_after_the_looks_own(
     referenced: Callable[[FakeProviders], RunSetup],
     new_fakes: Callable[[], FakeProviders],
     tmp_path: Path,
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     plan = await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
     plain = await plan_retake(setup, "rings", ("sh1",))
@@ -498,7 +457,7 @@ async def test_plan_retake_sends_extra_references_after_the_looks_own(
 async def test_unnamed_references_lists_an_extra_no_prompt_names(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
     named = "Keep the band's shape exactly as in @image_2: rings over a dark sea."
 
     plain = await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
@@ -510,7 +469,7 @@ async def test_unnamed_references_lists_an_extra_no_prompt_names(
 async def test_unnamed_references_counts_a_reference_a_note_names(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     plan = await plan_retake(
         setup,
@@ -532,8 +491,8 @@ async def test_plan_retake_sends_a_shot_its_saved_subject_reference_and_names_it
     tmp_path: Path,
 ) -> None:
     # The sample storyboard's ring is in sh1, sh2 and sh4, so the stage made it a reference.
-    setup = await _referenced_stills(referenced, new_fakes)
-    [ring] = (await _latest(setup, Keyframes)).references
+    setup = await referenced_stills(referenced, new_fakes)
+    [ring] = (await latest(setup, Keyframes)).references
 
     plan = await plan_retake(setup, "rings", ("sh1",))
 
@@ -546,7 +505,7 @@ async def test_plan_retake_sends_a_shot_its_saved_subject_reference_and_names_it
 async def test_plan_retake_sends_the_saved_subject_reference_after_the_extras(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     plan = await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,))
 
@@ -559,8 +518,8 @@ async def test_plan_retake_sends_the_saved_subject_reference_after_the_extras(
 async def test_plan_retake_refuses_a_saved_subject_reference_passed_again(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
-    [ring] = (await _latest(setup, Keyframes)).references
+    setup = await referenced_stills(referenced, new_fakes)
+    [ring] = (await latest(setup, Keyframes)).references
     production = (await plan_retake(setup, "rings", ("sh1",))).production
     again = production_folder(setup.library_root, production) / ring.still.path
 
@@ -571,8 +530,8 @@ async def test_plan_retake_refuses_a_saved_subject_reference_passed_again(
 async def test_plan_retake_refuses_when_a_saved_subject_reference_is_missing(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
-    [ring] = (await _latest(setup, Keyframes)).references
+    setup = await referenced_stills(referenced, new_fakes)
+    [ring] = (await latest(setup, Keyframes)).references
     production = (await plan_retake(setup, "rings", ("sh1",))).production
     (production_folder(setup.library_root, production) / ring.still.path).unlink()
 
@@ -585,7 +544,7 @@ async def test_plan_retake_sends_a_shot_without_the_subject_no_reference(
     new_fakes: Callable[[], FakeProviders],
     tmp_path: Path,
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     plan = await plan_retake(setup, "rings", ("sh3",))
 
@@ -596,7 +555,7 @@ async def test_plan_retake_sends_a_shot_without_the_subject_no_reference(
 async def test_plan_retake_counts_the_subject_references_against_the_models_limit(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     # The look's 1, these 9 and the ring's 1 make 11 for a model that takes 10.
     with pytest.raises(RetakeRefusedError, match="1 subject reference the shot carries"):
@@ -606,12 +565,12 @@ async def test_plan_retake_counts_the_subject_references_against_the_models_limi
 async def test_run_retake_keeps_the_saved_subject_references(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
-    before = (await _latest(setup, Keyframes)).references
+    setup = await referenced_stills(referenced, new_fakes)
+    before = (await latest(setup, Keyframes)).references
 
     await run_retake(setup, await plan_retake(setup, "rings", ("sh1",)))
 
-    after = await _latest(setup, Keyframes)
+    after = await latest(setup, Keyframes)
     assert (after.references, before != ()) == (before, True)
 
 
@@ -627,7 +586,7 @@ async def test_plan_retake_refuses_references_on_a_model_without_them(
 async def test_plan_retake_refuses_more_references_than_the_model_takes(
     referenced: Callable[[FakeProviders], RunSetup], new_fakes: Callable[[], FakeProviders]
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     with pytest.raises(RetakeRefusedError, match="at most 10 reference images"):
         await plan_retake(setup, "rings", ("sh1",), references=(EXTRA,) * 10)
@@ -638,7 +597,7 @@ async def test_plan_retake_refuses_a_missing_reference(
     new_fakes: Callable[[], FakeProviders],
     tmp_path: Path,
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
 
     with pytest.raises(RetakeRefusedError, match="reference images not found"):
         await plan_retake(setup, "rings", ("sh1",), references=(tmp_path / "nope.png",))
@@ -649,7 +608,7 @@ async def test_plan_retake_refuses_the_same_reference_twice(
     new_fakes: Callable[[], FakeProviders],
     tmp_path: Path,
 ) -> None:
-    setup = await _referenced_stills(referenced, new_fakes)
+    setup = await referenced_stills(referenced, new_fakes)
     style = tmp_path / "brand" / "looks" / REFERENCED / "style.png"
 
     with pytest.raises(RetakeRefusedError, match="sent twice"):

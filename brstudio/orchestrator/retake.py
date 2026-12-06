@@ -98,12 +98,14 @@ async def plan_retake(  # noqa: PLR0913  (the setup, the shots and four retake o
     subjects a shot lists come after them (#158).
     """
     _check_edits(shot_ids, prompt, notes)
-    production, board, keyframes, taken = await _saved(setup, slug)
+    stored = await load_saved(setup, slug)
+    production, board, keyframes = stored.production, stored.storyboard, stored.keyframes
+    taken = shot_takes(stored.history)
     known = [shot.id for shot in keyframes.shots]
     for shot_id in shot_ids:
         if shot_id not in known:
             raise RetakeRefusedError(f"no shot {shot_id}; its shots are {', '.join(known)}")
-    ctx = _context(setup, production)
+    ctx = keyframes_context(setup, production)
     if notes:
         prompt = _noted_prompt(setup, board, shot_ids[0], notes)
     if prompt is not None:
@@ -133,6 +135,11 @@ def _check_edits(shot_ids: Sequence[str], prompt: str | None, notes: Sequence[st
     edit = "--prompt-file" if prompt is not None else "--note" if notes else None
     if edit is not None and len(shot_ids) != 1:
         raise RetakeRefusedError(f"{edit} edits one shot at a time; name one shot")
+    check_notes(notes)
+
+
+def check_notes(notes: Sequence[str]) -> None:
+    """Refuse a blank `--note`."""
     if any(not note.strip() for note in notes):
         raise RetakeRefusedError("a --note is blank; say what to change in the shot")
 
@@ -140,7 +147,7 @@ def _check_edits(shot_ids: Sequence[str], prompt: str | None, notes: Sequence[st
 def _noted_prompt(setup: RunSetup, board: Storyboard, shot_id: str, notes: Sequence[str]) -> str:
     """`shot_id`'s prompt with `notes` appended, each ending its sentence, within the word limit."""
     original = next(shot for shot in board.shots if shot.id == shot_id).prompt
-    prompt = " ".join(_sentence(text) for text in (original, *notes))
+    prompt = " ".join(as_sentence(text) for text in (original, *notes))
     words, limit = len(prompt.split()), _max_words(setup)
     if words > limit:
         raise RetakeRefusedError(
@@ -156,7 +163,7 @@ _SENTENCE_ENDS = (".", "!", "?", chr(0x2026))
 _CLOSERS = "\"')]" + chr(0x201D) + chr(0x2019)
 
 
-def _sentence(text: str) -> str:
+def as_sentence(text: str) -> str:
     """`text` stripped, with a full stop added unless it already ends a sentence (closing quotes
     and brackets after the mark count)."""
     text = text.strip()
@@ -229,7 +236,7 @@ def estimate_retake(
 async def run_retake(setup: RunSetup, plan: RetakePlan) -> RetakeResult:
     """Make the planned stills, then save the new versions and register the files at once."""
     production = plan.production
-    ctx = _context(setup, production)
+    ctx = keyframes_context(setup, production)
     model = next(iter(plan.requests.values())).model_key
     async with setup.sessions() as session:
         before = await CostLedger(session).summary(production.id)
@@ -262,12 +269,19 @@ async def run_retake(setup: RunSetup, plan: RetakePlan) -> RetakeResult:
     return RetakeResult(production, keyframes_version, board_version, files, before, after)
 
 
-async def _saved(
-    setup: RunSetup, slug: str
-) -> tuple[Production, Storyboard, Keyframes, dict[str, int]]:
-    """The production, its newest storyboard and stills (with no later stage saved), and the
-    highest take each shot has had in any saved version, so a new take never repeats one (a
-    repeated take would be a cache hit: the same still at $0). The first take counts as 1."""
+@dataclass(frozen=True, slots=True)
+class SavedStills:
+    """A production's newest storyboard and stills, and every saved version of its stills."""
+
+    production: Production
+    storyboard: Storyboard
+    keyframes: Keyframes
+    history: tuple[Keyframes, ...]
+
+
+async def load_saved(setup: RunSetup, slug: str) -> SavedStills:
+    """The production, its newest storyboard and stills and their history, or
+    RetakeRefusedError when it has none or a later stage is already saved."""
     async with setup.sessions() as session:
         production = await find_production(session, slug)
         if production is None:
@@ -282,19 +296,25 @@ async def _saved(
         board = await store.load_latest(production, Storyboard)
         keyframes = await store.load_latest(production, Keyframes)
         versions = [r for r in await store.list(production) if r.kind == Keyframes.kind]
-        history = [store.load(production, record, Keyframes) for record in versions]
+        history = tuple(store.load(production, record, Keyframes) for record in versions)
     if board is None or keyframes is None:
         raise RetakeRefusedError(
             f"{slug!r} has no stills yet; make them first with: br run … --stop-after keyframes"
         )
+    return SavedStills(production, board, keyframes, history)
+
+
+def shot_takes(history: Sequence[Keyframes]) -> dict[str, int]:
+    """The highest take each shot has had in any saved version, so a new take never repeats one
+    (a repeated take would be a cache hit: the same still at $0). The first take counts as 1."""
     taken: dict[str, int] = {}
     for version in history:
         for entry in version.shots:
             taken[entry.id] = max(taken.get(entry.id, 1), entry.seed or 1)
-    return production, board, keyframes, taken
+    return taken
 
 
-def _context(setup: RunSetup, production: Production) -> StageContext:
+def keyframes_context(setup: RunSetup, production: Production) -> StageContext:
     """A keyframes-stage context for `production`, so the stills are made as the stage makes
     them (its look, references and prompt)."""
     brief = ProductionBrief(
