@@ -1,8 +1,9 @@
 # 0030. The channel's look lives in the brand bible, and keyframe prompts read as cinema stills
 
-- Status: Accepted
+- Status: Accepted (amended by #173: storyboard v13 drops the layered composition)
 - Date: 2026-12-02
 - Issue / PR: #136
+- Amendment (#173): the layered composition with its leading line strung objects along a path the image model scrambled (#0024). A shot now names where its subject sits in the frame, plus one foreground and one background. The rest of this decision stands.
 
 ## Context
 
